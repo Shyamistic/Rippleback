@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://rippleback.dev/contracts/closure_example.schema.json",
+  "title": "Closure test vectors",
+  "description": "Machine-readable form of the worked examples in contracts/closure_spec.md section 7. W06 (closure engine), W10 (rb-verify) and the harness load this file instead of hand-copying cases. A log here is a sequence of event bodies, not sealed events: the closure is a pure function of the view and never looks at the hash chain.",
+  "type": "object",
+  "properties": {
+    "spec": { "const": "contracts/closure_spec.md" },
+    "schema_version": { "const": 1 },
+    "examples": {
+      "type": "array",
+      "minItems": 5,
+      "items": { "$ref": "#/$defs/example" }
+    }
+  },
+  "required": ["spec", "schema_version", "examples"],
+  "additionalProperties": false,
+  "$defs": {
+    "obj_ref": { "$ref": "https://rippleback.dev/contracts/events.schema.json#/$defs/obj_ref" },
+    "example": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^X[0-9]+_[a-z0-9_]+$" },
+        "title": { "type": "string", "minLength": 1 },
+        "description": { "type": "string" },
+        "roots": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/obj_ref" },
+          "uniqueItems": true
+        },
+        "log": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "https://rippleback.dev/contracts/events.schema.json#/$defs/event_body"
+          }
+        },
+        "expected_closure": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/member" }
+        },
+        "expected_excluded": {
+          "description": "Objects that appear in the log and must not be in the closure. An implementation that over-taints fails here.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/obj_ref" },
+          "uniqueItems": true
+        },
+        "notes": { "type": "string" }
+      },
+      "required": ["id", "title", "roots", "log", "expected_closure", "expected_excluded"],
+      "additionalProperties": false
+    },
+    "member": {
+      "type": "object",
+      "properties": {
+        "ref": { "$ref": "#/$defs/obj_ref" },
+        "rule": { "enum": ["R1", "R2", "R3", "R4"] },
+        "refinement": {
+          "description": "P2 marks a member whose taint decision used the queue.claim refinement of Proposition 2.",
+          "enum": ["P2"]
+        },
+        "via": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "from": { "$ref": "#/$defs/obj_ref" },
+                "event_seq": { "type": "integer", "minimum": 1 }
+              },
+              "required": ["from", "event_seq"],
+              "additionalProperties": false
+            },
+            { "type": "null" }
+          ]
+        },
+        "fault_only": {
+          "description": "True for a task that exists only because of the fault. Repair cancels it instead of redoing it.",
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "required": ["ref", "rule", "via"],
+      "additionalProperties": false
+    }
+  }
+}

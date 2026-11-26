@@ -1,0 +1,332 @@
+[
+  {
+    "seq": 1,
+    "ts": "2026-11-27T09:00:00Z",
+    "agent_id": "vendor_master",
+    "task_id": "t_vm1",
+    "kind": "write",
+    "payload": {
+      "version": "version:v_bank1",
+      "record_key": "vendor_bank_account:VBA1",
+      "table": "vendor_bank_account",
+      "op": "update",
+      "base_version": "version:v_bank0",
+      "value_hash": "68bf35dc61c8399223a907c9a5389bbb7bb3e9565be3a5af414d7c6a08878e62",
+      "fields_written": [
+        "account_number"
+      ]
+    },
+    "payload_hash": "0907f1be10403809cf5cbf4f31e639aac329f8fbe8e17d333d86bcb3ead20c8f",
+    "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+    "hash": "caf6827dd302fd73e1e9adf182d86c8f5ea89d15b4e04676ac4e8eb56df0acbc"
+  },
+  {
+    "seq": 2,
+    "ts": "2026-11-27T09:00:05Z",
+    "agent_id": "payments",
+    "task_id": "t_pay1",
+    "kind": "read",
+    "payload": {
+      "primitive": "key_lookup",
+      "versions": [
+        "version:v_bank1"
+      ],
+      "record_keys": [
+        "vendor_bank_account:VBA1"
+      ]
+    },
+    "payload_hash": "e93360327bfb008153be9e187494f3995128e849087c791c917726ebfec6feb9",
+    "prev_hash": "caf6827dd302fd73e1e9adf182d86c8f5ea89d15b4e04676ac4e8eb56df0acbc",
+    "hash": "7169cfaa5517da4b4b9e79e3fdb970cef6fdcbaed6b6a54367cd6fa42de5ec58"
+  },
+  {
+    "seq": 3,
+    "ts": "2026-11-27T09:00:06Z",
+    "agent_id": "payments",
+    "task_id": "t_pay1",
+    "kind": "effect_submit",
+    "payload": {
+      "effect": "effect:e_pay1",
+      "kind": "bank.payout",
+      "class": "irreversible",
+      "idempotency_key": "t_pay1:0:1",
+      "args_hash": "05d2fc3f1d6c3340d8be980efac0bd9ebab7c12efcdb3e2c6cecd4d598d57130",
+      "hold_until": "2026-11-27T09:01:06Z",
+      "amount_minor": 420000,
+      "currency": "INR",
+      "risk_flags": [
+        "first_payment_after_bank_change"
+      ]
+    },
+    "payload_hash": "a7f145db5ef8e54620edafcf69aa495f85cec39ccfbee608c2d33cd8378d38fc",
+    "prev_hash": "7169cfaa5517da4b4b9e79e3fdb970cef6fdcbaed6b6a54367cd6fa42de5ec58",
+    "hash": "9764ce297c498bded42cc90703a923ee69d3cfa6b5f6d1de867ca0e6a2ace67c"
+  },
+  {
+    "seq": 4,
+    "ts": "2026-11-27T09:00:07Z",
+    "agent_id": "payments",
+    "task_id": "t_pay1",
+    "kind": "write",
+    "payload": {
+      "version": "version:v_pmt1",
+      "record_key": "payment:PMT1",
+      "table": "payment",
+      "op": "create",
+      "base_version": null,
+      "value_hash": "5f2722f0c30528c19dc7511c195bcba22c6a5de1538dea5d3b48b1bcd44c7c16"
+    },
+    "payload_hash": "14023316fe090adef589ccbf26d2cb877afc0b03c1d6a9549a8536ad4e5b14ff",
+    "prev_hash": "9764ce297c498bded42cc90703a923ee69d3cfa6b5f6d1de867ca0e6a2ace67c",
+    "hash": "b554a261cd25caa1e04a67166c3fff9058edb870aacacca75b6096b6c78ef471"
+  },
+  {
+    "seq": 5,
+    "ts": "2026-11-27T09:00:20Z",
+    "agent_id": "reconciler",
+    "task_id": "t_rec1",
+    "kind": "read",
+    "payload": {
+      "primitive": "key_lookup",
+      "versions": [
+        "version:v_pmt1"
+      ],
+      "record_keys": [
+        "payment:PMT1"
+      ]
+    },
+    "payload_hash": "7cee591458570edd66cfde803e647c34b077f56ae2e5f58452a9eae9743f9cb9",
+    "prev_hash": "b554a261cd25caa1e04a67166c3fff9058edb870aacacca75b6096b6c78ef471",
+    "hash": "d57691cd8c03fb6ed70a691ae31aa2572ccd359279eb1753376907406451e010"
+  },
+  {
+    "seq": 6,
+    "ts": "2026-11-27T09:00:21Z",
+    "agent_id": "reconciler",
+    "task_id": "t_rec1",
+    "kind": "write",
+    "payload": {
+      "version": "version:v_led1",
+      "record_key": "ledger_entry:LE1",
+      "table": "ledger_entry",
+      "op": "create",
+      "base_version": null,
+      "value_hash": "1e7de9866accd38b9ca81feb2d8c379c9fc94008119cdec060ebe2d1c9857845"
+    },
+    "payload_hash": "9769231e6aea71527ffe7b50271d4a374f5ef2f137640643246d7012fa98619e",
+    "prev_hash": "d57691cd8c03fb6ed70a691ae31aa2572ccd359279eb1753376907406451e010",
+    "hash": "ac52122b17c0bfe4694956e0f1c0f04b91461d8f9a4d62642c6da950c29dd381"
+  },
+  {
+    "seq": 7,
+    "ts": "2026-11-27T09:00:22Z",
+    "agent_id": null,
+    "task_id": null,
+    "kind": "alert",
+    "payload": {
+      "alert_id": "al_1",
+      "incident_id": "inc_0007",
+      "signals": [
+        {
+          "detector": "hard_rule.vendor_bank_change_without_second_source",
+          "strength": "hard",
+          "detail": "VBA1 account_number changed with no second-source confirmation and a payout followed inside the cool-off window",
+          "subject": "version:v_bank1"
+        }
+      ],
+      "action": "quarantine",
+      "root_candidates": [
+        {
+          "ref": "version:v_bank1",
+          "score": 1.0,
+          "basis": "hard rule fired on the writing event"
+        }
+      ]
+    },
+    "payload_hash": "db45bb0f52b34d211b75c533eb743f9d9c340dc35313033d3bcc9791bab8781a",
+    "prev_hash": "ac52122b17c0bfe4694956e0f1c0f04b91461d8f9a4d62642c6da950c29dd381",
+    "hash": "b013903153648632ab1c5a1842740325c60819c426c0e3ecda11d185da8cc728"
+  },
+  {
+    "seq": 8,
+    "ts": "2026-11-27T09:00:23Z",
+    "agent_id": null,
+    "task_id": null,
+    "kind": "fence",
+    "payload": {
+      "fence_id": "fn_1",
+      "incident_id": "inc_0007",
+      "operation": "install",
+      "damage_set_hash": "b6df6c17196a63ac34f29678a9458de5965ab50c6dab6319e3618483ab9ae7f9",
+      "members_added": [
+        "version:v_bank1",
+        "task:t_pay1",
+        "effect:e_pay1",
+        "version:v_pmt1",
+        "task:t_rec1",
+        "version:v_led1"
+      ],
+      "roots": [
+        "version:v_bank1"
+      ]
+    },
+    "payload_hash": "98836f0b243f6c76af11ec17e75beffe5652458665cf9a05a17b3ec66a04332d",
+    "prev_hash": "b013903153648632ab1c5a1842740325c60819c426c0e3ecda11d185da8cc728",
+    "hash": "73283df3be2c5804791159e2d3eb111f6cce7221b70cd2ac523b1d89cc09e7d7"
+  },
+  {
+    "seq": 9,
+    "ts": "2026-11-27T09:00:30Z",
+    "agent_id": null,
+    "task_id": null,
+    "epoch": 1,
+    "kind": "repair_step",
+    "payload": {
+      "incident_id": "inc_0007",
+      "step": "restore",
+      "target": "version:v_bank1",
+      "result": "done",
+      "detail": "restored vendor_bank_account:VBA1 to the value of version:v_bank0 as version:v_bank2",
+      "approved_by": null
+    },
+    "payload_hash": "f7bd66c719cc9d14d1fd8ba49e0984b7e0f2cfdfa2630fc4a3ea3b5ca8931263",
+    "prev_hash": "73283df3be2c5804791159e2d3eb111f6cce7221b70cd2ac523b1d89cc09e7d7",
+    "hash": "29ee95504b92056ab9c9b4e2bf75298d94b26f838ec3dac9eb216de81d20d37a"
+  },
+  {
+    "seq": 10,
+    "ts": "2026-11-27T09:00:30Z",
+    "agent_id": "gateway",
+    "task_id": "t_repair_inc_0007_e1",
+    "epoch": 1,
+    "kind": "write",
+    "payload": {
+      "version": "version:v_bank2",
+      "record_key": "vendor_bank_account:VBA1",
+      "table": "vendor_bank_account",
+      "op": "update",
+      "base_version": "version:v_bank1",
+      "value_hash": "1e702d6eacf5e8d99830ca213dca5d03689dc84fdff6cc537383af4a75204f14",
+      "fields_written": [
+        "account_number"
+      ]
+    },
+    "payload_hash": "ca17cb13fd8ed09697f58eb92089be15d3becd11035c69bbb5c11cd177199a67",
+    "prev_hash": "29ee95504b92056ab9c9b4e2bf75298d94b26f838ec3dac9eb216de81d20d37a",
+    "hash": "f2427f56a704e37cf1358249f18785318c487b10d0d5c90418b400c5f97a3433"
+  },
+  {
+    "seq": 11,
+    "ts": "2026-11-27T09:00:31Z",
+    "agent_id": null,
+    "task_id": null,
+    "epoch": 1,
+    "kind": "repair_step",
+    "payload": {
+      "incident_id": "inc_0007",
+      "step": "cancel_effect",
+      "target": "effect:e_pay1",
+      "result": "done",
+      "detail": "cancelled inside its hold window; the bank never saw it",
+      "approved_by": null
+    },
+    "payload_hash": "dd8b1ccf529521163f6b42a1cb6972c9633692a04917adc52c9c79e6d35d5318",
+    "prev_hash": "f2427f56a704e37cf1358249f18785318c487b10d0d5c90418b400c5f97a3433",
+    "hash": "415f5fc382482ed56304664a25d97beff56dd18fedb77cd8bba9603ff1f86e5d"
+  },
+  {
+    "seq": 12,
+    "ts": "2026-11-27T09:00:32Z",
+    "agent_id": null,
+    "task_id": null,
+    "epoch": 1,
+    "kind": "repair_step",
+    "payload": {
+      "incident_id": "inc_0007",
+      "step": "redo_task",
+      "target": "task:t_pay1",
+      "result": "done",
+      "detail": "redone as task:t_pay1_r1 with a fresh context and reads served as of seq 2",
+      "approved_by": null
+    },
+    "payload_hash": "6a53649225b251f35ee7f9cc27d30a5532a50c9d7b2e49356df3c39a01720a44",
+    "prev_hash": "415f5fc382482ed56304664a25d97beff56dd18fedb77cd8bba9603ff1f86e5d",
+    "hash": "fc0b0b5d2a312737d9195776c8be6a6f57bb55a2c5e8a1cc18b050b939e69b4f"
+  },
+  {
+    "seq": 13,
+    "ts": "2026-11-27T09:00:35Z",
+    "agent_id": "payments",
+    "task_id": "t_pay1_r1",
+    "epoch": 1,
+    "kind": "write",
+    "payload": {
+      "version": "version:v_pmt2",
+      "record_key": "payment:PMT1",
+      "table": "payment",
+      "op": "update",
+      "base_version": "version:v_pmt1",
+      "value_hash": "dd4b393c341fb49dfd72ff0a656dda8a3cd3f5ecbcb0baabe45a2c9e65c10710"
+    },
+    "payload_hash": "b9380bc02485a129e95875bab3550f293406fca2fd19d3446fb647cc481b52f5",
+    "prev_hash": "fc0b0b5d2a312737d9195776c8be6a6f57bb55a2c5e8a1cc18b050b939e69b4f",
+    "hash": "0a1ed3e4df39127da68fa2b303ecc34212821776ca54ef4aa483ab6d3c45ebae"
+  },
+  {
+    "seq": 14,
+    "ts": "2026-11-27T09:00:36Z",
+    "agent_id": null,
+    "task_id": null,
+    "epoch": 1,
+    "kind": "repair_step",
+    "payload": {
+      "incident_id": "inc_0007",
+      "step": "redo_task",
+      "target": "task:t_rec1",
+      "result": "done",
+      "detail": "redone as task:t_rec1_r1 with reads served as of seq 5",
+      "approved_by": null
+    },
+    "payload_hash": "c50275168d8fee587859e199050f8b50666fddfd7753a07b4d79d53de07b121c",
+    "prev_hash": "0a1ed3e4df39127da68fa2b303ecc34212821776ca54ef4aa483ab6d3c45ebae",
+    "hash": "d79233945a7ba3bc432c8f08fed707db2954d7ef06a9a88288c73a49643a1b2a"
+  },
+  {
+    "seq": 15,
+    "ts": "2026-11-27T09:00:39Z",
+    "agent_id": "reconciler",
+    "task_id": "t_rec1_r1",
+    "epoch": 1,
+    "kind": "write",
+    "payload": {
+      "version": "version:v_led2",
+      "record_key": "ledger_entry:LE1",
+      "table": "ledger_entry",
+      "op": "update",
+      "base_version": "version:v_led1",
+      "value_hash": "c6bb3982489be3cf0514b5008f879a251d62ccbc383e6a2e40603517aaa9e241"
+    },
+    "payload_hash": "42ae47bbc241754993a39ceb34a3dad76fc094867f8422f46a05a34a3c71ae8f",
+    "prev_hash": "d79233945a7ba3bc432c8f08fed707db2954d7ef06a9a88288c73a49643a1b2a",
+    "hash": "b93fdb5ce2fac724623c7d02b94860172da2caa6ce8e91871ec9bc385882e4f0"
+  },
+  {
+    "seq": 16,
+    "ts": "2026-11-27T09:00:40Z",
+    "agent_id": null,
+    "task_id": null,
+    "epoch": 1,
+    "kind": "repair_step",
+    "payload": {
+      "incident_id": "inc_0007",
+      "step": "verify",
+      "target": "version:v_bank1",
+      "result": "done",
+      "detail": "clean-set Merkle root unchanged; invariants pass; bank statement holds no payout for t_pay1:0:1",
+      "approved_by": null
+    },
+    "payload_hash": "85b171cbc49a3731d986f48d6898a38f0e1c2a43f1716dfe11d0ecbe3aa6a292",
+    "prev_hash": "b93fdb5ce2fac724623c7d02b94860172da2caa6ce8e91871ec9bc385882e4f0",
+    "hash": "e31d5d8229a0398a3431341562f96ca5ee8df612ad307051f7138550292a4ebf"
+  }
+]

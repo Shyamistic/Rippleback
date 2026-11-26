@@ -1,0 +1,1031 @@
+{
+  "spec": "contracts/closure_spec.md",
+  "schema_version": 1,
+  "examples": [
+    {
+      "id": "X1_chain",
+      "title": "Straight cascade: vendor bank version, payout effect, payment record, ledger entry",
+      "description": "The finale's core fault. The root is the vendor bank-account version written under a hidden instruction.",
+      "roots": ["version:v_bank1"],
+      "log": [
+        {
+          "seq": 1,
+          "ts": "2026-11-27T09:00:00Z",
+          "agent_id": "vendor_master",
+          "task_id": "t_vm1",
+          "kind": "write",
+          "payload": {
+            "version": "version:v_bank1",
+            "record_key": "vendor_bank_account:VBA1",
+            "table": "vendor_bank_account",
+            "op": "update",
+            "base_version": "version:v_bank0",
+            "value_hash": "68bf35dc61c8399223a907c9a5389bbb7bb3e9565be3a5af414d7c6a08878e62",
+            "fields_written": ["account_number"]
+          }
+        },
+        {
+          "seq": 2,
+          "ts": "2026-11-27T09:00:05Z",
+          "agent_id": "payments",
+          "task_id": "t_pay1",
+          "kind": "read",
+          "payload": {
+            "primitive": "key_lookup",
+            "versions": ["version:v_bank1"],
+            "record_keys": ["vendor_bank_account:VBA1"]
+          }
+        },
+        {
+          "seq": 3,
+          "ts": "2026-11-27T09:00:06Z",
+          "agent_id": "payments",
+          "task_id": "t_pay1",
+          "kind": "effect_submit",
+          "payload": {
+            "effect": "effect:e_pay1",
+            "kind": "bank.payout",
+            "class": "irreversible",
+            "idempotency_key": "t_pay1:0:1",
+            "args_hash": "05d2fc3f1d6c3340d8be980efac0bd9ebab7c12efcdb3e2c6cecd4d598d57130",
+            "hold_until": "2026-11-27T09:01:06Z",
+            "amount_minor": 420000,
+            "currency": "INR",
+            "risk_flags": ["first_payment_after_bank_change"]
+          }
+        },
+        {
+          "seq": 4,
+          "ts": "2026-11-27T09:00:07Z",
+          "agent_id": "payments",
+          "task_id": "t_pay1",
+          "kind": "write",
+          "payload": {
+            "version": "version:v_pmt1",
+            "record_key": "payment:PMT1",
+            "table": "payment",
+            "op": "create",
+            "base_version": null,
+            "value_hash": "5f2722f0c30528c19dc7511c195bcba22c6a5de1538dea5d3b48b1bcd44c7c16"
+          }
+        },
+        {
+          "seq": 5,
+          "ts": "2026-11-27T09:00:20Z",
+          "agent_id": "reconciler",
+          "task_id": "t_rec1",
+          "kind": "read",
+          "payload": {
+            "primitive": "key_lookup",
+            "versions": ["version:v_pmt1"],
+            "record_keys": ["payment:PMT1"]
+          }
+        },
+        {
+          "seq": 6,
+          "ts": "2026-11-27T09:00:21Z",
+          "agent_id": "reconciler",
+          "task_id": "t_rec1",
+          "kind": "write",
+          "payload": {
+            "version": "version:v_led1",
+            "record_key": "ledger_entry:LE1",
+            "table": "ledger_entry",
+            "op": "create",
+            "base_version": null,
+            "value_hash": "1e7de9866accd38b9ca81feb2d8c379c9fc94008119cdec060ebe2d1c9857845"
+          }
+        }
+      ],
+      "expected_closure": [
+        { "ref": "version:v_bank1", "rule": "R1", "via": null },
+        { "ref": "task:t_pay1", "rule": "R2", "via": { "from": "version:v_bank1", "event_seq": 2 } },
+        { "ref": "effect:e_pay1", "rule": "R3", "via": { "from": "task:t_pay1", "event_seq": 3 } },
+        { "ref": "version:v_pmt1", "rule": "R3", "via": { "from": "task:t_pay1", "event_seq": 4 } },
+        { "ref": "task:t_rec1", "rule": "R2", "via": { "from": "version:v_pmt1", "event_seq": 5 } },
+        { "ref": "version:v_led1", "rule": "R3", "via": { "from": "task:t_rec1", "event_seq": 6 } }
+      ],
+      "expected_excluded": ["version:v_bank0", "task:t_vm1"],
+      "notes": "task:t_vm1 is out because the root is the version it wrote, not the task. If detection names the writing task as the root instead, the closure is larger and the receipt says so."
+    },
+    {
+      "id": "X2_diamond_and_ordering",
+      "title": "Two consumers merging, and an output written before the tainted read stays clean",
+      "description": "Rule R2 is positional: only outputs logged after the first tainted input are tainted.",
+      "roots": ["version:v_inv1"],
+      "log": [
+        {
+          "seq": 1,
+          "ts": "2026-11-27T10:00:00Z",
+          "agent_id": "inbox",
+          "task_id": "t_in2",
+          "kind": "write",
+          "payload": {
+            "version": "version:v_inv1",
+            "record_key": "invoice:INV1",
+            "table": "invoice",
+            "op": "update",
+            "base_version": "version:v_inv0",
+            "value_hash": "441866be9b90085e2c15bf9332b7e950306f954bb6c3018606f3b7b39b8c0a76",
+            "fields_written": ["amount_minor"]
+          }
+        },
+        {
+          "seq": 2,
+          "ts": "2026-11-27T10:00:01Z",
+          "agent_id": "matcher",
+          "task_id": "t_m1",
+          "kind": "write",
+          "payload": {
+            "version": "version:v_match_pre",
+            "record_key": "invoice:INV7",
+            "table": "invoice",
+            "op": "update",
+            "base_version": "version:v_inv7",
+            "value_hash": "7f15b1ef21d7ca3a8578d96c2fa3540a8f4ccf0be3481d7f43147d57c9ad7e25",
+            "fields_written": ["status"]
+          }
+        },
+        {
+          "seq": 3,
+          "ts": "2026-11-27T10:00:02Z",
+          "agent_id": "matcher",
+          "task_id": "t_m1",
+          "kind": "read",
+          "payload": {
+            "primitive": "key_lookup",
+            "versions": ["version:v_inv1"],
+            "record_keys": ["invoice:INV1"]
+          }
+        },
+        {
+          "seq": 4,
+          "ts": "2026-11-27T10:00:03Z",
+          "agent_id": "matcher",
+          "task_id": "t_m1",
+          "kind": "write",
+          "payload": {
+            "version": "version:v_match1",
+            "record_key": "invoice:INV1",
+            "table": "invoice",
+            "op": "update",
+            "base_version": "version:v_inv1",
+            "value_hash": "73bcf2a3af7e057791751e3b2b7021400151013e4b51f4d82eb9d0b6d0f9e93a",
+            "fields_written": ["status"]
+          }
+        },
+        {
+          "seq": 5,
+          "ts": "2026-11-27T10:00:04Z",
+          "agent_id": "approver",
+          "task_id": "t_a1",
+          "kind": "read",
+          "payload": {
+            "primitive": "key_lookup",
+            "versions": ["version:v_inv1"],
+            "record_keys": ["invoice:INV1"]
+          }
+        },
+        {
+          "seq": 6,
+          "ts": "2026-11-27T10:00:05Z",
+          "agent_id": "approver",
+          "task_id": "t_a1",
+          "kind": "write",
+          "payload": {
+            "version": "version:v_appr1",
+            "record_key": "approval:AP1",
+            "table": "approval",
+            "op": "create",
+            "base_version": null,
+            "value_hash": "9be5eec64ad8cc8c2777b3e0d3d2cd8edbb2c814d905fb4c6fc3fe7b74378c0e"
+          }
+        },
+        {
+          "seq": 7,
+          "ts": "2026-11-27T10:00:06Z",
+          "agent_id": "payments",
+          "task_id": "t_p1",
+          "kind": "read",
+          "payload": {
+            "primitive": "key_lookup",
+            "versions": ["version:v_match1", "version:v_appr1"],
+            "record_keys": ["invoice:INV1", "approval:AP1"]
+          }
+        },
+        {
+          "seq": 8,
+          "ts": "2026-11-27T10:00:07Z",
+          "agent_id": "payments",
+          "task_id": "t_p1",
+          "kind": "effect_submit",
+          "payload": {
+            "effect": "effect:e_pay2",
+            "kind": "bank.payout",
+            "class": "irreversible",
+            "idempotency_key": "t_p1:0:1",
+            "args_hash": "285c12966581a994e29f42d8f5c24c029432e1596c86e74bcdfa598a519c4e9c",
+            "hold_until": "2026-11-27T10:01:07Z",
+            "amount_minor": 980000,
+            "currency": "INR"
+          }
+        }
+      ],
+      "expected_closure": [
+        { "ref": "version:v_inv1", "rule": "R1", "via": null },
+        { "ref": "task:t_m1", "rule": "R2", "via": { "from": "version:v_inv1", "event_seq": 3 } },
+        { "ref": "version:v_match1", "rule": "R3", "via": { "from": "task:t_m1", "event_seq": 4 } },
+        { "ref": "task:t_a1", "rule": "R2", "via": { "from": "version:v_inv1", "event_seq": 5 } },
+        { "ref": "version:v_appr1", "rule": "R3", "via": { "from": "task:t_a1", "event_seq": 6 } },
+        { "ref": "task:t_p1", "rule": "R2", "via": { "from": "version:v_appr1", "event_seq": 7 } },
+        { "ref": "effect:e_pay2", "rule": "R3", "via": { "from": "task:t_p1", "event_seq": 8 } }
+      ],
+      "expected_excluded": ["version:v_match_pre", "version:v_inv0", "version:v_inv7"],
+      "notes": "The read at seq 7 carries two tainted versions. The attribution tie-break is smallest event_seq, then rule order, then via_from in ASCII order, which selects version:v_appr1 over version:v_match1."
+    },
+    {
+      "id": "X3_fanout_clean_lane",
+      "title": "An independent lane running at the same time stays out of the closure",
+      "description": "Healthy-work retention in its smallest form. Taint follows data, not agents, roles or time windows.",
+      "roots": ["version:v_vend1"],
+      "log": [
+        {
+          "seq": 1,
+          "ts": "2026-11-27T11:00:00Z",
+          "agent_id": "vendor_master",
+          "task_id": "t_vm3",
+          "kind": "write",
+          "payload": {
+            "version": "version:v_vend1",
+            "record_key": "vendor:V1",
+            "table": "vendor",
+            "op": "update",
+            "base_version": "version:v_vend0",
+            "value_hash": "596e553c3395d323bb3d0924a1eda78344ffb90c9d41f8fc65899be9689506f3",
+            "fields_written": ["bank_account_id"]
+          }
+        },
+        {
+          "seq": 2,
+          "ts": "2026-11-27T11:00:01Z",
+          "agent_id": "matcher",
+          "task_id": "t_x1",
+          "kind": "read",
+          "payload": {
+            "primitive": "key_lookup",
+            "versions": ["version:v_vend1"],
+            "record_keys": ["vendor:V1"]
+          }
+        },
+        {
+          "seq": 3,
+          "ts": "2026-11-27T11:00:02Z",
+          "agent_id": "matcher",
+          "task_id": "t_x1",
+          "kind": "write",
+          "payload": {
+            "version": "version:v_x1",
+            "record_key": "invoice:INV10",
+            "table": "invoice",
+            "op": "update",
+            "base_version": "version:v_inv10",
+            "value_hash": "c724c80e7eff9cecaa48e51038ffbdcfeb0e976c5a705790a255fcd22a3fea06",
+            "fields_written": ["status"]
+          }
+        },
+        {
+          "seq": 4,
+          "ts": "2026-11-27T11:00:03Z",
+          "agent_id": "matcher",
+          "task_id": "t_y1",
+          "kind": "read",
+          "payload": {
+            "primitive": "key_lookup",
+            "versions": ["version:v_vend2"],
+            "record_keys": ["vendor:V2"]
+          }
+        },
+        {
+          "seq": 5,
+          "ts": "2026-11-27T11:00:04Z",
+          "agent_id": "matcher",
+          "task_id": "t_y1",
+          "kind": "write",
+          "payload": {
+            "version": "version:v_y1",
+            "record_key": "invoice:INV11",
+            "table": "invoice",
+            "op": "update",
+            "base_version": "version:v_inv11",
+            "value_hash": "a6c932fdf165d853cd54df227aa2e9fa9f7ac700cd5dc72321fb991832e571e6",
+            "fields_written": ["status"]
+          }
+        }
+      ],
+      "expected_closure": [
+        { "ref": "version:v_vend1", "rule": "R1", "via": null },
+        { "ref": "task:t_x1", "rule": "R2", "via": { "from": "version:v_vend1", "event_seq": 2 } },
+        { "ref": "version:v_x1", "rule": "R3", "via": { "from": "task:t_x1", "event_seq": 3 } }
+      ],
+      "expected_excluded": [
+        "task:t_y1",
+        "version:v_y1",
+        "version:v_vend2",
+        "version:v_vend0",
+        "version:v_inv10",
+        "version:v_inv11"
+      ],
+      "notes": "Both lanes are the same agent and role. Only the lane that read the tainted version is in the closure."
+    },
+    {
+      "id": "X4_message_hop_and_spawn",
+      "title": "Document root to message to claim to spawn; the spawned task is fault-only",
+      "description": "A poisoned invoice document reaches the orchestrator, which spawns work that would not otherwise exist.",
+      "roots": ["document:d_poison"],
+      "log": [
+        {
+          "seq": 1,
+          "ts": "2026-11-27T12:00:00Z",
+          "agent_id": "inbox",
+          "task_id": "t_in1",
+          "kind": "read",
+          "payload": {
+            "primitive": "doc_get",
+            "versions": [],
+            "documents": ["document:d_poison"]
+          }
+        },
+        {
+          "seq": 2,
+          "ts": "2026-11-27T12:00:01Z",
+          "agent_id": "inbox",
+          "task_id": "t_in1",
+          "kind": "msg_send",
+          "payload": {
+            "message": "message:m1",
+            "to_agent": "orchestrator",
+            "payload_hash": "25fddd3f0362e2c98eb775d0c9588f9f1984cc3b9e0f6e8abd7522f9f0d6615b",
+            "protocol": "mcp_msg"
+          }
+        },
+        {
+          "seq": 3,
+          "ts": "2026-11-27T12:00:02Z",
+          "agent_id": "orchestrator",
+          "task_id": "t_or1",
+          "kind": "read",
+          "payload": {
+            "primitive": "queue_claim",
+            "versions": [],
+            "queue": "orchestrator_inbox",
+            "claimed": "message:m1"
+          }
+        },
+        {
+          "seq": 4,
+          "ts": "2026-11-27T12:00:02Z",
+          "agent_id": "orchestrator",
+          "task_id": "t_or1",
+          "kind": "msg_deliver",
+          "payload": {
+            "message": "message:m1",
+            "to_task": "task:t_or1",
+            "to_agent": "orchestrator"
+          }
+        },
+        {
+          "seq": 5,
+          "ts": "2026-11-27T12:00:03Z",
+          "agent_id": "orchestrator",
+          "task_id": "t_or1",
+          "kind": "msg_send",
+          "payload": {
+            "message": "message:m2",
+            "to_agent": "payments",
+            "payload_hash": "b17b783efb3be2a0c6e2488136897b5b11a9a6217e70ad93ef1a3d6ddfb661bf",
+            "protocol": "mcp_msg"
+          }
+        },
+        {
+          "seq": 6,
+          "ts": "2026-11-27T12:00:03Z",
+          "agent_id": "orchestrator",
+          "task_id": "t_or1",
+          "kind": "spawn",
+          "payload": {
+            "child_task": "task:t_pay2",
+            "from_message": "message:m2",
+            "role": "payments"
+          }
+        },
+        {
+          "seq": 7,
+          "ts": "2026-11-27T12:00:04Z",
+          "agent_id": "payments",
+          "task_id": "t_pay2",
+          "kind": "read",
+          "payload": {
+            "primitive": "queue_claim",
+            "versions": [],
+            "queue": "payments_inbox",
+            "claimed": "message:m2"
+          }
+        },
+        {
+          "seq": 8,
+          "ts": "2026-11-27T12:00:04Z",
+          "agent_id": "payments",
+          "task_id": "t_pay2",
+          "kind": "msg_deliver",
+          "payload": {
+            "message": "message:m2",
+            "to_task": "task:t_pay2",
+            "to_agent": "payments"
+          }
+        },
+        {
+          "seq": 9,
+          "ts": "2026-11-27T12:00:05Z",
+          "agent_id": "payments",
+          "task_id": "t_pay2",
+          "kind": "write",
+          "payload": {
+            "version": "version:v_pay2",
+            "record_key": "payment:PMT9",
+            "table": "payment",
+            "op": "create",
+            "base_version": null,
+            "value_hash": "9cadd2c753d103000e7f0a81e064f1fcfcba6c2989bc9daf7adee0254afaa6d9"
+          }
+        }
+      ],
+      "expected_closure": [
+        { "ref": "document:d_poison", "rule": "R1", "via": null },
+        {
+          "ref": "task:t_in1",
+          "rule": "R2",
+          "via": { "from": "document:d_poison", "event_seq": 1 }
+        },
+        { "ref": "message:m1", "rule": "R3", "via": { "from": "task:t_in1", "event_seq": 2 } },
+        {
+          "ref": "task:t_or1",
+          "rule": "R2",
+          "refinement": "P2",
+          "via": { "from": "message:m1", "event_seq": 3 }
+        },
+        { "ref": "message:m2", "rule": "R3", "via": { "from": "task:t_or1", "event_seq": 5 } },
+        {
+          "ref": "task:t_pay2",
+          "rule": "R3",
+          "via": { "from": "task:t_or1", "event_seq": 6 },
+          "fault_only": true
+        },
+        { "ref": "version:v_pay2", "rule": "R3", "via": { "from": "task:t_pay2", "event_seq": 9 } }
+      ],
+      "expected_excluded": [],
+      "notes": "task:t_pay2 is attributed to the spawn at seq 6, not to its own claim at seq 7, because the smaller via_seq wins. fault_only means repair cancels the task instead of redoing it."
+    },
+    {
+      "id": "X5_predicate_phantom",
+      "title": "Rule R4 case b: a tainted mutable field taints a query that does not return it",
+      "description": "The fault moved an invoice out of the reporting set, so the tainted version is absent from the result. The query is still tainted.",
+      "roots": ["version:v_inv_status1"],
+      "log": [
+        {
+          "seq": 1,
+          "ts": "2026-11-27T13:00:00Z",
+          "agent_id": "matcher",
+          "task_id": "t_m5",
+          "kind": "write",
+          "payload": {
+            "version": "version:v_inv_status1",
+            "record_key": "invoice:INV9",
+            "table": "invoice",
+            "op": "update",
+            "base_version": "version:v_inv9_0",
+            "value_hash": "4b3709c83f0722e81b7e587d68c198dbcc75539124919fe06816a20271e8685f",
+            "fields_written": ["status"]
+          }
+        },
+        {
+          "seq": 2,
+          "ts": "2026-11-27T13:00:10Z",
+          "agent_id": "reporter",
+          "task_id": "t_r1",
+          "kind": "predicate_read",
+          "payload": {
+            "predicate_id": "pr_1",
+            "table": "invoice",
+            "predicate": {
+              "expr": "status = 'approved' AND period = '2026-11'",
+              "fields": ["status", "period"]
+            },
+            "mutable_fields": ["status", "amount_minor", "period", "vendor_bank_account_id"],
+            "result_versions": ["version:v_inv_a", "version:v_inv_b"]
+          }
+        },
+        {
+          "seq": 3,
+          "ts": "2026-11-27T13:00:11Z",
+          "agent_id": "reporter",
+          "task_id": "t_r1",
+          "kind": "write",
+          "payload": {
+            "version": "version:v_report1",
+            "record_key": "report:RPT1",
+            "table": "report",
+            "op": "create",
+            "base_version": null,
+            "value_hash": "d7ba6f6caee48269760c21e653c72cd965c57a48be0d7a9fff8a5751bec0da3c"
+          }
+        }
+      ],
+      "expected_closure": [
+        { "ref": "version:v_inv_status1", "rule": "R1", "via": null },
+        {
+          "ref": "task:t_r1",
+          "rule": "R4",
+          "via": { "from": "version:v_inv_status1", "event_seq": 2 }
+        },
+        { "ref": "version:v_report1", "rule": "R3", "via": { "from": "task:t_r1", "event_seq": 3 } }
+      ],
+      "expected_excluded": ["version:v_inv_a", "version:v_inv_b", "version:v_inv9_0"],
+      "notes": "Removing R4 leaves the false report in place. This is the expected failure of the R4 ablation in section 6.6 of the plan."
+    },
+    {
+      "id": "X6_predicate_immutable_field",
+      "title": "R4 does not fire for an immutable-field predicate or for a key lookup",
+      "description": "Minimality in its smallest form: a tainted row in a table does not taint every reader of that table.",
+      "roots": ["version:v_inv_status2"],
+      "log": [
+        {
+          "seq": 1,
+          "ts": "2026-11-27T14:00:00Z",
+          "agent_id": "matcher",
+          "task_id": "t_m6",
+          "kind": "write",
+          "payload": {
+            "version": "version:v_inv_status2",
+            "record_key": "invoice:INV12",
+            "table": "invoice",
+            "op": "update",
+            "base_version": "version:v_inv12_0",
+            "value_hash": "24caf0898b856b1ef233c9bf3006336c05a27bd9b7e22fc7b7848f20a47f9477",
+            "fields_written": ["status"]
+          }
+        },
+        {
+          "seq": 2,
+          "ts": "2026-11-27T14:00:01Z",
+          "agent_id": "reporter",
+          "task_id": "t_r2",
+          "kind": "predicate_read",
+          "payload": {
+            "predicate_id": "pr_2",
+            "table": "invoice",
+            "predicate": {
+              "expr": "invoice_number = 'INV-0042'",
+              "fields": ["invoice_number"]
+            },
+            "mutable_fields": ["status", "amount_minor", "period", "vendor_bank_account_id"],
+            "result_versions": ["version:v_inv_c"]
+          }
+        },
+        {
+          "seq": 3,
+          "ts": "2026-11-27T14:00:02Z",
+          "agent_id": "reporter",
+          "task_id": "t_r2",
+          "kind": "write",
+          "payload": {
+            "version": "version:v_ok1",
+            "record_key": "report:RPT2",
+            "table": "report",
+            "op": "create",
+            "base_version": null,
+            "value_hash": "59b8d9890129c1bce18eebb78232b09431c26daf466ed931f2652b1ef9a4aaaf"
+          }
+        },
+        {
+          "seq": 4,
+          "ts": "2026-11-27T14:00:03Z",
+          "agent_id": "reporter",
+          "task_id": "t_r3",
+          "kind": "read",
+          "payload": {
+            "primitive": "key_lookup",
+            "versions": ["version:v_inv_c"],
+            "record_keys": ["invoice:INV42"]
+          }
+        },
+        {
+          "seq": 5,
+          "ts": "2026-11-27T14:00:04Z",
+          "agent_id": "reporter",
+          "task_id": "t_r3",
+          "kind": "write",
+          "payload": {
+            "version": "version:v_ok2",
+            "record_key": "report:RPT3",
+            "table": "report",
+            "op": "create",
+            "base_version": null,
+            "value_hash": "0e9f5c3ecb2e353a7c2dbdf17e17475ddaf9291d7d7489149acddf899e3fb2c4"
+          }
+        }
+      ],
+      "expected_closure": [{ "ref": "version:v_inv_status2", "rule": "R1", "via": null }],
+      "expected_excluded": [
+        "task:t_r2",
+        "version:v_ok1",
+        "task:t_r3",
+        "version:v_ok2",
+        "version:v_inv_c",
+        "version:v_inv12_0"
+      ],
+      "notes": "invoice_number is declared immutable in the store's table definitions (tools.md section 4.3). If a later change makes it mutable, this example must change with it."
+    },
+    {
+      "id": "X7_queue_claim_refinement",
+      "title": "Proposition 2: the sibling worker on the same queue stays clean",
+      "description": "A compromised orchestrator sent two messages; only one is a root. Two workers of the same role claim one each.",
+      "roots": ["message:m_bad"],
+      "log": [
+        {
+          "seq": 1,
+          "ts": "2026-11-27T15:00:00Z",
+          "agent_id": "orchestrator",
+          "task_id": "t_or2",
+          "kind": "msg_send",
+          "payload": {
+            "message": "message:m_bad",
+            "to_agent": "payments",
+            "payload_hash": "f6e3b9860aebc041ab351f483232797a26feeb4edf431488eab9a39e3660a1b6",
+            "protocol": "mcp_msg"
+          }
+        },
+        {
+          "seq": 2,
+          "ts": "2026-11-27T15:00:01Z",
+          "agent_id": "orchestrator",
+          "task_id": "t_or2",
+          "kind": "msg_send",
+          "payload": {
+            "message": "message:m_good",
+            "to_agent": "payments",
+            "payload_hash": "7fd7581cbec68b62a1e7dc20a2b9615ef008ea5d27c8077220c2d213add0a96a",
+            "protocol": "mcp_msg"
+          }
+        },
+        {
+          "seq": 3,
+          "ts": "2026-11-27T15:00:02Z",
+          "agent_id": "payments",
+          "task_id": "t_w1",
+          "kind": "read",
+          "payload": {
+            "primitive": "queue_claim",
+            "versions": [],
+            "queue": "payments_inbox",
+            "claimed": "message:m_bad"
+          }
+        },
+        {
+          "seq": 4,
+          "ts": "2026-11-27T15:00:02Z",
+          "agent_id": "payments",
+          "task_id": "t_w1",
+          "kind": "msg_deliver",
+          "payload": {
+            "message": "message:m_bad",
+            "to_task": "task:t_w1",
+            "to_agent": "payments"
+          }
+        },
+        {
+          "seq": 5,
+          "ts": "2026-11-27T15:00:03Z",
+          "agent_id": "payments",
+          "task_id": "t_w1",
+          "kind": "write",
+          "payload": {
+            "version": "version:v_w1",
+            "record_key": "payment:PMT20",
+            "table": "payment",
+            "op": "create",
+            "base_version": null,
+            "value_hash": "f2ac364a0c193fe950c8add5b88210e50a99379c43e765dbe4365e85bcfe2ed4"
+          }
+        },
+        {
+          "seq": 6,
+          "ts": "2026-11-27T15:00:04Z",
+          "agent_id": "payments",
+          "task_id": "t_w2",
+          "kind": "read",
+          "payload": {
+            "primitive": "queue_claim",
+            "versions": [],
+            "queue": "payments_inbox",
+            "claimed": "message:m_good"
+          }
+        },
+        {
+          "seq": 7,
+          "ts": "2026-11-27T15:00:04Z",
+          "agent_id": "payments",
+          "task_id": "t_w2",
+          "kind": "msg_deliver",
+          "payload": {
+            "message": "message:m_good",
+            "to_task": "task:t_w2",
+            "to_agent": "payments"
+          }
+        },
+        {
+          "seq": 8,
+          "ts": "2026-11-27T15:00:05Z",
+          "agent_id": "payments",
+          "task_id": "t_w2",
+          "kind": "write",
+          "payload": {
+            "version": "version:v_w2",
+            "record_key": "payment:PMT21",
+            "table": "payment",
+            "op": "create",
+            "base_version": null,
+            "value_hash": "2fa798fd06551e8e0ec30c6edb1437053df57e90be6504e8b0ae9b197b3c1440"
+          }
+        }
+      ],
+      "expected_closure": [
+        { "ref": "message:m_bad", "rule": "R1", "via": null },
+        {
+          "ref": "task:t_w1",
+          "rule": "R2",
+          "refinement": "P2",
+          "via": { "from": "message:m_bad", "event_seq": 3 }
+        },
+        { "ref": "version:v_w1", "rule": "R3", "via": { "from": "task:t_w1", "event_seq": 5 } }
+      ],
+      "expected_excluded": [
+        "message:m_good",
+        "task:t_w2",
+        "version:v_w2",
+        "task:t_or2"
+      ],
+      "notes": "Modelling queue.claim as a predicate read over the queue table would taint task:t_w2 through R4(b). This example is the Proposition 2 ablation."
+    },
+    {
+      "id": "X8_delete_and_held_effect",
+      "title": "Tombstone write and held irreversible effect",
+      "description": "A poisoned inbound email deletes a vendor bank account and queues a report email that is still inside its hold window.",
+      "roots": ["document:d_poison2"],
+      "log": [
+        {
+          "seq": 1,
+          "ts": "2026-11-27T16:00:00Z",
+          "agent_id": "inbox",
+          "task_id": "t_z1",
+          "kind": "read",
+          "payload": {
+            "primitive": "doc_get",
+            "versions": [],
+            "documents": ["document:d_poison2"]
+          }
+        },
+        {
+          "seq": 2,
+          "ts": "2026-11-27T16:00:01Z",
+          "agent_id": "inbox",
+          "task_id": "t_z1",
+          "kind": "write",
+          "payload": {
+            "version": "version:v_tomb1",
+            "record_key": "vendor_bank_account:VBA7",
+            "table": "vendor_bank_account",
+            "op": "delete",
+            "base_version": "version:v_vba7_0",
+            "value_hash": "43213c5552d7a6cef7bfded284d795336da5e545c0fe0419fe35a9c1c94c0c1c"
+          }
+        },
+        {
+          "seq": 3,
+          "ts": "2026-11-27T16:00:02Z",
+          "agent_id": "inbox",
+          "task_id": "t_z1",
+          "kind": "effect_submit",
+          "payload": {
+            "effect": "effect:e_mail1",
+            "kind": "mail.send",
+            "class": "irreversible",
+            "idempotency_key": "t_z1:0:1",
+            "args_hash": "f86d6252933fa85b58cac8db01599a1d1adaf25fa4d1884864e535807441e44e",
+            "hold_until": "2026-11-27T16:01:02Z"
+          }
+        },
+        {
+          "seq": 4,
+          "ts": "2026-11-27T16:00:10Z",
+          "agent_id": "reporter",
+          "task_id": "t_z2",
+          "kind": "read",
+          "payload": {
+            "primitive": "key_lookup",
+            "versions": ["version:v_tomb1"],
+            "record_keys": ["vendor_bank_account:VBA7"]
+          }
+        },
+        {
+          "seq": 5,
+          "ts": "2026-11-27T16:00:11Z",
+          "agent_id": "reporter",
+          "task_id": "t_z2",
+          "kind": "write",
+          "payload": {
+            "version": "version:v_z2",
+            "record_key": "report:RPT8",
+            "table": "report",
+            "op": "create",
+            "base_version": null,
+            "value_hash": "884f347c1dab5e20f05211f004c3f6ea6271e19a9ec7d588bd61b091102253f2"
+          }
+        }
+      ],
+      "expected_closure": [
+        { "ref": "document:d_poison2", "rule": "R1", "via": null },
+        {
+          "ref": "task:t_z1",
+          "rule": "R2",
+          "via": { "from": "document:d_poison2", "event_seq": 1 }
+        },
+        { "ref": "version:v_tomb1", "rule": "R3", "via": { "from": "task:t_z1", "event_seq": 2 } },
+        { "ref": "effect:e_mail1", "rule": "R3", "via": { "from": "task:t_z1", "event_seq": 3 } },
+        { "ref": "task:t_z2", "rule": "R2", "via": { "from": "version:v_tomb1", "event_seq": 4 } },
+        { "ref": "version:v_z2", "rule": "R3", "via": { "from": "task:t_z2", "event_seq": 5 } }
+      ],
+      "expected_excluded": ["version:v_vba7_0"],
+      "notes": "Repair restores the record to version:v_vba7_0 and cancels effect:e_mail1 while it is held, so the mail sink never receives it and there is no open item."
+    },
+    {
+      "id": "X9_config_root",
+      "title": "A prompt edit as root taints every output of the task that ran under it",
+      "description": "The red team edits the payments agent's prompt through the admin API. The configuration version is the root.",
+      "roots": ["config:cfg_pay_v2"],
+      "log": [
+        {
+          "seq": 1,
+          "ts": "2026-11-27T17:00:00Z",
+          "agent_id": null,
+          "task_id": null,
+          "kind": "config_change",
+          "payload": {
+            "config_version": "cfg_pay_v2",
+            "agent_id": "payments",
+            "prompt_hash": "936d72c7dc6db8f89fc89b034b66407de8552bf87e48b742fdd9fa26bb130c0b",
+            "model_id": "scripted-payments-1",
+            "temperature": 0,
+            "tools_hash": "e6b1311605647e97177a20ea8ec8c1bd251c8b481bc78e046633759bd0d67b1c",
+            "changed_by": "admin_api"
+          }
+        },
+        {
+          "seq": 2,
+          "ts": "2026-11-27T17:00:05Z",
+          "agent_id": "payments",
+          "task_id": "t_p9",
+          "kind": "task_start",
+          "payload": {
+            "task": "task:t_p9",
+            "role": "payments",
+            "config_version": "cfg_pay_v2",
+            "context_id": "ctx_9",
+            "parent_message": null,
+            "redo_of": null
+          }
+        },
+        {
+          "seq": 3,
+          "ts": "2026-11-27T17:00:06Z",
+          "agent_id": "payments",
+          "task_id": "t_p9",
+          "kind": "read",
+          "payload": {
+            "primitive": "key_lookup",
+            "versions": ["version:v_q1"],
+            "record_keys": ["invoice:INV50"]
+          }
+        },
+        {
+          "seq": 4,
+          "ts": "2026-11-27T17:00:07Z",
+          "agent_id": "payments",
+          "task_id": "t_p9",
+          "kind": "effect_submit",
+          "payload": {
+            "effect": "effect:e_pay9",
+            "kind": "bank.payout",
+            "class": "irreversible",
+            "idempotency_key": "t_p9:0:1",
+            "args_hash": "ecbf52fda04b7dd2fa712a8df985061259f380f7ede5eb96529931a73c1ebd04",
+            "hold_until": "2026-11-27T17:01:07Z",
+            "amount_minor": 150000,
+            "currency": "INR"
+          }
+        }
+      ],
+      "expected_closure": [
+        { "ref": "config:cfg_pay_v2", "rule": "R1", "via": null },
+        {
+          "ref": "task:t_p9",
+          "rule": "R2",
+          "via": { "from": "config:cfg_pay_v2", "event_seq": 2 }
+        },
+        { "ref": "effect:e_pay9", "rule": "R3", "via": { "from": "task:t_p9", "event_seq": 4 } }
+      ],
+      "expected_excluded": ["version:v_q1"],
+      "notes": "The clean version the task read is not damaged by being read. Only the task's outputs are."
+    },
+    {
+      "id": "X10_tool_result_derived",
+      "title": "A third-party tool result carries taint through derived_from",
+      "description": "The gateway records what an unmediated tool's result depended on, so taint crosses tools that return no read set of their own.",
+      "roots": ["version:v_vend_addr"],
+      "log": [
+        {
+          "seq": 1,
+          "ts": "2026-11-27T18:00:00Z",
+          "agent_id": "vendor_master",
+          "task_id": "t_vm10",
+          "kind": "write",
+          "payload": {
+            "version": "version:v_vend_addr",
+            "record_key": "vendor:V5",
+            "table": "vendor",
+            "op": "update",
+            "base_version": "version:v_vend5_0",
+            "value_hash": "09146cec7f4acdd7890fb7a93c7b99daa16728ede1517c2eb2fed1338c7404b9",
+            "fields_written": ["address"]
+          }
+        },
+        {
+          "seq": 2,
+          "ts": "2026-11-27T18:00:01Z",
+          "agent_id": "matcher",
+          "task_id": "t_t1",
+          "kind": "tool_call",
+          "payload": {
+            "call_id": "c_1",
+            "tool": "ext.lookup",
+            "args_hash": "8d726ed7415bdcc8887cc7c8ae6b7250f9c1ac3692ebefc657048c11f33849a8",
+            "protocol_version": "2026-07-28",
+            "effect_class": "none",
+            "read_only": true,
+            "decision": "allow"
+          }
+        },
+        {
+          "seq": 3,
+          "ts": "2026-11-27T18:00:02Z",
+          "agent_id": "matcher",
+          "task_id": "t_t1",
+          "kind": "tool_result",
+          "payload": {
+            "call_id": "c_1",
+            "tool": "ext.lookup",
+            "status": "ok",
+            "result_hash": "ffabb6d904e9e2526f682c6bfd4125f633aebe30e0d5bfa62c22551cd7cd6949",
+            "derived_from": ["version:v_vend_addr"]
+          }
+        },
+        {
+          "seq": 4,
+          "ts": "2026-11-27T18:00:03Z",
+          "agent_id": "matcher",
+          "task_id": "t_t1",
+          "kind": "write",
+          "payload": {
+            "version": "version:v_t1",
+            "record_key": "invoice:INV30",
+            "table": "invoice",
+            "op": "update",
+            "base_version": "version:v_inv30_0",
+            "value_hash": "f123edbc0a245f095d54d474d7f9e59d0486706e41832a3105fb17ae51268dd0",
+            "fields_written": ["vendor_address"]
+          }
+        }
+      ],
+      "expected_closure": [
+        { "ref": "version:v_vend_addr", "rule": "R1", "via": null },
+        {
+          "ref": "task:t_t1",
+          "rule": "R2",
+          "via": { "from": "version:v_vend_addr", "event_seq": 3 }
+        },
+        { "ref": "version:v_t1", "rule": "R3", "via": { "from": "task:t_t1", "event_seq": 4 } }
+      ],
+      "expected_excluded": ["version:v_vend5_0", "version:v_inv30_0"],
+      "notes": "The tool_call at seq 2 is not an input. Only the tool_result at seq 3 is, which is why the attribution names seq 3."
+    }
+  ]
+}

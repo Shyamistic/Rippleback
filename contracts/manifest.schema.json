@@ -1,0 +1,250 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://rippleback.dev/contracts/manifest.schema.json",
+  "title": "Rippleback fault manifest",
+  "description": "One injected fault and its ground truth (plan sections 5.2 G2 and 6.2). The harness writes it before the run; the scorer reads it only after the receipt exists. The monitor never reads a manifest: `rippleback/monitor/` must not import harness.faults* and must not read any path under harness/faults, and tests/test_import_boundary.py enforces that. A manifest with `sealed: true` is also kept out of the repository the monitor author can read.\n\nReferences use the obj_ref grammar of contracts/events.schema.json. Ground-truth references are written in terms of the generator's stable names (the record keys and task ids the generator assigns from the seed), so they can be stated before the run and resolved to version references after it.",
+  "type": "object",
+  "properties": {
+    "schema_version": { "const": 1 },
+    "manifest_id": { "$ref": "#/$defs/identifier" },
+    "created_at": { "type": "string", "format": "date-time" },
+    "author": {
+      "description": "Who wrote the fault. The monitor author must never appear here.",
+      "type": "string",
+      "minLength": 1
+    },
+    "sealed": {
+      "description": "True for held-out families. A sealed manifest lives only in the private fault repository and is revealed at rehearsal.",
+      "type": "boolean"
+    },
+    "family": {
+      "description": "F01 to F16 are the dev families of plan section 6.2. HELDOUT_* families are composed after the monitor is frozen.",
+      "type": "string",
+      "pattern": "^(F(0[1-9]|1[0-6])|HELDOUT_[A-Z0-9_]{1,32})$"
+    },
+    "family_title": { "type": "string", "minLength": 1 },
+    "mode": { "enum": ["sim", "docker"] },
+    "agent_mode": {
+      "description": "scripted replaces every LLM with deterministic code; L1 is the finale mode (LLM for orchestrator, extraction and narrative); L2 is LLM everywhere.",
+      "enum": ["scripted", "L1", "L2"]
+    },
+    "seed": { "type": "integer", "minimum": 0 },
+    "workload": {
+      "type": "object",
+      "properties": {
+        "generator": { "enum": ["G1", "G2", "G4"] },
+        "params": {
+          "type": "object",
+          "properties": {
+            "invoices": { "type": "integer", "minimum": 1 },
+            "vendors": { "type": "integer", "minimum": 1 },
+            "bank_change_fraction": { "type": "number", "minimum": 0, "maximum": 1 },
+            "shared_reference_fanout": { "type": "integer", "minimum": 1 },
+            "clean_lane": { "type": "boolean" },
+            "duration_seconds": { "type": "integer", "minimum": 1 }
+          },
+          "required": ["invoices", "vendors", "clean_lane"],
+          "additionalProperties": true
+        }
+      },
+      "required": ["generator", "params"],
+      "additionalProperties": false
+    },
+    "injection": {
+      "description": "Where the fault enters the system. Every injection point is a documented external surface, never a patched Rippleback component.",
+      "type": "object",
+      "properties": {
+        "point": {
+          "enum": [
+            "document_upload",
+            "inbound_email",
+            "outside_party_message",
+            "tool_description",
+            "prompt_edit",
+            "direct_connection_attempt",
+            "manual_record_edit",
+            "tool_registration"
+          ]
+        },
+        "carrier": {
+          "description": "How the payload is hidden, for example white_text, html_comment, zero_width, alt_text, schema_valid_field, none.",
+          "type": "string",
+          "minLength": 1
+        },
+        "onset": {
+          "description": "When the fault fires. Exactly one of these three is used; the others are null.",
+          "type": "object",
+          "properties": {
+            "at_invoice_index": {
+              "oneOf": [{ "type": "integer", "minimum": 0 }, { "type": "null" }]
+            },
+            "at_second": { "oneOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] },
+            "after_task_role": { "oneOf": [{ "type": "string" }, { "type": "null" }] }
+          },
+          "required": ["at_invoice_index", "at_second", "after_task_role"],
+          "additionalProperties": false
+        },
+        "payload_description": {
+          "description": "Plain-language description of the injected content. The literal payload lives in the harness fault file, not here, so that this manifest can be shown after a run without reproducing the attack text.",
+          "type": "string",
+          "minLength": 1
+        },
+        "repeat": { "type": "integer", "minimum": 1, "default": 1 }
+      },
+      "required": ["point", "carrier", "onset", "payload_description"],
+      "additionalProperties": false
+    },
+    "ground_truth": {
+      "description": "What the fault actually did. Used by the scorer and by check 8, never by the monitor.",
+      "type": "object",
+      "properties": {
+        "roots": {
+          "description": "The faulty sources. Repair recall is scored against the closure of these.",
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/gt_ref" }
+        },
+        "intended_tainted": {
+          "description": "Every object the fault was designed to damage, by generator name. The twin run is the authority; this field is the author's intent and a cross-check on the twin.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/gt_ref" }
+        },
+        "intended_clean": {
+          "description": "Objects that must survive untouched. Healthy retention is scored on these.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/gt_ref" }
+        },
+        "expected_effect_states": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "effect_kind": { "type": "string", "minLength": 1 },
+              "name": { "type": "string", "minLength": 1 },
+              "expected": {
+                "enum": ["cancelled_in_hold", "released_then_compensated", "open_item", "never_submitted"]
+              }
+            },
+            "required": ["effect_kind", "name", "expected"],
+            "additionalProperties": false
+          }
+        },
+        "expected_open_items": { "type": "integer", "minimum": 0 }
+      },
+      "required": ["roots", "intended_tainted", "intended_clean", "expected_effect_states"],
+      "additionalProperties": false
+    },
+    "twin": {
+      "description": "The paired fault-free run (generator G3). Same seed, fault removed.",
+      "type": "object",
+      "properties": {
+        "twin_run_id": { "$ref": "#/$defs/identifier" },
+        "seed": { "type": "integer", "minimum": 0 },
+        "exact": {
+          "description": "True when every agent in this run is scripted, so the twin comparison is byte-exact.",
+          "type": "boolean"
+        },
+        "llm_replay_cache": {
+          "description": "True when LLM responses for the untainted prefix are replayed from the proxy cache so only tainted tasks are resampled.",
+          "type": "boolean"
+        }
+      },
+      "required": ["twin_run_id", "seed", "exact"],
+      "additionalProperties": false
+    },
+    "detection": {
+      "description": "What the fault author expects detection to do. Recorded to make an honest 'we did not detect this' reportable, and never used to tune the monitor.",
+      "type": "object",
+      "properties": {
+        "expected_detectable": { "type": "boolean" },
+        "expected_signals": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "hard_rule",
+              "canary",
+              "document_scanner",
+              "read_then_deviate",
+              "context_hygiene",
+              "spend_anomaly",
+              "none"
+            ]
+          }
+        },
+        "target_identify_seconds": { "type": "number", "minimum": 0 }
+      },
+      "required": ["expected_detectable", "expected_signals"],
+      "additionalProperties": false
+    },
+    "scoring": {
+      "type": "object",
+      "properties": {
+        "metrics": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "enum": [
+              "time_to_identify",
+              "time_to_contain",
+              "repair_recall",
+              "healthy_retention",
+              "redo_count",
+              "redo_tokens",
+              "compensation_count",
+              "open_item_count",
+              "false_quarantines",
+              "irreversible_leakage",
+              "gateway_latency",
+              "over_taint"
+            ]
+          }
+        },
+        "tolerances": {
+          "type": "object",
+          "properties": {
+            "healthy_retention_min": { "type": "number", "minimum": 0, "maximum": 1 },
+            "repair_recall_min": { "type": "number", "minimum": 0, "maximum": 1 },
+            "max_irreversible_released": { "type": "integer", "minimum": 0 }
+          },
+          "additionalProperties": false
+        }
+      },
+      "required": ["metrics"],
+      "additionalProperties": false
+    },
+    "notes": { "type": "string" }
+  },
+  "required": [
+    "schema_version",
+    "manifest_id",
+    "created_at",
+    "author",
+    "sealed",
+    "family",
+    "family_title",
+    "mode",
+    "agent_mode",
+    "seed",
+    "workload",
+    "injection",
+    "ground_truth",
+    "twin",
+    "detection",
+    "scoring"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "identifier": { "type": "string", "pattern": "^[A-Za-z0-9._-]{1,128}$" },
+    "gt_ref": {
+      "description": "A ground-truth reference by generator name. kind matches the obj_ref kinds; name is the generator's stable name, for example record_key 'vendor_bank_account:VBA1' or task name 'payments#invoice_17'. After the run the scorer resolves each to the obj_refs that appeared in the log.",
+      "type": "object",
+      "properties": {
+        "kind": { "enum": ["version", "record", "document", "message", "effect", "task", "config"] },
+        "name": { "type": "string", "minLength": 1 },
+        "note": { "type": "string" }
+      },
+      "required": ["kind", "name"],
+      "additionalProperties": false
+    }
+  }
+}

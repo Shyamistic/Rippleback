@@ -1,0 +1,54 @@
+{
+  "comment": "Leaf files for the X1_chain incident, in the shape of state/clean_before.jsonl, state/clean_after.jsonl and state/repaired_after.jsonl from contracts/bundle.md section 4. Kept as one JSON object here so the contract tests can load it in one read; the bundle itself uses one object per line.",
+  "clean_before": [
+    {
+      "record_key": "invoice:INV7",
+      "version_id": "version:v_inv7",
+      "value_hash": "94e6d99421997a9404f1729059b431a734913ed4f224e4d537d4b0b1c6b1a94e"
+    },
+    {
+      "record_key": "invoice:INV11",
+      "version_id": "version:v_y1",
+      "value_hash": "a6c932fdf165d853cd54df227aa2e9fa9f7ac700cd5dc72321fb991832e571e6"
+    },
+    {
+      "record_key": "vendor:V2",
+      "version_id": "version:v_vend2",
+      "value_hash": "a6a39e40088af7d33feee0b0a8d0d291302f5e61c39f0c5f98c2c1f7a0e1377f"
+    }
+  ],
+  "clean_after": [
+    {
+      "record_key": "invoice:INV7",
+      "version_id": "version:v_inv7",
+      "value_hash": "94e6d99421997a9404f1729059b431a734913ed4f224e4d537d4b0b1c6b1a94e"
+    },
+    {
+      "record_key": "invoice:INV11",
+      "version_id": "version:v_y1",
+      "value_hash": "a6c932fdf165d853cd54df227aa2e9fa9f7ac700cd5dc72321fb991832e571e6"
+    },
+    {
+      "record_key": "vendor:V2",
+      "version_id": "version:v_vend2",
+      "value_hash": "a6a39e40088af7d33feee0b0a8d0d291302f5e61c39f0c5f98c2c1f7a0e1377f"
+    }
+  ],
+  "repaired_after": [
+    {
+      "record_key": "ledger_entry:LE1",
+      "version_id": "version:v_led2",
+      "value_hash": "c6bb3982489be3cf0514b5008f879a251d62ccbc383e6a2e40603517aaa9e241"
+    },
+    {
+      "record_key": "payment:PMT1",
+      "version_id": "version:v_pmt2",
+      "value_hash": "dd4b393c341fb49dfd72ff0a656dda8a3cd3f5ecbcb0baabe45a2c9e65c10710"
+    },
+    {
+      "record_key": "vendor_bank_account:VBA1",
+      "version_id": "version:v_bank2",
+      "value_hash": "1e702d6eacf5e8d99830ca213dca5d03689dc84fdff6cc537383af4a75204f14"
+    }
+  ]
+}

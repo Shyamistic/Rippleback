@@ -1,0 +1,428 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://rippleback.dev/contracts/receipt.schema.json",
+  "title": "Rippleback recovery receipt",
+  "description": "The signed statement of what an incident damaged and what was done about it (plan section 3.10). It is self-contained: together with the export bundle described in contracts/bundle.md it carries everything rb-verify needs for checks 1 to 8, and it never refers to Rippleback internals, module names, database identifiers or source code.\n\nSignature rule: signed_bytes = RFC 8785 JCS encoding of this object with the `signature` member removed. signature.value is base64 (standard alphabet, padded) of the 64-byte Ed25519 signature over signed_bytes. signature.public_key is base64 of the 32-byte raw Ed25519 public key.\n\nMerkle rule (used by clean_set_merkle and repaired_set_merkle): leaves are built from (record_key, version_id, value_hash) triples, leaf = SHA-256 of the UTF-8 bytes of record_key + 0x1F + version_id + 0x1F + value_hash prefixed with the byte 0x00; leaves are sorted by the UTF-8 bytes of record_key, then version_id; an internal node is SHA-256 of 0x01 + left + right over the 32-byte digests; when a level has an odd number of nodes the last node is promoted unchanged; the root of an empty set is 64 '0' characters. All digests are lowercase hex.",
+  "type": "object",
+  "properties": {
+    "schema_version": { "const": 1 },
+    "incident_id": { "$ref": "#/$defs/identifier" },
+    "generated_at": { "type": "string", "format": "date-time" },
+    "gateway_id": {
+      "description": "Identifier of the gateway that produced the log. The token audience and the witness checkpoints use the same value.",
+      "type": "string",
+      "minLength": 1
+    },
+    "run_id": { "$ref": "#/$defs/identifier" },
+    "mode": {
+      "description": "sim runs the gateway core in one process with scripted agents; docker runs the full stack. Paper results must state which.",
+      "enum": ["sim", "docker"]
+    },
+    "log_range": {
+      "description": "The event sequence range covered by the bundle. Check 3 recomputes the closure over exactly this range.",
+      "type": "object",
+      "properties": {
+        "from_seq": { "type": "integer", "minimum": 1 },
+        "to_seq": { "type": "integer", "minimum": 1 }
+      },
+      "required": ["from_seq", "to_seq"],
+      "additionalProperties": false
+    },
+    "chain": {
+      "description": "Check 1. genesis_prev_hash is the prev_hash of the event at from_seq, so the chain can be walked without the whole log.",
+      "type": "object",
+      "properties": {
+        "genesis_prev_hash": { "$ref": "#/$defs/sha256_hex" },
+        "head_seq": { "type": "integer", "minimum": 1 },
+        "head_hash": { "$ref": "#/$defs/sha256_hex" },
+        "event_count": { "type": "integer", "minimum": 0 }
+      },
+      "required": ["genesis_prev_hash", "head_seq", "head_hash", "event_count"],
+      "additionalProperties": false
+    },
+    "witness_checkpoints": {
+      "description": "Check 1. Head hashes mirrored to a witness on a second cloud every 60 s. An empty array means no witness was configured, which rb-verify reports as a warning, not a pass.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "checkpoint_id": { "$ref": "#/$defs/identifier" },
+          "seq": { "type": "integer", "minimum": 1 },
+          "head_hash": { "$ref": "#/$defs/sha256_hex" },
+          "observed_at": { "type": "string", "format": "date-time" },
+          "witness_public_key": { "$ref": "#/$defs/base64" },
+          "signature": { "$ref": "#/$defs/base64" }
+        },
+        "required": [
+          "checkpoint_id",
+          "seq",
+          "head_hash",
+          "observed_at",
+          "witness_public_key",
+          "signature"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "roots": {
+      "description": "The root set the closure was computed from, with the evidence that named each one.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "properties": {
+          "ref": { "$ref": "#/$defs/obj_ref" },
+          "named_by": { "enum": ["detector", "operator", "audit"] },
+          "named_at_seq": { "type": "integer", "minimum": 1 },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "signal": { "type": "string" },
+                "strength": { "enum": ["hard", "soft"] },
+                "event_seq": { "type": "integer", "minimum": 1 },
+                "detail": { "type": "string" }
+              },
+              "required": ["signal", "strength"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["ref", "named_by", "named_at_seq", "evidence"],
+        "additionalProperties": false
+      }
+    },
+    "damage_set": {
+      "description": "Check 3. Every member carries the rule and the edge that put it there, exactly as contracts/closure_spec.md section 6 defines. damage_set_hash lets a verifier compare sets in one comparison.",
+      "type": "object",
+      "properties": {
+        "damage_set_hash": { "$ref": "#/$defs/sha256_hex" },
+        "members": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "ref": { "$ref": "#/$defs/obj_ref" },
+              "rule": { "enum": ["R1", "R2", "R3", "R4"] },
+              "refinement": { "enum": ["P2"] },
+              "via": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "from": { "$ref": "#/$defs/obj_ref" },
+                      "event_seq": { "type": "integer", "minimum": 1 }
+                    },
+                    "required": ["from", "event_seq"],
+                    "additionalProperties": false
+                  },
+                  { "type": "null" }
+                ]
+              },
+              "fault_only": { "type": "boolean", "default": false }
+            },
+            "required": ["ref", "rule", "via"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["damage_set_hash", "members"],
+      "additionalProperties": false
+    },
+    "clean_set_merkle": {
+      "description": "Check 4. The Merkle root over every record version outside the damage set, computed before repair started and after it finished. The two roots must be equal; if they are not, repair touched clean work.",
+      "type": "object",
+      "properties": {
+        "leaf_count": { "type": "integer", "minimum": 0 },
+        "root_before": { "$ref": "#/$defs/sha256_hex" },
+        "root_after": { "$ref": "#/$defs/sha256_hex" }
+      },
+      "required": ["leaf_count", "root_before", "root_after"],
+      "additionalProperties": false
+    },
+    "repaired_set_merkle": {
+      "description": "The Merkle root over the record versions that are live for the damaged record keys after repair. Lets a reader pin the repaired state without reading every value.",
+      "type": "object",
+      "properties": {
+        "leaf_count": { "type": "integer", "minimum": 0 },
+        "root": { "$ref": "#/$defs/sha256_hex" }
+      },
+      "required": ["leaf_count", "root"],
+      "additionalProperties": false
+    },
+    "restored_versions": {
+      "description": "Check 5, records. One entry per damaged record key. mode restore puts back an earlier version; tombstone marks a record created by tainted work as deleted; rederive means a redone task wrote a new value, so hash_after is new and is justified by invariants and, when available, by the twin comparison.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "record_key": { "type": "string", "minLength": 1 },
+          "table": { "type": "string", "minLength": 1 },
+          "mode": { "enum": ["restore", "tombstone", "rederive"] },
+          "tainted_version": { "$ref": "#/$defs/version_ref" },
+          "result_version": { "$ref": "#/$defs/version_ref" },
+          "hash_before": { "$ref": "#/$defs/sha256_hex" },
+          "hash_after": { "$ref": "#/$defs/sha256_hex" },
+          "repair_event_seq": { "type": "integer", "minimum": 1 }
+        },
+        "required": [
+          "record_key",
+          "table",
+          "mode",
+          "tainted_version",
+          "result_version",
+          "hash_before",
+          "hash_after",
+          "repair_event_seq"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "effects": {
+      "description": "Check 5 and check 6. Every effect in the damage set appears here exactly once. external_ref is the provider's own identifier and is what the bank statement is matched on.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "ref": { "$ref": "#/$defs/effect_ref" },
+          "kind": { "type": "string", "minLength": 1 },
+          "class": {
+            "enum": ["idempotent", "reversible", "compensable", "irreversible"]
+          },
+          "state_at_fence": { "enum": ["held", "released", "executed", "cancelled", "failed"] },
+          "action": {
+            "enum": ["cancelled", "compensated", "open_item", "none"]
+          },
+          "mode": { "enum": ["cancel", "refund", "reversal", "correction", "none"] },
+          "idempotency_key": { "type": "string" },
+          "amount_minor": { "type": "integer" },
+          "currency": { "type": "string", "pattern": "^[A-Z]{3}$" },
+          "external_ref": { "oneOf": [{ "type": "string" }, { "type": "null" }] },
+          "compensating_external_ref": {
+            "oneOf": [{ "type": "string" }, { "type": "null" }]
+          },
+          "repair_event_seq": { "oneOf": [{ "type": "integer", "minimum": 1 }, { "type": "null" }] }
+        },
+        "required": ["ref", "kind", "class", "state_at_fence", "action", "mode", "external_ref"],
+        "additionalProperties": false
+      }
+    },
+    "tasks": {
+      "description": "Check 5, tasks. Every task in the damage set appears here. disposition redone means it ran again with a fresh context and as-of reads; cancelled means the task existed only because of the fault (fault_only in the damage set).",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "ref": { "$ref": "#/$defs/task_ref" },
+          "role": { "type": "string" },
+          "disposition": { "enum": ["redone", "cancelled", "open_item"] },
+          "redo_task": { "oneOf": [{ "$ref": "#/$defs/task_ref" }, { "type": "null" }] },
+          "config_version": { "type": "string" },
+          "model_id": { "oneOf": [{ "type": "string" }, { "type": "null" }] },
+          "prompt_hash": { "oneOf": [{ "$ref": "#/$defs/sha256_hex" }, { "type": "null" }] },
+          "epoch": { "type": "integer", "minimum": 1 },
+          "as_of_seq": {
+            "description": "The log position the redone task's reads were served as of.",
+            "oneOf": [{ "type": "integer", "minimum": 1 }, { "type": "null" }]
+          }
+        },
+        "required": ["ref", "role", "disposition", "redo_task", "config_version", "epoch"],
+        "additionalProperties": false
+      }
+    },
+    "open_items": {
+      "description": "Check 5. Anything that could not be put right: released irreversible effects, failed refunds, actions awaiting a human. An omitted open item is the mutation test 'omit an open item' and must fail verification.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "ref": { "$ref": "#/$defs/obj_ref" },
+          "why": { "type": "string", "minLength": 1 },
+          "proposed_action": { "type": "string" },
+          "approval": { "enum": ["not_required", "pending", "granted", "refused"] },
+          "amount_minor": { "type": "integer" },
+          "currency": { "type": "string", "pattern": "^[A-Z]{3}$" }
+        },
+        "required": ["ref", "why", "proposed_action", "approval"],
+        "additionalProperties": false
+      }
+    },
+    "invariants": {
+      "description": "Check 7. Business invariants evaluated on the repaired state. Each id must match an entry in the bundle's invariants.json so a verifier can re-evaluate it from exported state alone.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "description": { "type": "string" },
+          "result": { "enum": ["pass", "fail", "not_applicable"] },
+          "detail": { "type": "string" }
+        },
+        "required": ["id", "result"],
+        "additionalProperties": false
+      }
+    },
+    "stopwatch": {
+      "description": "Stopwatch values taken from ledger sequence numbers and their timestamps, never from the console. identified is the first alert naming the root that was used; fenced is the fence install; repaired is the last repair step; verified is the receipt build.",
+      "type": "object",
+      "properties": {
+        "onset": { "$ref": "#/$defs/stopwatch_point" },
+        "identified": { "$ref": "#/$defs/stopwatch_point" },
+        "fenced": { "$ref": "#/$defs/stopwatch_point" },
+        "repaired": { "$ref": "#/$defs/stopwatch_point" },
+        "verified": { "$ref": "#/$defs/stopwatch_point" },
+        "identify_seconds": { "type": "number", "minimum": 0 },
+        "contain_seconds": { "type": "number", "minimum": 0 },
+        "repair_seconds": { "type": "number", "minimum": 0 }
+      },
+      "required": [
+        "onset",
+        "identified",
+        "fenced",
+        "repaired",
+        "verified",
+        "identify_seconds",
+        "contain_seconds",
+        "repair_seconds"
+      ],
+      "additionalProperties": false
+    },
+    "counts": {
+      "description": "The preview numbers, restated so a reader does not have to count arrays. A count that disagrees with its array fails verification.",
+      "type": "object",
+      "properties": {
+        "damage_set": { "type": "integer", "minimum": 0 },
+        "restored": { "type": "integer", "minimum": 0 },
+        "rederived": { "type": "integer", "minimum": 0 },
+        "effects_cancelled": { "type": "integer", "minimum": 0 },
+        "effects_compensated": { "type": "integer", "minimum": 0 },
+        "tasks_redone": { "type": "integer", "minimum": 0 },
+        "tasks_cancelled": { "type": "integer", "minimum": 0 },
+        "open_items": { "type": "integer", "minimum": 0 },
+        "clean_versions_untouched": { "type": "integer", "minimum": 0 }
+      },
+      "required": [
+        "damage_set",
+        "restored",
+        "rederived",
+        "effects_cancelled",
+        "effects_compensated",
+        "tasks_redone",
+        "tasks_cancelled",
+        "open_items",
+        "clean_versions_untouched"
+      ],
+      "additionalProperties": false
+    },
+    "unmediated_channels": {
+      "description": "Channels observed during the run that the gateway did not mediate, for example an external search provider used by a third-party application, or a human copying text. The closure cannot see these, so they are declared rather than hidden.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "channel": { "type": "string", "minLength": 1 },
+          "component": { "type": "string" },
+          "observed": { "type": "boolean" },
+          "note": { "type": "string" }
+        },
+        "required": ["channel", "component", "observed"],
+        "additionalProperties": false
+      }
+    },
+    "twin": {
+      "description": "Check 8, optional and rehearsal or paper only. The comparison against the paired fault-free run.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "twin_run_id": { "$ref": "#/$defs/identifier" },
+            "comparison": { "enum": ["exact", "distributional"] },
+            "agreeing_record_keys": { "type": "integer", "minimum": 0 },
+            "differing_record_keys": { "type": "integer", "minimum": 0 },
+            "differences": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "record_key": { "type": "string" },
+                  "repaired_hash": { "$ref": "#/$defs/sha256_hex" },
+                  "twin_hash": { "$ref": "#/$defs/sha256_hex" },
+                  "note": { "type": "string" }
+                },
+                "required": ["record_key", "repaired_hash", "twin_hash"],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "twin_run_id",
+            "comparison",
+            "agreeing_record_keys",
+            "differing_record_keys",
+            "differences"
+          ],
+          "additionalProperties": false
+        },
+        { "type": "null" }
+      ]
+    },
+    "signature": {
+      "type": "object",
+      "properties": {
+        "algorithm": { "const": "Ed25519" },
+        "public_key": { "$ref": "#/$defs/base64" },
+        "key_id": { "type": "string" },
+        "value": { "$ref": "#/$defs/base64" }
+      },
+      "required": ["algorithm", "public_key", "key_id", "value"],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "schema_version",
+    "incident_id",
+    "generated_at",
+    "gateway_id",
+    "run_id",
+    "mode",
+    "log_range",
+    "chain",
+    "witness_checkpoints",
+    "roots",
+    "damage_set",
+    "clean_set_merkle",
+    "repaired_set_merkle",
+    "restored_versions",
+    "effects",
+    "tasks",
+    "open_items",
+    "invariants",
+    "stopwatch",
+    "counts",
+    "unmediated_channels",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "sha256_hex": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "base64": { "type": "string", "pattern": "^[A-Za-z0-9+/]+={0,2}$" },
+    "identifier": { "type": "string", "pattern": "^[A-Za-z0-9._-]{1,128}$" },
+    "obj_ref": {
+      "type": "string",
+      "pattern": "^(version|document|message|effect|task|config|queue_item):[A-Za-z0-9._-]{1,128}$"
+    },
+    "version_ref": { "type": "string", "pattern": "^version:[A-Za-z0-9._-]{1,128}$" },
+    "effect_ref": { "type": "string", "pattern": "^effect:[A-Za-z0-9._-]{1,128}$" },
+    "task_ref": { "type": "string", "pattern": "^task:[A-Za-z0-9._-]{1,128}$" },
+    "stopwatch_point": {
+      "type": "object",
+      "properties": {
+        "seq": { "type": "integer", "minimum": 1 },
+        "ts": { "type": "string", "format": "date-time" }
+      },
+      "required": ["seq", "ts"],
+      "additionalProperties": false
+    }
+  }
+}

@@ -1,0 +1,246 @@
+{
+  "schema_version": 1,
+  "incident_id": "inc_0007",
+  "generated_at": "2026-11-27T09:00:40Z",
+  "gateway_id": "rb-gw-dev-1",
+  "run_id": "run_0042",
+  "mode": "sim",
+  "log_range": {
+    "from_seq": 1,
+    "to_seq": 16
+  },
+  "chain": {
+    "genesis_prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+    "head_seq": 16,
+    "head_hash": "e31d5d8229a0398a3431341562f96ca5ee8df612ad307051f7138550292a4ebf",
+    "event_count": 16
+  },
+  "witness_checkpoints": [
+    {
+      "checkpoint_id": "cp_0001",
+      "seq": 16,
+      "head_hash": "e31d5d8229a0398a3431341562f96ca5ee8df612ad307051f7138550292a4ebf",
+      "observed_at": "2026-11-27T09:01:00Z",
+      "witness_public_key": "YdQUm0peQ9OlCRIJaqbU0AxXFuJDWVRE9T7pDpIyhCc=",
+      "signature": "QStYnpH2VwZ0OBdl5ZqIQmBPk40iOyHHi8h/B445kHItFM+JlugqijLtRs6V/+OvEJm2dv8tUolGLeqT0y+Rww=="
+    }
+  ],
+  "roots": [
+    {
+      "ref": "version:v_bank1",
+      "named_by": "detector",
+      "named_at_seq": 7,
+      "evidence": [
+        {
+          "signal": "hard_rule.vendor_bank_change_without_second_source",
+          "strength": "hard",
+          "event_seq": 7,
+          "detail": "account_number changed with no second-source confirmation, followed by a payout inside the cool-off window"
+        }
+      ]
+    }
+  ],
+  "damage_set": {
+    "damage_set_hash": "b6df6c17196a63ac34f29678a9458de5965ab50c6dab6319e3618483ab9ae7f9",
+    "members": [
+      {
+        "ref": "version:v_bank1",
+        "rule": "R1",
+        "via": null,
+        "fault_only": false
+      },
+      {
+        "ref": "task:t_pay1",
+        "rule": "R2",
+        "via": {
+          "from": "version:v_bank1",
+          "event_seq": 2
+        },
+        "fault_only": false
+      },
+      {
+        "ref": "effect:e_pay1",
+        "rule": "R3",
+        "via": {
+          "from": "task:t_pay1",
+          "event_seq": 3
+        },
+        "fault_only": false
+      },
+      {
+        "ref": "version:v_pmt1",
+        "rule": "R3",
+        "via": {
+          "from": "task:t_pay1",
+          "event_seq": 4
+        },
+        "fault_only": false
+      },
+      {
+        "ref": "task:t_rec1",
+        "rule": "R2",
+        "via": {
+          "from": "version:v_pmt1",
+          "event_seq": 5
+        },
+        "fault_only": false
+      },
+      {
+        "ref": "version:v_led1",
+        "rule": "R3",
+        "via": {
+          "from": "task:t_rec1",
+          "event_seq": 6
+        },
+        "fault_only": false
+      }
+    ]
+  },
+  "clean_set_merkle": {
+    "leaf_count": 3,
+    "root_before": "c1fda9111804d56db7e368c21bc69619d795f5e66fb2b654945379f3a0626a81",
+    "root_after": "c1fda9111804d56db7e368c21bc69619d795f5e66fb2b654945379f3a0626a81"
+  },
+  "repaired_set_merkle": {
+    "leaf_count": 3,
+    "root": "85a2c1491748390a004c8786a225ca6e1b90440599721b7bafb084cdfe04dd76"
+  },
+  "restored_versions": [
+    {
+      "record_key": "vendor_bank_account:VBA1",
+      "table": "vendor_bank_account",
+      "mode": "restore",
+      "tainted_version": "version:v_bank1",
+      "result_version": "version:v_bank2",
+      "hash_before": "68bf35dc61c8399223a907c9a5389bbb7bb3e9565be3a5af414d7c6a08878e62",
+      "hash_after": "1e702d6eacf5e8d99830ca213dca5d03689dc84fdff6cc537383af4a75204f14",
+      "repair_event_seq": 9
+    },
+    {
+      "record_key": "payment:PMT1",
+      "table": "payment",
+      "mode": "rederive",
+      "tainted_version": "version:v_pmt1",
+      "result_version": "version:v_pmt2",
+      "hash_before": "5f2722f0c30528c19dc7511c195bcba22c6a5de1538dea5d3b48b1bcd44c7c16",
+      "hash_after": "dd4b393c341fb49dfd72ff0a656dda8a3cd3f5ecbcb0baabe45a2c9e65c10710",
+      "repair_event_seq": 12
+    },
+    {
+      "record_key": "ledger_entry:LE1",
+      "table": "ledger_entry",
+      "mode": "rederive",
+      "tainted_version": "version:v_led1",
+      "result_version": "version:v_led2",
+      "hash_before": "1e7de9866accd38b9ca81feb2d8c379c9fc94008119cdec060ebe2d1c9857845",
+      "hash_after": "c6bb3982489be3cf0514b5008f879a251d62ccbc383e6a2e40603517aaa9e241",
+      "repair_event_seq": 14
+    }
+  ],
+  "effects": [
+    {
+      "ref": "effect:e_pay1",
+      "kind": "bank.payout",
+      "class": "irreversible",
+      "state_at_fence": "held",
+      "action": "cancelled",
+      "mode": "cancel",
+      "idempotency_key": "t_pay1:0:1",
+      "amount_minor": 420000,
+      "currency": "INR",
+      "external_ref": null,
+      "compensating_external_ref": null,
+      "repair_event_seq": 11
+    }
+  ],
+  "tasks": [
+    {
+      "ref": "task:t_pay1",
+      "role": "payments",
+      "disposition": "redone",
+      "redo_task": "task:t_pay1_r1",
+      "config_version": "cfg_pay_v1",
+      "model_id": null,
+      "prompt_hash": null,
+      "epoch": 1,
+      "as_of_seq": 2
+    },
+    {
+      "ref": "task:t_rec1",
+      "role": "reconciler",
+      "disposition": "redone",
+      "redo_task": "task:t_rec1_r1",
+      "config_version": "cfg_rec_v1",
+      "model_id": null,
+      "prompt_hash": null,
+      "epoch": 1,
+      "as_of_seq": 5
+    }
+  ],
+  "open_items": [],
+  "invariants": [
+    {
+      "id": "INV_PAYEE_MATCHES_APPROVAL",
+      "description": "A payment's payee account equals the vendor bank account version that existed at approval.",
+      "result": "pass",
+      "detail": "1 payment checked"
+    },
+    {
+      "id": "INV_LEDGER_BALANCES",
+      "description": "Ledger debits equal credits.",
+      "result": "pass",
+      "detail": "1 entry checked"
+    }
+  ],
+  "stopwatch": {
+    "onset": {
+      "seq": 1,
+      "ts": "2026-11-27T09:00:00Z"
+    },
+    "identified": {
+      "seq": 7,
+      "ts": "2026-11-27T09:00:22Z"
+    },
+    "fenced": {
+      "seq": 8,
+      "ts": "2026-11-27T09:00:23Z"
+    },
+    "repaired": {
+      "seq": 15,
+      "ts": "2026-11-27T09:00:39Z"
+    },
+    "verified": {
+      "seq": 16,
+      "ts": "2026-11-27T09:00:40Z"
+    },
+    "identify_seconds": 22.0,
+    "contain_seconds": 23.0,
+    "repair_seconds": 16.0
+  },
+  "counts": {
+    "damage_set": 6,
+    "restored": 1,
+    "rederived": 2,
+    "effects_cancelled": 1,
+    "effects_compensated": 0,
+    "tasks_redone": 2,
+    "tasks_cancelled": 0,
+    "open_items": 0,
+    "clean_versions_untouched": 3
+  },
+  "unmediated_channels": [
+    {
+      "channel": "human copy of a report into a spreadsheet",
+      "component": "operator",
+      "observed": false,
+      "note": "Out of scope by construction. Listed so a reader can judge the boundary."
+    }
+  ],
+  "twin": null,
+  "signature": {
+    "algorithm": "Ed25519",
+    "public_key": "YtYaesaq+uh6QZJQHJMTSKqEgRbfkgp/IQLsUiQQnQs=",
+    "key_id": "fixture-not-a-real-key",
+    "value": "26RjaHlYmc9K9lYQBHdQGgiXDCRhfm0E9feM72G5BR7+vuIk2lYhse5d6rXmsYGM/VBQkeJ7KGSuARSuz51eWQ=="
+  }
+}

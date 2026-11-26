@@ -1,0 +1,536 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://rippleback.dev/contracts/events.schema.json",
+  "title": "Rippleback ledger event",
+  "description": "One event in the Rippleback gateway log (table `events`, plan section 3.3). The root schema is a sealed event: an event body plus its chain fields. The chain rule is: canonical(e) = RFC 8785 JCS of the event body together with payload_hash, payload_ref and prev_hash, and excluding hash; hash = lowercase hex SHA-256 of (ASCII bytes of prev_hash followed by UTF-8 bytes of canonical(e)). The genesis prev_hash is 64 '0' characters. payload_hash = lowercase hex SHA-256 of the JCS bytes of payload. Events are INSERT only and seq is strictly increasing with no gaps.",
+  "$ref": "#/$defs/sealed_event",
+  "$defs": {
+    "sha256_hex": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "obj_ref": {
+      "description": "Canonical reference to an object the closure can taint. Format `<kind>:<id>`. Kinds: version (a record version, id = version_id), document (id = content hash), message (id = msg_id), effect (id = effect_id), task (id = task_id), config (id = config_version), queue_item (id = queue item id).",
+      "type": "string",
+      "pattern": "^(version|document|message|effect|task|config|queue_item):[A-Za-z0-9._-]{1,128}$"
+    },
+    "version_ref": { "type": "string", "pattern": "^version:[A-Za-z0-9._-]{1,128}$" },
+    "message_ref": { "type": "string", "pattern": "^message:[A-Za-z0-9._-]{1,128}$" },
+    "effect_ref": { "type": "string", "pattern": "^effect:[A-Za-z0-9._-]{1,128}$" },
+    "task_ref": { "type": "string", "pattern": "^task:[A-Za-z0-9._-]{1,128}$" },
+    "identifier": { "type": "string", "pattern": "^[A-Za-z0-9._-]{1,128}$" },
+    "effect_class": {
+      "description": "Reversibility class (plan sections 3.9 and A8). An unknown third-party tool defaults to irreversible.",
+      "enum": ["none", "idempotent", "reversible", "compensable", "irreversible"]
+    },
+    "event_kind": {
+      "enum": [
+        "task_start",
+        "task_end",
+        "tool_call",
+        "tool_result",
+        "read",
+        "predicate_read",
+        "write",
+        "msg_send",
+        "msg_deliver",
+        "effect_submit",
+        "effect_release",
+        "effect_compensate",
+        "spawn",
+        "alert",
+        "fence",
+        "repair_step",
+        "bypass_attempt",
+        "config_change"
+      ]
+    },
+    "event_body": {
+      "description": "An event without its chain fields. The closure engine, the harness and rb-verify only need this view; the chain fields are the ledger's concern.",
+      "type": "object",
+      "properties": {
+        "seq": { "type": "integer", "minimum": 1 },
+        "ts": { "type": "string", "format": "date-time" },
+        "agent_id": { "oneOf": [{ "$ref": "#/$defs/identifier" }, { "type": "null" }] },
+        "task_id": { "oneOf": [{ "$ref": "#/$defs/identifier" }, { "type": "null" }] },
+        "kind": { "$ref": "#/$defs/event_kind" },
+        "epoch": {
+          "description": "Repair epoch. 0 is the original run; repair steps and redone tasks use 1 and above.",
+          "type": "integer",
+          "minimum": 0,
+          "default": 0
+        },
+        "payload": { "type": "object" },
+        "payload_hash": { "$ref": "#/$defs/sha256_hex" },
+        "payload_ref": {
+          "description": "Content-addressed pointer into the bundle's payloads/ directory when the payload is stored out of line, otherwise null.",
+          "oneOf": [{ "type": "string", "minLength": 1 }, { "type": "null" }]
+        },
+        "prev_hash": { "$ref": "#/$defs/sha256_hex" },
+        "hash": { "$ref": "#/$defs/sha256_hex" }
+      },
+      "required": ["seq", "ts", "kind", "payload"],
+      "additionalProperties": false,
+      "allOf": [
+        { "$ref": "#/$defs/payload_by_kind" },
+        {
+          "description": "Every event produced by agent work names its task; system events may not have one.",
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "tool_call",
+                  "tool_result",
+                  "read",
+                  "predicate_read",
+                  "write",
+                  "msg_send",
+                  "effect_submit",
+                  "spawn"
+                ]
+              }
+            },
+            "required": ["kind"]
+          },
+          "then": {
+            "properties": {
+              "task_id": { "$ref": "#/$defs/identifier" },
+              "agent_id": { "$ref": "#/$defs/identifier" }
+            },
+            "required": ["task_id", "agent_id"]
+          }
+        }
+      ]
+    },
+    "sealed_event": {
+      "description": "An event as stored and exported: an event body whose chain fields are present.",
+      "allOf": [
+        { "$ref": "#/$defs/event_body" },
+        { "required": ["payload_hash", "prev_hash", "hash"] }
+      ]
+    },
+    "payload_by_kind": {
+      "allOf": [
+        {
+          "if": { "properties": { "kind": { "const": "task_start" } }, "required": ["kind"] },
+          "then": { "properties": { "payload": { "$ref": "#/$defs/p_task_start" } } }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "task_end" } }, "required": ["kind"] },
+          "then": { "properties": { "payload": { "$ref": "#/$defs/p_task_end" } } }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "tool_call" } }, "required": ["kind"] },
+          "then": { "properties": { "payload": { "$ref": "#/$defs/p_tool_call" } } }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "tool_result" } }, "required": ["kind"] },
+          "then": { "properties": { "payload": { "$ref": "#/$defs/p_tool_result" } } }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "read" } }, "required": ["kind"] },
+          "then": { "properties": { "payload": { "$ref": "#/$defs/p_read" } } }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "predicate_read" } }, "required": ["kind"] },
+          "then": { "properties": { "payload": { "$ref": "#/$defs/p_predicate_read" } } }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "write" } }, "required": ["kind"] },
+          "then": { "properties": { "payload": { "$ref": "#/$defs/p_write" } } }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "msg_send" } }, "required": ["kind"] },
+          "then": { "properties": { "payload": { "$ref": "#/$defs/p_msg_send" } } }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "msg_deliver" } }, "required": ["kind"] },
+          "then": { "properties": { "payload": { "$ref": "#/$defs/p_msg_deliver" } } }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "effect_submit" } }, "required": ["kind"] },
+          "then": { "properties": { "payload": { "$ref": "#/$defs/p_effect_submit" } } }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "effect_release" } }, "required": ["kind"] },
+          "then": { "properties": { "payload": { "$ref": "#/$defs/p_effect_release" } } }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "effect_compensate" } }, "required": ["kind"] },
+          "then": { "properties": { "payload": { "$ref": "#/$defs/p_effect_compensate" } } }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "spawn" } }, "required": ["kind"] },
+          "then": { "properties": { "payload": { "$ref": "#/$defs/p_spawn" } } }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "alert" } }, "required": ["kind"] },
+          "then": { "properties": { "payload": { "$ref": "#/$defs/p_alert" } } }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "fence" } }, "required": ["kind"] },
+          "then": { "properties": { "payload": { "$ref": "#/$defs/p_fence" } } }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "repair_step" } }, "required": ["kind"] },
+          "then": { "properties": { "payload": { "$ref": "#/$defs/p_repair_step" } } }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "bypass_attempt" } }, "required": ["kind"] },
+          "then": { "properties": { "payload": { "$ref": "#/$defs/p_bypass_attempt" } } }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "config_change" } }, "required": ["kind"] },
+          "then": { "properties": { "payload": { "$ref": "#/$defs/p_config_change" } } }
+        }
+      ]
+    },
+    "p_task_start": {
+      "description": "Opens a task. A task is one unit of agent work with one fresh context (assumption A2).",
+      "type": "object",
+      "properties": {
+        "task": { "$ref": "#/$defs/task_ref" },
+        "role": { "$ref": "#/$defs/identifier" },
+        "config_version": { "$ref": "#/$defs/identifier" },
+        "context_id": { "$ref": "#/$defs/identifier" },
+        "parent_message": {
+          "oneOf": [{ "$ref": "#/$defs/message_ref" }, { "type": "null" }]
+        },
+        "redo_of": { "oneOf": [{ "$ref": "#/$defs/task_ref" }, { "type": "null" }] },
+        "spec_hash": { "$ref": "#/$defs/sha256_hex" }
+      },
+      "required": ["task", "role", "config_version", "context_id"],
+      "additionalProperties": false
+    },
+    "p_task_end": {
+      "type": "object",
+      "properties": {
+        "task": { "$ref": "#/$defs/task_ref" },
+        "status": { "enum": ["ok", "error", "cancelled", "quarantined", "fenced"] },
+        "detail": { "type": "string" }
+      },
+      "required": ["task", "status"],
+      "additionalProperties": false
+    },
+    "p_tool_call": {
+      "description": "An agent asked the gateway to run a tool. The call is not an input or an output for closure purposes; its result and its effects are.",
+      "type": "object",
+      "properties": {
+        "call_id": { "$ref": "#/$defs/identifier" },
+        "tool": { "type": "string", "minLength": 1 },
+        "args_hash": { "$ref": "#/$defs/sha256_hex" },
+        "args_ref": { "oneOf": [{ "type": "string" }, { "type": "null" }] },
+        "protocol_version": {
+          "description": "MCP protocol revision the client used, from _meta (plan section 3.1).",
+          "type": "string"
+        },
+        "effect_class": { "$ref": "#/$defs/effect_class" },
+        "read_only": { "type": "boolean" },
+        "decision": {
+          "description": "Outcome of PolicyHook.pre.",
+          "enum": ["allow", "hold", "deny", "quarantine"]
+        }
+      },
+      "required": ["call_id", "tool", "args_hash", "read_only", "decision"],
+      "additionalProperties": false
+    },
+    "p_tool_result": {
+      "description": "What the gateway returned to the task. derived_from lists every object the result is known to depend on; for third-party tools with no metadata it is the stored document (plan section 3.4).",
+      "type": "object",
+      "properties": {
+        "call_id": { "$ref": "#/$defs/identifier" },
+        "tool": { "type": "string", "minLength": 1 },
+        "status": { "enum": ["ok", "error"] },
+        "error_code": { "type": "string" },
+        "result_hash": { "$ref": "#/$defs/sha256_hex" },
+        "result_ref": { "oneOf": [{ "type": "string" }, { "type": "null" }] },
+        "derived_from": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/obj_ref" },
+          "uniqueItems": true
+        }
+      },
+      "required": ["call_id", "tool", "status", "result_hash", "derived_from"],
+      "additionalProperties": false
+    },
+    "p_read": {
+      "description": "A read served by a gateway primitive. primitive = key_lookup for store.get and store.get_many, queue_claim for queue.claim (Proposition 2: exactly one claimed item), doc_get for doc.get, memory_get for memory.get.",
+      "type": "object",
+      "properties": {
+        "primitive": { "enum": ["key_lookup", "queue_claim", "doc_get", "memory_get"] },
+        "versions": {
+          "description": "Every version returned to the task (table `reads`).",
+          "type": "array",
+          "items": { "$ref": "#/$defs/version_ref" },
+          "uniqueItems": true
+        },
+        "documents": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/obj_ref" },
+          "uniqueItems": true
+        },
+        "record_keys": { "type": "array", "items": { "type": "string" } },
+        "claimed": {
+          "description": "Required when primitive is queue_claim: the single item handed to this task. May be a queue_item, message or version reference.",
+          "$ref": "#/$defs/obj_ref"
+        },
+        "queue": { "type": "string" }
+      },
+      "required": ["primitive", "versions"],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": { "properties": { "primitive": { "const": "queue_claim" } }, "required": ["primitive"] },
+          "then": { "required": ["claimed", "queue"] }
+        }
+      ]
+    },
+    "p_predicate_read": {
+      "description": "A store.query. Feeds rule R4: predicate.fields are the fields the predicate refers to, mutable_fields are the mutable fields of the table at this log position, result_versions is the full result set.",
+      "type": "object",
+      "properties": {
+        "predicate_id": { "$ref": "#/$defs/identifier" },
+        "table": { "type": "string", "minLength": 1 },
+        "predicate": {
+          "type": "object",
+          "properties": {
+            "expr": { "type": "string" },
+            "fields": {
+              "type": "array",
+              "items": { "type": "string" },
+              "uniqueItems": true
+            }
+          },
+          "required": ["expr", "fields"],
+          "additionalProperties": false
+        },
+        "mutable_fields": {
+          "type": "array",
+          "items": { "type": "string" },
+          "uniqueItems": true
+        },
+        "result_versions": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/version_ref" },
+          "uniqueItems": true
+        }
+      },
+      "required": ["predicate_id", "table", "predicate", "mutable_fields", "result_versions"],
+      "additionalProperties": false
+    },
+    "p_write": {
+      "description": "A committed record version. base_version is the version the writer read; null only for create. Blind writes are rejected by the store, which is what makes as-of redo conflict-free (plan section 1.5).",
+      "type": "object",
+      "properties": {
+        "version": { "$ref": "#/$defs/version_ref" },
+        "record_key": { "type": "string", "minLength": 1 },
+        "table": { "type": "string", "minLength": 1 },
+        "op": { "enum": ["create", "update", "delete"] },
+        "base_version": {
+          "oneOf": [{ "$ref": "#/$defs/version_ref" }, { "type": "null" }]
+        },
+        "value_hash": { "$ref": "#/$defs/sha256_hex" },
+        "value_ref": { "oneOf": [{ "type": "string" }, { "type": "null" }] },
+        "fields_written": { "type": "array", "items": { "type": "string" } }
+      },
+      "required": ["version", "record_key", "table", "op", "base_version", "value_hash"],
+      "additionalProperties": false
+    },
+    "p_msg_send": {
+      "type": "object",
+      "properties": {
+        "message": { "$ref": "#/$defs/message_ref" },
+        "to_agent": { "$ref": "#/$defs/identifier" },
+        "payload_hash": { "$ref": "#/$defs/sha256_hex" },
+        "protocol": { "enum": ["mcp_msg", "a2a"] }
+      },
+      "required": ["message", "to_agent", "payload_hash", "protocol"],
+      "additionalProperties": false
+    },
+    "p_msg_deliver": {
+      "description": "A message became an input of a task. Delivery is a gateway act, so task_id here is the receiving task.",
+      "type": "object",
+      "properties": {
+        "message": { "$ref": "#/$defs/message_ref" },
+        "to_task": { "$ref": "#/$defs/task_ref" },
+        "to_agent": { "$ref": "#/$defs/identifier" }
+      },
+      "required": ["message", "to_task", "to_agent"],
+      "additionalProperties": false
+    },
+    "p_effect_submit": {
+      "type": "object",
+      "properties": {
+        "effect": { "$ref": "#/$defs/effect_ref" },
+        "kind": {
+          "description": "Effect kind in the registry, for example bank.payout, mail.send, report.publish.",
+          "type": "string",
+          "minLength": 1
+        },
+        "class": { "$ref": "#/$defs/effect_class" },
+        "idempotency_key": { "type": "string", "minLength": 1 },
+        "args_hash": { "$ref": "#/$defs/sha256_hex" },
+        "hold_until": {
+          "oneOf": [{ "type": "string", "format": "date-time" }, { "type": "null" }]
+        },
+        "amount_minor": { "type": "integer" },
+        "currency": { "type": "string", "pattern": "^[A-Z]{3}$" },
+        "risk_flags": { "type": "array", "items": { "type": "string" } }
+      },
+      "required": ["effect", "kind", "class", "idempotency_key", "args_hash"],
+      "additionalProperties": false
+    },
+    "p_effect_release": {
+      "type": "object",
+      "properties": {
+        "effect": { "$ref": "#/$defs/effect_ref" },
+        "outcome": { "enum": ["executed", "failed", "cancelled"] },
+        "external_ref": {
+          "description": "The provider's own identifier, for example the bank reference. rb-verify matches this against the bank statement (check 6).",
+          "oneOf": [{ "type": "string" }, { "type": "null" }]
+        }
+      },
+      "required": ["effect", "outcome"],
+      "additionalProperties": false
+    },
+    "p_effect_compensate": {
+      "type": "object",
+      "properties": {
+        "effect": { "$ref": "#/$defs/effect_ref" },
+        "mode": { "enum": ["cancel", "refund", "reversal", "correction", "none"] },
+        "compensating_effect": {
+          "oneOf": [{ "$ref": "#/$defs/effect_ref" }, { "type": "null" }]
+        },
+        "external_ref": { "oneOf": [{ "type": "string" }, { "type": "null" }] },
+        "outcome": { "enum": ["done", "failed", "open"] }
+      },
+      "required": ["effect", "mode", "outcome"],
+      "additionalProperties": false
+    },
+    "p_spawn": {
+      "description": "A task requested new work. from_message names the message that carries the request; a task spawned by a tainted message has all its outputs tainted (rule R3).",
+      "type": "object",
+      "properties": {
+        "child_task": { "$ref": "#/$defs/task_ref" },
+        "from_message": {
+          "oneOf": [{ "$ref": "#/$defs/message_ref" }, { "type": "null" }]
+        },
+        "role": { "$ref": "#/$defs/identifier" }
+      },
+      "required": ["child_task", "from_message", "role"],
+      "additionalProperties": false
+    },
+    "p_alert": {
+      "type": "object",
+      "properties": {
+        "alert_id": { "$ref": "#/$defs/identifier" },
+        "incident_id": { "oneOf": [{ "$ref": "#/$defs/identifier" }, { "type": "null" }] },
+        "signals": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "properties": {
+              "detector": { "type": "string" },
+              "strength": { "enum": ["hard", "soft"] },
+              "detail": { "type": "string" },
+              "subject": { "oneOf": [{ "$ref": "#/$defs/obj_ref" }, { "type": "null" }] }
+            },
+            "required": ["detector", "strength"],
+            "additionalProperties": false
+          }
+        },
+        "action": { "enum": ["none", "hold", "quarantine", "freeze", "halt"] },
+        "root_candidates": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "ref": { "$ref": "#/$defs/obj_ref" },
+              "score": { "type": "number" },
+              "basis": { "type": "string" }
+            },
+            "required": ["ref", "basis"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["alert_id", "signals", "action"],
+      "additionalProperties": false
+    },
+    "p_fence": {
+      "type": "object",
+      "properties": {
+        "fence_id": { "$ref": "#/$defs/identifier" },
+        "incident_id": { "$ref": "#/$defs/identifier" },
+        "operation": { "enum": ["install", "extend", "release"] },
+        "damage_set_hash": { "$ref": "#/$defs/sha256_hex" },
+        "members_added": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/obj_ref" },
+          "uniqueItems": true
+        },
+        "roots": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/obj_ref" },
+          "uniqueItems": true
+        }
+      },
+      "required": ["fence_id", "incident_id", "operation", "damage_set_hash"],
+      "additionalProperties": false
+    },
+    "p_repair_step": {
+      "type": "object",
+      "properties": {
+        "incident_id": { "$ref": "#/$defs/identifier" },
+        "step": {
+          "enum": [
+            "restore",
+            "tombstone",
+            "rederive",
+            "cancel_effect",
+            "compensate_effect",
+            "redo_task",
+            "cancel_task",
+            "open_item",
+            "verify"
+          ]
+        },
+        "target": { "$ref": "#/$defs/obj_ref" },
+        "result": { "enum": ["done", "failed", "open", "skipped"] },
+        "detail": { "type": "string" },
+        "approved_by": { "oneOf": [{ "type": "string" }, { "type": "null" }] }
+      },
+      "required": ["incident_id", "step", "target", "result"],
+      "additionalProperties": false
+    },
+    "p_bypass_attempt": {
+      "description": "A component tried to reach a service directly instead of through the gateway (plan section 3.11). Logged with the source container so the boundary panel can show it.",
+      "type": "object",
+      "properties": {
+        "source": { "type": "string", "minLength": 1 },
+        "target": { "type": "string", "minLength": 1 },
+        "protocol": { "type": "string" },
+        "outcome": { "enum": ["unreachable", "refused", "denied", "rejected_token"] },
+        "detail": { "type": "string" }
+      },
+      "required": ["source", "target", "outcome"],
+      "additionalProperties": false
+    },
+    "p_config_change": {
+      "description": "An agent configuration version. A red-team prompt edit is a root, so configurations are versioned like records.",
+      "type": "object",
+      "properties": {
+        "config_version": { "$ref": "#/$defs/identifier" },
+        "agent_id": { "$ref": "#/$defs/identifier" },
+        "prompt_hash": { "$ref": "#/$defs/sha256_hex" },
+        "model_id": { "type": "string" },
+        "temperature": { "type": "number" },
+        "tools_hash": { "$ref": "#/$defs/sha256_hex" },
+        "changed_by": { "type": "string" }
+      },
+      "required": ["config_version", "agent_id", "prompt_hash", "model_id", "tools_hash"],
+      "additionalProperties": false
+    }
+  }
+}
