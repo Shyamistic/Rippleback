@@ -5,4 +5,39 @@ contracts/fixtures/closure/closure_examples.json. No I/O, no clock, no model: gi
 and roots, every implementation must return the same set.
 """
 
-__all__: list[str] = []
+from rippleback.closure.damage import DamageSet, LogRange, Member, Rule, Via, damage_set_hash
+from rippleback.closure.engine import closure
+from rippleback.closure.events import (
+    LedgerEvent,
+    MalformedEventError,
+    TaskInput,
+    TaskOutput,
+    parse_event,
+)
+from rippleback.closure.memview import BundleError, InMemoryLedgerView, ViewError
+from rippleback.closure.refs import InvalidRefError, ObjRef
+from rippleback.closure.view import EffectInfo, LedgerView, TaskInfo, VersionInfo
+
+__all__: list[str] = [
+    "BundleError",
+    "DamageSet",
+    "EffectInfo",
+    "InMemoryLedgerView",
+    "InvalidRefError",
+    "LedgerEvent",
+    "LedgerView",
+    "LogRange",
+    "MalformedEventError",
+    "Member",
+    "ObjRef",
+    "Rule",
+    "TaskInfo",
+    "TaskInput",
+    "TaskOutput",
+    "VersionInfo",
+    "Via",
+    "ViewError",
+    "closure",
+    "damage_set_hash",
+    "parse_event",
+]
