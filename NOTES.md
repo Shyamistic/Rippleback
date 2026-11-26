@@ -119,3 +119,7 @@ must not expose the manifest or raw path to the monitor. W17 can use the F01–F
 the taxonomy/transfer sources for campaign context, but held-out families remain private. The paper's
 Who&When, MAST, τ-bench, memory-rollback and MemTX comparisons must preserve the provenance and
 licence status in `SOURCES.md`; full unlicensed releases require author permission.
+
+## D01 verification update
+
+The final registry coverage tests were added after the initial D01 entry. The final `.\make.ps1 check` run passed with 18 tests; all other limits and handoff notes above are unchanged.
