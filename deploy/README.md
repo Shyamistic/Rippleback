@@ -56,7 +56,12 @@ From W03 onwards, every one of these failures is also logged as a `bypass_attemp
 source container, and the console's boundary panel shows them. In the skeleton they fail at the
 network layer only, because there is no gateway yet to log them.
 
-## What is a stub here
+W04 adds the mock bank and Mailpit on `data_net`. The bank is built from `deploy/bank.Dockerfile` and
+keeps its SQLite log in the `bankdata` volume. Mailpit uses its stock MIT-licensed image. Only the
+loopback ports `18410` (bank), `18425` (Mailpit SMTP) and `18426` (Mailpit API) are published by
+default; the gateway reaches all three services by their internal names on `data_net`, while the
+agent remains on `agent_net` only.
+
 
 `gateway` and `agent` are stock `python:3.13-slim` images running `http.server` and `sleep`. They
 exist so the networks, the dependency order and the boundary can be tested on day one. W03 replaces
