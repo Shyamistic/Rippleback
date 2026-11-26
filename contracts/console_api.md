@@ -42,7 +42,7 @@ from the fixture's ledger/receipt, not from the browser clock.
   "to_seq": 16,
   "started_at": "2026-11-27T09:00:00Z",
   "head_seq": 16,
-  "head_hash": "e31d5d8229a0398a3431341562f96ca5ee8df612ad307051f7138550292a4ebf"
+  "head_hash": "2bc82fe54c92f95dbf5d6c6d50ab78e3827f8d1c2f6531b568c4331e61c1b6d8"
 }
 ```
 
@@ -65,7 +65,7 @@ event, including its required payload fields and chain fields.
   "replay_id": "replay_inc_0007_1",
   "completed_at": "2026-11-27T09:00:40Z",
   "head_seq": 16,
-  "head_hash": "e31d5d8229a0398a3431341562f96ca5ee8df612ad307051f7138550292a4ebf"
+  "head_hash": "2bc82fe54c92f95dbf5d6c6d50ab78e3827f8d1c2f6531b568c4331e61c1b6d8"
 }
 ```
 
@@ -79,7 +79,7 @@ After approval the gateway may broadcast:
   "approved_at": "2026-11-27T09:00:40Z",
   "status": "approved",
   "ledger_seq": 16,
-  "ledger_hash": "e31d5d8229a0398a3431341562f96ca5ee8df612ad307051f7138550292a4ebf"
+  "ledger_hash": "2bc82fe54c92f95dbf5d6c6d50ab78e3827f8d1c2f6531b568c4331e61c1b6d8"
 }
 ```
 
@@ -135,7 +135,7 @@ schemas. `edges` are the same provenance edges in a display-friendly form.
     { "from": "version:v_bank1", "to": "task:t_pay1", "rule": "R2", "event_seq": 2 }
   ],
   "head_seq": 16,
-  "head_hash": "e31d5d8229a0398a3431341562f96ca5ee8df612ad307051f7138550292a4ebf"
+  "head_hash": "2bc82fe54c92f95dbf5d6c6d50ab78e3827f8d1c2f6531b568c4331e61c1b6d8"
 }
 ```
 
@@ -155,7 +155,7 @@ Returns the repair plan before approval. The arrays use the exact item shapes fr
   "effects": [],
   "tasks": [],
   "open_items": [],
-  "ledger_head": { "seq": 16, "hash": "e31d5d8229a0398a3431341562f96ca5ee8df612ad307051f7138550292a4ebf" }
+  "ledger_head": { "seq": 16, "hash": "2bc82fe54c92f95dbf5d6c6d50ab78e3827f8d1c2f6531b568c4331e61c1b6d8" }
 }
 ```
 
@@ -177,7 +177,7 @@ Approves the preview. The request body is:
   "status": "approved",
   "approved_by": "operator",
   "approved_at": "2026-11-27T09:00:40Z",
-  "ledger_head": { "seq": 16, "hash": "e31d5d8229a0398a3431341562f96ca5ee8df612ad307051f7138550292a4ebf" }
+  "ledger_head": { "seq": 16, "hash": "2bc82fe54c92f95dbf5d6c6d50ab78e3827f8d1c2f6531b568c4331e61c1b6d8" }
 }
 ```
 
