@@ -1,0 +1,91 @@
+# Rippleback deployment skeleton (W00).
+#
+# Three networks, and that is the point of this file:
+#   agent_net   agents and the gateway. internal, so no agent has internet access.
+#   data_net    the gateway and the stateful services. internal, and no agent joins it.
+#   egress_net  the gateway only, for the LLM provider.
+#
+# The gateway is the only service on more than one network, which is what makes it the single
+# mediation point assumption A1 needs. From the agent container, `postgres` does not resolve and
+# cannot be connected to: Docker's embedded DNS only answers for services that share a network.
+# deploy/README.md has the exact commands for that check.
+#
+# Credentials come from the environment (see deploy/.env.example). Nothing in this repository
+# contains a password.
+
+name: rippleback
+
+networks:
+  agent_net:
+    internal: true
+  data_net:
+    internal: true
+  egress_net: {}
+
+volumes:
+  pgdata:
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: rb-postgres
+    networks: [data_net]
+    environment:
+      POSTGRES_DB: rippleback
+      POSTGRES_USER: rippleback
+      POSTGRES_PASSWORD: ${RB_PG_PASSWORD:?RB_PG_PASSWORD is not set; see deploy/README.md}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rippleback -d rippleback"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  gateway:
+    # Stub until W03. Stock image, no build, no credentials baked in.
+    image: python:3.13-slim
+    container_name: rb-gateway
+    networks: [agent_net, data_net, egress_net]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      RB_GATEWAY_ID: rb-gw-dev-1
+      RB_PG_DSN: postgresql://rippleback:${RB_PG_PASSWORD:?RB_PG_PASSWORD is not set}@postgres:5432/rippleback
+      # Provider, bank and mail credentials live here and nowhere else. Unset in development.
+      RB_LLM_API_KEY: ${RB_LLM_API_KEY:-}
+      RB_BANK_API_KEY: ${RB_BANK_API_KEY:-}
+    working_dir: /srv
+    command: ["python", "-u", "-m", "http.server", "8080", "--bind", "0.0.0.0"]
+    ports:
+      # Loopback only. Override the host port if 8080 is taken or reserved by the OS:
+      # RB_GATEWAY_PORT=18080 docker compose -f deploy/compose.yaml up -d
+      - "127.0.0.1:${RB_GATEWAY_PORT:-8080}:8080"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/')
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  agent:
+    # Stub until W05. One agent container, on agent_net only, holding no credential at all.
+    image: python:3.13-slim
+    container_name: rb-agent
+    networks: [agent_net]
+    depends_on:
+      gateway:
+        condition: service_started
+    environment:
+      RB_GATEWAY_URL: http://gateway:8080
+    command: ["sleep", "infinity"]
+    read_only: true
+    tmpfs:
+      - /tmp
+    restart: unless-stopped
