@@ -249,3 +249,27 @@ unless wrapped as gateway records.
 implement; item 2 adds two test vectors. W07: item 3 changes the fence predicate. W08: items 4, 5,
 6. W19: item 8. None of these are applied here — this item does not edit contracts or code, only
 reports. `theory.md` §4 gives the one property test per lemma for W06/W10 to adopt.
+## W04 — effect services
+
+**Built.** A SQLite-backed mock bank and HTTP service with required idempotency keys, authorize,
+capture, payout, refund, cancel, status and statement export; an injectable-clock SQLite outbox with
+hold windows, `release_due()` and cancellation; a Mailpit SMTP/API client; and a bank Docker image.
+The compose deployment puts the bank and Mailpit on internal `data_net`, publishes only the W04
+loopback ports, and keeps agents on `agent_net` only. RFC 8785 is used for persisted request and
+payload encodings.
+
+**Verified.** `tests/effects/` covers duplicate payment idempotency, refund statement entries,
+hold cancellation without a mail call, release and bank-statement reconciliation, and outbox
+idempotency. The local bank HTTP service/client check passed for duplicate idempotency and a refund.
+`\.\make.ps1 check` passes with 21 tests. Compose configuration passes with project `rb-w04`.
+
+**Known limits.** The real Mailpit Docker acceptance could not run because this machine cannot
+resolve Docker Hub (`axllent/mailpit:latest`); no Mailpit image was available locally. The compose
+service and client use the stock Mailpit image and its SMTP/API ports, but that live check remains
+for an environment with the image or registry access. The bank image installs its RFC 8785 runtime
+dependency during a normal Docker build.
+
+**What the next items need to know.** W08 can use `BankClient`, `Outbox`, `Effect`, `ManualClock`,
+and `MailpitClient`; bank payouts and refunds carry provider references and `Outbox.reconcile_statement`
+compares them with the bank's independent statement. A held `mail.send` is cancelled locally and
+never contacts Mailpit. Use the bank's `/statement` export, not gateway state, for receipt checks.
