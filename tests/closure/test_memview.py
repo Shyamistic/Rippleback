@@ -1,0 +1,150 @@
+"""The in-memory LedgerView: the indexes closure() relies on, and loading an exported bundle."""
+
+from __future__ import annotations
+
+import json
+import zipfile
+from pathlib import Path
+
+import pytest
+
+from rippleback.closure.memview import BundleError, InMemoryLedgerView, ViewError
+from rippleback.closure.view import LedgerView
+
+from .logbuilder import LogBuilder
+from .schema import FIXTURES, load_json
+
+
+def phantom_log() -> LogBuilder:
+    b = LogBuilder()
+    b.query("t_early", "invoice", ["status"], [])  # 1: before the write, not reached
+    b.write("t_w", "version:v_inv1", "invoice:INV1", base="version:v_inv0")  # 2
+    b.query("t_r", "invoice", ["status"], ["version:v_other"])  # 3: R4(b) reader
+    b.query("t_i", "invoice", ["invoice_number"], [])  # 4: immutable fields only
+    b.query("t_p", "payment", ["status"], [])  # 5: other table
+    b.read("t_k", ["version:v_inv1"])  # 6: direct read
+    b.query("t_a", "invoice", ["invoice_number"], ["version:v_inv1"])  # 7: R4(a) only
+    return b
+
+
+def test_inputs_touching_direct_and_phantom() -> None:
+    view = InMemoryLedgerView.from_bodies(phantom_log().events)
+    touching = view.inputs_touching("version:v_inv1")
+    assert [inp.seq for inp in touching] == [3, 6, 7]
+    assert [inp.task_id for inp in touching] == ["t_r", "t_k", "t_a"]
+    assert [inp.seq for inp in view.inputs_touching("version:v_other")] == [3]
+    assert view.inputs_touching("version:v_unknown") == ()
+
+
+def test_outputs_after_is_strict_and_ordered() -> None:
+    b = LogBuilder()
+    b.write("t", "version:a", "invoice:I1", op="create")  # 1
+    b.read("t", ["version:x"])  # 2
+    b.send("t", "message:m")  # 3
+    b.effect("t", "effect:e")  # 4
+    b.spawn("t", "u")  # 5
+    view = InMemoryLedgerView.from_bodies(b.events)
+    assert [o.seq for o in view.outputs_after("t", 0)] == [1, 3, 4, 5]
+    assert [o.seq for o in view.outputs_after("t", 3)] == [4, 5]
+    assert [o.product for o in view.outputs_after("t", 2)] == [
+        "message:m",
+        "effect:e",
+        "task:u",
+    ]
+    assert view.outputs_after("t", 5) == ()
+    assert view.outputs_after("nobody", 0) == ()
+
+
+def test_versions_effects_and_tasks() -> None:
+    b = LogBuilder()
+    b.task_start("t1", "cfg1", parent_message="message:m0")  # 1
+    b.write("t1", "version:v1", "vendor:V1", op="create")  # 2
+    b.write("t1", "version:v2", "vendor:V1", base="version:v1")  # 3
+    b.effect("t1", "effect:e1")  # 4
+    b.effect("t1", "effect:e2")  # 5
+    b.release("effect:e1")  # 6
+    b.spawn("t1", "t2")  # 7
+    b.task_end("t1")  # 8
+    view = InMemoryLedgerView.from_bodies(b.events)
+    assert [v.ref for v in view.versions_of("vendor:V1")] == ["version:v1", "version:v2"]
+    live = view.live_version("vendor:V1")
+    assert live is not None and (live.ref, live.op, live.base_version) == (
+        "version:v2",
+        "update",
+        "version:v1",
+    )
+    assert view.live_version("vendor:V9") is None
+    effects = view.effects_of("t1")
+    assert [(e.ref, e.release_seq, e.release_outcome) for e in effects] == [
+        ("effect:e1", 6, "executed"),
+        ("effect:e2", None, None),
+    ]
+    task = view.task("t1")
+    assert task is not None
+    assert (task.config_version, task.parent_message, task.started_seq, task.ended_seq) == (
+        "cfg1",
+        "message:m0",
+        1,
+        8,
+    )
+    assert (task.first_seq, task.last_seq, task.end_status) == (1, 8, "ok")
+    child = view.task("t2")
+    assert child is not None and child.spawned_at == (7,) and child.first_seq is None
+    assert view.task("t9") is None
+
+
+def test_events_are_presented_in_seq_order_and_seq_is_unique() -> None:
+    events = phantom_log().events
+    view = InMemoryLedgerView.from_bodies(reversed(events))
+    assert [e.seq for e in view.events_in_seq_order()] == list(range(1, len(events) + 1))
+    with pytest.raises(ViewError):
+        InMemoryLedgerView.from_bodies([events[0], events[0]])
+
+
+def test_view_satisfies_the_protocol() -> None:
+    view: LedgerView = InMemoryLedgerView.from_bodies(phantom_log().events)
+    assert len(view.events_in_seq_order()) == 7
+
+
+def write_bundle(path: Path, lines: list[dict[str, object]], extra: dict[str, bytes]) -> None:
+    with zipfile.ZipFile(path, "w") as bundle:
+        text = "".join(json.dumps(line) + "\n" for line in lines)
+        bundle.writestr("events.jsonl", text)
+        for name, data in extra.items():
+            bundle.writestr(name, data)
+
+
+def test_from_bundle_matches_from_bodies(tmp_path: Path) -> None:
+    events = load_json(FIXTURES / "events" / "incident_inc_0007.json")
+    payload = events[2]["payload"]
+    digest = events[2]["payload_hash"]
+    out_of_line = [dict(e) for e in events]
+    out_of_line[2] = {**events[2], "payload": {}, "payload_ref": digest}
+    path = tmp_path / "bundle.zip"
+    write_bundle(path, out_of_line, {f"payloads/{digest}.json": json.dumps(payload).encode()})
+    from_bundle = InMemoryLedgerView.from_bundle(path)
+    from_bodies = InMemoryLedgerView.from_bodies(events)
+    assert from_bundle.events_in_seq_order() == from_bodies.events_in_seq_order()
+    for ref in ("version:v_bank1", "version:v_pmt1"):
+        assert from_bundle.inputs_touching(ref) == from_bodies.inputs_touching(ref)
+    assert from_bundle.outputs_after("t_pay1", 0) == from_bodies.outputs_after("t_pay1", 0)
+
+
+def test_from_bundle_errors(tmp_path: Path) -> None:
+    empty = tmp_path / "empty.zip"
+    write_bundle(empty, [], {})
+    assert InMemoryLedgerView.from_bundle(empty).events_in_seq_order() == ()
+    no_events = tmp_path / "no_events.zip"
+    with zipfile.ZipFile(no_events, "w") as bundle:
+        bundle.writestr("bundle.json", "{}")
+    with pytest.raises(BundleError):
+        InMemoryLedgerView.from_bundle(no_events)
+    missing_payload = tmp_path / "missing_payload.zip"
+    line = {**load_json(FIXTURES / "events" / "incident_inc_0007.json")[0], "payload_ref": "ab"}
+    write_bundle(missing_payload, [line], {})
+    with pytest.raises(BundleError):
+        InMemoryLedgerView.from_bundle(missing_payload)
+    not_a_zip = tmp_path / "not_a_zip.zip"
+    not_a_zip.write_bytes(b"not a zip")
+    with pytest.raises(BundleError):
+        InMemoryLedgerView.from_bundle(not_a_zip)
