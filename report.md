@@ -194,3 +194,89 @@ status and normalized output for every fetched source.
   for transfer/comparison. Confirm each licence before redistribution or a public benchmark release;
   fetch full data only in the paper pipeline. Who&When is an attribution baseline, not a Rippleback
   fault-family source.
+
+# W05 report: finance workload generator and scripted agents
+
+**Worktree:** `w05-workload-agents`
+**Scope:** plan sections 3.3, 3.13, 3.15 and 5.2 G1; W05 acceptance in section 4.3.
+
+## Built
+
+- Added `harness/generators/g1`: explicit-seed synthetic vendors, vendor bank accounts, purchase
+  orders, goods receipts, invoices, HTML and text invoice documents, stable queue items, sealed
+  prompts and a schema-valid manifest-shaped ground-truth label. The generator emits stable keys and
+  expected clean-run invoice outcomes.
+- Added five declarative finance invariant kinds required by D00-17: `join_equality`,
+  `sum_equality`, `uniqueness`, `bound` and `existence`, plus a local evaluator over exported
+  record state.
+- Added `agents/runtime`: each task gets a new `TaskContext` and MCP session. The runtime uses the
+  installed official MCP Python SDK's `streamable_http_client`, `ClientSession` and SDK HTTP client
+  factory with exactly one configured endpoint URL and bearer token.
+- Added deterministic matcher, approver, payments and reconciler-reporter agents. They use only
+  gateway tools for records, documents, queues, payouts, reports and mail.
+- Added `agents/_fakes/gateway.py`: an in-memory MCP 2.3 Streamable HTTP server with bearer-token
+  checking, the store/queue/document tools, effect tools, conflict handling, idempotent payout
+  handling and an ordered call log.
+- Added the 200-invoice acceptance test and a source-level boundary test that rejects direct
+  database, bank, mail and other network clients from agent code.
+
+## Acceptance evidence
+
+The following were run from the W05 worktree.
+
+```text
+.\.venv\Scripts\python.exe -m pytest tests/agents/test_w05_acceptance.py::test_two_hundred_invoice_run_uses_mcp_and_preserves_invariants
+.                                                                        [100%]
+1 passed in 53.61s
+```
+
+The test ran 800 fresh task contexts, checked that the fake gateway recorded calls across the
+store, queue, document, payout, report and mail tools, and evaluated all five invariants as pass.
+
+```text
+.\make.ps1 check
+==> ruff check
+All checks passed!
+==> ruff format --check
+35 files already formatted
+==> mypy --strict rippleback
+Success: no issues found in 12 source files
+==> pytest
+...................                                                      [100%]
+19 passed in 45.31s
+check: OK
+```
+
+The direct boundary test and the generator/manifest tests also passed in the full check. The main
+checkout was checked with `git status --porcelain=v1` and was clean; all W05 files are under the W05
+worktree.
+
+## Deviations from the plan
+
+- The fake seeds initial records, documents and queue items through a harness-only fixture method.
+  `contracts/tools.md` defines claim and completion but no agent-facing queue insertion or document
+  upload tool, so inventing one would change the frozen contract. Every mutation after seeding is
+  mediated by MCP.
+- The W05 acceptance run is sequential. It exercises fresh contexts and shared-reference fan-out;
+  W16 can add the concurrent clean lane without changing the agent tool boundary.
+- The fake holds effects in memory and does not settle a real bank or deliver mail. W04 owns those
+  effect services and W08 will consume the fake's effect IDs until that dependency lands.
+- G1 emits a clean, placeholder F01-shaped manifest label so G2 can replace a document carrier
+  without changing generator names. Fault injection and sealed fault families remain W11/G2 scope.
+
+## Contract problems found
+
+No frozen contract change was needed. The effect calls use the `amount` value plus currency shape
+implied by `contracts/tools.md`; the fake accepts only mediated tool calls from agents. The current
+installed SDK is MCP 2.3.0, whose names are `streamable_http_client` and `MCPServer`, rather than
+the older v1 names. The dependency is pinned by `pyproject.toml` and `uv.lock` as `mcp>=2.3,<3`.
+
+## Handoff
+
+- W02/W03 can replace the fake endpoint and token in `GatewayConnection`; agent modules do not
+  contain another service client or route.
+- W04 should preserve effect IDs, idempotency keys and held-effect semantics when the real outbox is
+  connected. Payout keys are `payout:invoice:<id>` in the scripted slice.
+- W08 can use the stable `invoice:`, `approval:`, `payment:` and ledger keys and the fake snapshot
+  to exercise repair and invariants. W11 can consume `G1Workload.manifest()` and its stable
+  generator references. W16 can use `sealed_prompts` and add the remaining finance roles.

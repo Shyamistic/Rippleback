@@ -123,3 +123,25 @@ licence status in `SOURCES.md`; full unlicensed releases require author permissi
 ## D01 verification update
 
 The final registry coverage tests were added after the initial D01 entry. The final `.\make.ps1 check` run passed with 18 tests; all other limits and handoff notes above are unchanged.
+## W05 — Finance workload generator and four scripted agents
+
+**Built.** Deterministic G1 generation for synthetic vendors, bank accounts, purchase orders, goods
+receipts, invoices, HTML and text invoice documents, stable queue items, sealed prompts and the five
+D00-17 finance invariant kinds. Added a fresh-context runtime that uses the installed MCP 2.x
+Streamable HTTP client with one configured URL and bearer token, plus matcher, approver, payments
+and reconciler-reporter scripted agents. Added an in-memory MCP Streamable HTTP fake with bearer
+checking, store/queue/document/effect tools and a complete call log.
+
+**Verified.** The acceptance test completes 200 invoices through the fake gateway, records every
+agent tool call, and passes all five invariants. A source scan rejects direct database, bank, mail
+and network clients in agent code. `.\make.ps1 check` passes with 19 tests.
+
+**Known limits.** The fake gateway seeds initial records directly as harness fixture setup because
+queue insertion and document upload are not agent tools in `contracts/tools.md`; all mutations after
+seeding go through MCP. The scripted run is intentionally sequential, while W16 can add concurrent
+lanes. Effects remain held in memory; W04 supplies the real outbox and bank statement.
+
+**What the next items need to know.** W08 can use `FakeGateway.snapshot()` and the deterministic
+stable keys to exercise repair before W02/W03 land. Replace only `GatewayConnection.url` and
+`GatewayConnection.bearer_token` when the real gateway is available; agent code has no alternate
+service client.
