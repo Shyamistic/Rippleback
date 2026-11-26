@@ -1,0 +1,68 @@
+name: check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Create the virtual environment
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install --upgrade pip
+          .venv/bin/python -m pip install -e ".[dev]"
+
+      # The three steps of `make check`, run separately so a failure says which one failed.
+      - name: Lint
+        run: make lint
+
+      - name: Types
+        run: make types
+
+      - name: Tests
+        run: make test
+
+      - name: Validate the compose file
+        run: docker compose -f deploy/compose.yaml config --quiet
+        env:
+          RB_PG_PASSWORD: ci-not-a-real-password
+
+  verifier:
+    # rb-verify gets its own job and its own environment, because it has to build and pass its
+    # checks without Rippleback installed. If this job ever needs the root package, the
+    # independence rule has been broken.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Build and check rb-verify
+        working-directory: verify
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install --upgrade pip
+          .venv/bin/python -m pip install -e ".[dev]"
+          .venv/bin/python -m ruff check .
+          .venv/bin/python -m ruff format --check .
+          .venv/bin/python -m mypy --strict rb_verify

@@ -1,0 +1,80 @@
+<#
+.SYNOPSIS
+    Windows stand-in for GNU make. Runs the same commands as the Makefile.
+
+.EXAMPLE
+    .\make.ps1 setup
+    .\make.ps1 check
+#>
+[CmdletBinding()]
+param(
+    [ValidateSet('setup', 'lint', 'format', 'types', 'test', 'check', 'compose-config', 'clean')]
+    [string]$Target = 'check'
+)
+
+$ErrorActionPreference = 'Stop'
+Set-Location -LiteralPath $PSScriptRoot
+
+$py = Join-Path $PSScriptRoot '.venv\Scripts\python.exe'
+
+function Invoke-Step {
+    param([string]$Name, [scriptblock]$Body)
+    Write-Host "==> $Name" -ForegroundColor Cyan
+    & $Body
+    if ($LASTEXITCODE -ne 0) {
+        throw "$Name failed with exit code $LASTEXITCODE"
+    }
+}
+
+function Assert-Venv {
+    if (-not (Test-Path -LiteralPath $py)) {
+        throw "No virtual environment at .venv. Run: .\make.ps1 setup"
+    }
+}
+
+switch ($Target) {
+    'setup' {
+        # Adjust if your Python 3.13 lives elsewhere.
+        $bootstrap = "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe"
+        if (-not (Test-Path -LiteralPath $bootstrap)) { $bootstrap = 'python' }
+        Invoke-Step 'venv' { & $bootstrap -m venv .venv }
+        Invoke-Step 'pip upgrade' { & $py -m pip install --upgrade pip --quiet }
+        Invoke-Step 'install' { & $py -m pip install -e ".[dev]" --quiet }
+    }
+    'lint' {
+        Assert-Venv
+        Invoke-Step 'ruff check' { & $py -m ruff check . }
+        Invoke-Step 'ruff format --check' { & $py -m ruff format --check . }
+    }
+    'format' {
+        Assert-Venv
+        Invoke-Step 'ruff format' { & $py -m ruff format . }
+        Invoke-Step 'ruff check --fix' { & $py -m ruff check --fix . }
+    }
+    'types' {
+        Assert-Venv
+        Invoke-Step 'mypy --strict rippleback' { & $py -m mypy --strict rippleback }
+    }
+    'test' {
+        Assert-Venv
+        Invoke-Step 'pytest' { & $py -m pytest }
+    }
+    'check' {
+        Assert-Venv
+        Invoke-Step 'ruff check' { & $py -m ruff check . }
+        Invoke-Step 'ruff format --check' { & $py -m ruff format --check . }
+        Invoke-Step 'mypy --strict rippleback' { & $py -m mypy --strict rippleback }
+        Invoke-Step 'pytest' { & $py -m pytest }
+        Write-Host 'check: OK' -ForegroundColor Green
+    }
+    'compose-config' {
+        Invoke-Step 'docker compose config' {
+            docker compose -f deploy/compose.yaml config --quiet
+        }
+    }
+    'clean' {
+        foreach ($d in '.pytest_cache', '.mypy_cache', '.ruff_cache') {
+            if (Test-Path -LiteralPath $d) { Remove-Item -Recurse -Force -LiteralPath $d }
+        }
+    }
+}

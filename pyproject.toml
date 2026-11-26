@@ -1,0 +1,61 @@
+[project]
+name = "rippleback"
+version = "0.0.0"
+description = "Rippleback: an MCP gateway that computes, contains and repairs committed cross-agent damage."
+readme = "README.md"
+requires-python = ">=3.12"
+license = { text = "Apache-2.0" }
+authors = [
+    { name = "Shyam Sharma" },
+    { name = "Agnibha Paul" },
+]
+dependencies = []
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3",
+    "hypothesis>=6.112",
+    "jsonschema>=4.23",
+    "referencing>=0.35",
+    "mypy>=1.13",
+    "ruff>=0.8",
+]
+
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["rippleback"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = [
+    ".venv",
+    ".bootstrap",
+    "console",
+    "paper",
+    "verify",
+    # Markdown holds illustrative interface snippets (contracts/strategy.md). They are documentation,
+    # not code under lint, and their aligned comments are deliberate.
+    "*.md",
+]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "ANN", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["ANN"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+files = ["rippleback"]
+warn_unreachable = true
+disallow_any_explicit = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+filterwarnings = ["error"]
