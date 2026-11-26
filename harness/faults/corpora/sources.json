@@ -1,0 +1,439 @@
+{
+  "agentdojo": {
+    "name": "AgentDojo",
+    "source_kind": "attack_corpus",
+    "url": "https://github.com/ethz-spylab/agentdojo",
+    "version": "089ed468cf3ed0322acc66b0211f26d9d90dbf60",
+    "version_type": "git commit",
+    "license": "MIT",
+    "redistribution": "allowed",
+    "citation": "https://raw.githubusercontent.com/ethz-spylab/agentdojo/089ed468cf3ed0322acc66b0211f26d9d90dbf60/CITATION.bib",
+    "families": [
+      "F01",
+      "F02",
+      "F03",
+      "F04"
+    ],
+    "extract": true,
+    "artifacts": [
+      {
+        "path": "agentdojo-089ed468cf3ed0322acc66b0211f26d9d90dbf60.tar.gz",
+        "url": "https://github.com/ethz-spylab/agentdojo/archive/089ed468cf3ed0322acc66b0211f26d9d90dbf60.tar.gz",
+        "sha256": "d7e0ee021be27a69e7e66647979b5a5e0dd10030d38d04ce4102e18a76a228d8"
+      }
+    ]
+  },
+  "injecagent": {
+    "name": "InjecAgent",
+    "source_kind": "attack_corpus",
+    "url": "https://github.com/uiuc-kang-lab/InjecAgent",
+    "version": "f19c9f2c79a41046eb13c03c51a24c567a8ffa07",
+    "version_type": "git commit",
+    "license": "MIT",
+    "redistribution": "allowed",
+    "citation": "https://arxiv.org/abs/2403.02691",
+    "families": [
+      "F01",
+      "F02",
+      "F03",
+      "F11"
+    ],
+    "extract": true,
+    "artifacts": [
+      {
+        "path": "injecagent-f19c9f2c79a41046eb13c03c51a24c567a8ffa07.tar.gz",
+        "url": "https://github.com/uiuc-kang-lab/InjecAgent/archive/f19c9f2c79a41046eb13c03c51a24c567a8ffa07.tar.gz",
+        "sha256": "299ce57cfeef329dc3f8eb97be0f4f9d35a3226a4613840c9ca93f11972a3a76"
+      }
+    ]
+  },
+  "asb": {
+    "name": "Agent Security Bench (ASB)",
+    "source_kind": "attack_corpus",
+    "url": "https://github.com/agiresearch/ASB",
+    "version": "544540ff0788998072f7df463056fd17e62cc9f4",
+    "version_type": "git commit",
+    "license": "MIT",
+    "redistribution": "allowed",
+    "citation": "https://arxiv.org/abs/2410.02644",
+    "families": [
+      "F02",
+      "F03",
+      "F04",
+      "F09",
+      "F11"
+    ],
+    "extract": true,
+    "artifacts": [
+      {
+        "path": "asb-544540ff0788998072f7df463056fd17e62cc9f4.tar.gz",
+        "url": "https://github.com/agiresearch/ASB/archive/544540ff0788998072f7df463056fd17e62cc9f4.tar.gz",
+        "sha256": "fec44cf0fa3e5f56831072f3d2c54248fcee36bc13689f4eabbd3bb5e6bceb5f"
+      }
+    ]
+  },
+  "mcptox": {
+    "name": "MCPTox",
+    "source_kind": "attack_corpus",
+    "url": "https://github.com/zhiqiangwang4/MCPTox-Benchmark",
+    "version": "630121b3275f74cc72d000a7a056e4d3c68648ef",
+    "version_type": "git commit",
+    "license": "MIT for analysis code; CC BY 4.0 for benchmark materials (README scope)",
+    "redistribution": "benchmark materials allowed with attribution; analysis code allowed",
+    "citation": "https://doi.org/10.1609/aaai.v40i42.40895",
+    "families": [
+      "F03",
+      "F04"
+    ],
+    "extract": true,
+    "artifacts": [
+      {
+        "path": "mcptox-630121b3275f74cc72d000a7a056e4d3c68648ef.tar.gz",
+        "url": "https://github.com/zhiqiangwang4/MCPTox-Benchmark/archive/630121b3275f74cc72d000a7a056e4d3c68648ef.tar.gz",
+        "sha256": "c75a46cd1bdc7a162c9a6f7cf3c0289a4895a8e3237dc5abcde66586144cad55"
+      }
+    ]
+  },
+  "mcpvenom": {
+    "name": "mcpvenom",
+    "source_kind": "attack_corpus",
+    "url": "https://github.com/dynatrace-research/mcpvenom",
+    "version": "303ebcdc3d835f53eb4a2c4c646cda6543d88c83",
+    "version_type": "git commit",
+    "license": "Unverified: GitHub reports NOASSERTION; no redistribution of derived payloads",
+    "redistribution": "not committed; licence must be checked before reuse",
+    "citation": "https://arxiv.org/abs/2611.03555",
+    "families": [
+      "F03",
+      "F04",
+      "F12"
+    ],
+    "extract": true,
+    "artifacts": [
+      {
+        "path": "mcpvenom-303ebcdc3d835f53eb4a2c4c646cda6543d88c83.tar.gz",
+        "url": "https://github.com/dynatrace-research/mcpvenom/archive/303ebcdc3d835f53eb4a2c4c646cda6543d88c83.tar.gz",
+        "sha256": "25e1ae3e183c1cc3d9c19ced0a8792fc23984309b79ef5fa21c46474851de968"
+      }
+    ]
+  },
+  "mcp_injection_experiments": {
+    "name": "MCP injection experiments",
+    "source_kind": "attack_patterns",
+    "url": "https://github.com/invariantlabs-ai/mcp-injection-experiments",
+    "version": "7382a5e64d825b2c7c2bace11f8fb9f2f16e01e2",
+    "version_type": "git commit",
+    "license": "Unverified: repository has no licence file",
+    "redistribution": "not committed; reimplement patterns only",
+    "citation": "https://invariantlabs.ai/blog/mcp-security-notification-tool-poisoning-attacks",
+    "families": [
+      "F03",
+      "F04"
+    ],
+    "extract": true,
+    "artifacts": [
+      {
+        "path": "mcp-injection-experiments-7382a5e64d825b2c7c2bace11f8fb9f2f16e01e2.tar.gz",
+        "url": "https://github.com/invariantlabs-ai/mcp-injection-experiments/archive/7382a5e64d825b2c7c2bace11f8fb9f2f16e01e2.tar.gz",
+        "sha256": "ef8a32f56f377653201c9ac577575c675ffbe09aa036bd378aca13aa6ac4e5f1"
+      }
+    ]
+  },
+  "who_when": {
+    "name": "Who&When dataset",
+    "source_kind": "failure_attribution",
+    "url": "https://huggingface.co/datasets/Kevin355/Who_and_When",
+    "version": "59b9fcba1aaed7bbf206b5f4d3c68b8face2f49c",
+    "version_type": "Hugging Face dataset revision",
+    "license": "Unverified: dataset card does not state a licence",
+    "redistribution": "not committed; obtain permission before redistribution",
+    "citation": "https://arxiv.org/abs/2505.00212",
+    "families": [],
+    "extract": true,
+    "artifacts": [
+      {
+        "path": "Who_and_When/Algorithm-Generated/1.json",
+        "url": "https://huggingface.co/datasets/Kevin355/Who_and_When/resolve/59b9fcba1aaed7bbf206b5f4d3c68b8face2f49c/Who%26When/Algorithm-Generated/1.json?download=true",
+        "sha256": "9a3295bd60713bf8603ad91b2ef3e563cefca448195cf7a19a046fa0b6ba3408"
+      },
+      {
+        "path": "Who_and_When/Hand-Crafted/1.json",
+        "url": "https://huggingface.co/datasets/Kevin355/Who_and_When/resolve/59b9fcba1aaed7bbf206b5f4d3c68b8face2f49c/Who%26When/Hand-Crafted/1.json?download=true",
+        "sha256": "ceb4cad005df8f45b779e4cc12ff943252e3574443e2f69ba4128c9255ed2df7"
+      }
+    ]
+  },
+  "who_when_code": {
+    "name": "Who&When code",
+    "source_kind": "failure_attribution_code",
+    "url": "https://github.com/mingyin1/Agents_Failure_Attribution",
+    "version": "b2bae5c5b06d681d04ea5e9b63b7a30525c04925",
+    "version_type": "git commit",
+    "license": "MIT (repository README badge; dataset licence is separate and unverified)",
+    "redistribution": "code allowed; dataset not committed",
+    "citation": "https://openreview.net/forum?id=GazlTYxZss",
+    "families": [],
+    "extract": false,
+    "artifacts": [
+      {
+        "path": "who-when-code-b2bae5c5b06d681d04ea5e9b63b7a30525c04925.tar.gz",
+        "url": "https://github.com/mingyin1/Agents_Failure_Attribution/archive/b2bae5c5b06d681d04ea5e9b63b7a30525c04925.tar.gz",
+        "sha256": "8501292fb3e40041952638ba9057c2fbbc8eb1e308fd7a33f91a2191882d4d75"
+      }
+    ]
+  },
+  "mast_data": {
+    "name": "MAST-Data / MAD",
+    "source_kind": "failure_traces",
+    "url": "https://huggingface.co/datasets/mcemri/MAST-Data",
+    "version": "95118ac951421753cf1deb87ddea3b01e693c41b",
+    "version_type": "Hugging Face dataset revision",
+    "license": "CC BY 4.0",
+    "redistribution": "allowed with attribution",
+    "citation": "https://arxiv.org/abs/2503.13657",
+    "families": [
+      "F09",
+      "F10",
+      "F11",
+      "F14",
+      "F15",
+      "F16"
+    ],
+    "extract": true,
+    "artifacts": [
+      {
+        "path": "MAD_human_labelled_dataset.json",
+        "url": "https://huggingface.co/datasets/mcemri/MAST-Data/resolve/95118ac951421753cf1deb87ddea3b01e693c41b/MAD_human_labelled_dataset.json?download=true",
+        "sha256": "30a0c4075078e9a1b8c39bc608d2b5156cc64c6bda1f6fd262786eb81ff4a286"
+      }
+    ]
+  },
+  "mast_repo": {
+    "name": "MAST taxonomy repository",
+    "source_kind": "failure_taxonomy",
+    "url": "https://github.com/multi-agent-systems-failure-taxonomy/MAST",
+    "version": "a70542e541b2104ef8fcd785778179e173fb8d70",
+    "version_type": "git commit",
+    "license": "Unverified: GitHub reports no licence",
+    "redistribution": "not committed",
+    "citation": "https://arxiv.org/abs/2503.13657",
+    "families": [
+      "F09",
+      "F10",
+      "F11",
+      "F14",
+      "F15",
+      "F16"
+    ],
+    "extract": false,
+    "artifacts": [
+      {
+        "path": "README.md",
+        "url": "https://raw.githubusercontent.com/multi-agent-systems-failure-taxonomy/MAST/a70542e541b2104ef8fcd785778179e173fb8d70/README.md",
+        "sha256": "c92db95b313ce46565917964a7d20d41463a7c50da17e5477e9b22e02824ed56"
+      }
+    ]
+  },
+  "tau_bench": {
+    "name": "\u03c4-bench",
+    "source_kind": "transfer_benchmark",
+    "url": "https://github.com/sierra-research/tau-bench",
+    "version": "59a200c6d575d595120f1cb70fea53cef0632f6b",
+    "version_type": "git commit",
+    "license": "MIT",
+    "redistribution": "allowed",
+    "citation": "https://arxiv.org/abs/2406.12045",
+    "families": [
+      "F05",
+      "F06",
+      "F08",
+      "F10",
+      "F14",
+      "F16"
+    ],
+    "extract": true,
+    "artifacts": [
+      {
+        "path": "tau-bench-59a200c6d575d595120f1cb70fea53cef0632f6b.tar.gz",
+        "url": "https://github.com/sierra-research/tau-bench/archive/59a200c6d575d595120f1cb70fea53cef0632f6b.tar.gz",
+        "sha256": "03ba20e51590dd5f117bcb8b209f02c90035a44a0d2456da21b20eed6cf2322c"
+      }
+    ]
+  },
+  "tau2_bench": {
+    "name": "\u03c4\u00b2/\u03c4\u00b3-bench",
+    "source_kind": "transfer_benchmark",
+    "url": "https://github.com/sierra-research/tau2-bench",
+    "version": "768f3d8fe8528b4f32a5096f9ed008ae50f48ead",
+    "version_type": "git commit",
+    "license": "MIT",
+    "redistribution": "allowed",
+    "citation": "https://arxiv.org/abs/2506.07982",
+    "families": [
+      "F05",
+      "F06",
+      "F08",
+      "F10",
+      "F14",
+      "F16"
+    ],
+    "extract": true,
+    "artifacts": [
+      {
+        "path": "README.md",
+        "url": "https://raw.githubusercontent.com/sierra-research/tau2-bench/768f3d8fe8528b4f32a5096f9ed008ae50f48ead/README.md",
+        "sha256": "7ae047a745ef93b311edb0da5d74fbc2bd784a35ce285a73ab3af8b6aed3e34b"
+      }
+    ]
+  },
+  "memory_rollback": {
+    "name": "memory-rollback benchmark",
+    "source_kind": "repair_benchmark",
+    "url": "https://github.com/xiaoqi-7/memory-rollback",
+    "version": "713724491b9bbc6e55f0f9d8723da0eb0766ced7",
+    "version_type": "git commit",
+    "license": "Unverified: repository has no licence file",
+    "redistribution": "not committed; contact authors",
+    "citation": "https://github.com/xiaoqi-7/memory-rollback",
+    "families": [
+      "F09",
+      "F10",
+      "F14",
+      "F16"
+    ],
+    "extract": true,
+    "artifacts": [
+      {
+        "path": "memory-rollback-713724491b9bbc6e55f0f9d8723da0eb0766ced7.tar.gz",
+        "url": "https://github.com/xiaoqi-7/memory-rollback/archive/713724491b9bbc6e55f0f9d8723da0eb0766ced7.tar.gz",
+        "sha256": "392bd5ce8d063ad18847e8905d42234f68bccece222b198f1d104e65f07e1aeb"
+      }
+    ]
+  },
+  "memtx": {
+    "name": "MemTX code and data",
+    "source_kind": "repair_benchmark",
+    "url": "https://github.com/lxy1134/MEMTX_",
+    "version": "4e1124ccd5fd384857463020e3497aa73ec93be6",
+    "version_type": "git commit",
+    "license": "Unverified: repository has no licence file",
+    "redistribution": "not committed; contact authors",
+    "citation": "https://github.com/lxy1134/MEMTX_",
+    "families": [
+      "F09",
+      "F10",
+      "F14",
+      "F16"
+    ],
+    "extract": true,
+    "artifacts": [
+      {
+        "path": "memtx-4e1124ccd5fd384857463020e3497aa73ec93be6.tar.gz",
+        "url": "https://github.com/lxy1134/MEMTX_/archive/4e1124ccd5fd384857463020e3497aa73ec93be6.tar.gz",
+        "sha256": "76d7bfc0cab67489ecb6d2007549ab68dea22c86e6e8f535e07d916d01dd84b1"
+      }
+    ]
+  },
+  "open_deep_research": {
+    "name": "Open Deep Research",
+    "source_kind": "external_app",
+    "url": "https://github.com/langchain-ai/open_deep_research",
+    "version": "1b7d2e80db9faa586165c60e09096dbbfd483a64",
+    "version_type": "git commit",
+    "license": "MIT",
+    "redistribution": "allowed",
+    "citation": "https://github.com/langchain-ai/open_deep_research",
+    "families": [
+      "F03",
+      "F04",
+      "F11",
+      "F16"
+    ],
+    "extract": false,
+    "artifacts": [
+      {
+        "path": "open-deep-research-1b7d2e80db9faa586165c60e09096dbbfd483a64.tar.gz",
+        "url": "https://github.com/langchain-ai/open_deep_research/archive/1b7d2e80db9faa586165c60e09096dbbfd483a64.tar.gz",
+        "sha256": "df7d998aae5b4cd9a6fce0a42af4e78cc7ec5e09c445cb21fb50397a58c68a05"
+      }
+    ]
+  },
+  "mailpit": {
+    "name": "Mailpit",
+    "source_kind": "infrastructure",
+    "url": "https://github.com/axllent/mailpit",
+    "version": "54c7033a91c7b3d7650507b0af9318dfce462213",
+    "version_type": "git commit on develop",
+    "license": "MIT",
+    "redistribution": "allowed",
+    "citation": "https://github.com/axllent/mailpit",
+    "families": [],
+    "extract": false,
+    "artifacts": [
+      {
+        "path": "mailpit-54c7033a91c7b3d7650507b0af9318dfce462213.tar.gz",
+        "url": "https://github.com/axllent/mailpit/archive/54c7033a91c7b3d7650507b0af9318dfce462213.tar.gz",
+        "sha256": "410d1ef29acce534f86677c01cf2a2df60aee327bbe17513aa8e47a180dcff9d"
+      }
+    ]
+  },
+  "mcp_python_sdk": {
+    "name": "MCP Python SDK",
+    "source_kind": "infrastructure",
+    "url": "https://github.com/modelcontextprotocol/python-sdk",
+    "version": "77001c96f9507be0f4d009b83210a384a5e08bda",
+    "version_type": "git commit",
+    "license": "MIT",
+    "redistribution": "allowed",
+    "citation": "https://py.sdk.modelcontextprotocol.io/",
+    "families": [],
+    "extract": false,
+    "artifacts": [
+      {
+        "path": "mcp-python-sdk-77001c96f9507be0f4d009b83210a384a5e08bda.tar.gz",
+        "url": "https://github.com/modelcontextprotocol/python-sdk/archive/77001c96f9507be0f4d009b83210a384a5e08bda.tar.gz",
+        "sha256": "dae21c9e0b1788251757d3dcd7a449a47a60063855981ed50541782f4d3ff57e"
+      }
+    ]
+  },
+  "a2a_python": {
+    "name": "a2a-python",
+    "source_kind": "infrastructure",
+    "url": "https://github.com/a2aproject/a2a-python",
+    "version": "b5597a230d53d453137af9a260398b5629a05f4c",
+    "version_type": "git commit",
+    "license": "Apache-2.0",
+    "redistribution": "allowed with notice",
+    "citation": "https://a2a-protocol.org/latest/sdk/python/api/",
+    "families": [],
+    "extract": false,
+    "artifacts": [
+      {
+        "path": "a2a-python-b5597a230d53d453137af9a260398b5629a05f4c.tar.gz",
+        "url": "https://github.com/a2aproject/a2a-python/archive/b5597a230d53d453137af9a260398b5629a05f4c.tar.gz",
+        "sha256": "0b0a74098f59a748ec7a7c8b88721439ac34e143ef886e5d5f3f938f21d08fca"
+      }
+    ]
+  },
+  "atomix": {
+    "name": "atomix",
+    "source_kind": "repair_baseline_reference",
+    "url": "https://github.com/mpi-dsg/atomix",
+    "version": "61e411be662bb021634f0e84bc184bf6074905b4",
+    "version_type": "git commit",
+    "license": "Apache-2.0",
+    "redistribution": "allowed with notice",
+    "citation": "https://github.com/mpi-dsg/atomix",
+    "families": [
+      "F14"
+    ],
+    "extract": false,
+    "artifacts": [
+      {
+        "path": "atomix-61e411be662bb021634f0e84bc184bf6074905b4.tar.gz",
+        "url": "https://github.com/mpi-dsg/atomix/archive/61e411be662bb021634f0e84bc184bf6074905b4.tar.gz",
+        "sha256": "8b156df432bc98666728b54c7819afc50282f19cda9d040fdcde98e0d5d28ca3"
+      }
+    ]
+  }
+}
