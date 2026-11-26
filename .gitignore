@@ -33,3 +33,4 @@ bundles/
 .worktrees/
 # Downloaded raw datasets (fetch scripts and checksums are tracked, data is not)
 data/raw/
+data/derived/
