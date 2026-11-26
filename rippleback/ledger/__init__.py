@@ -1,8 +1,17 @@
-"""Append-only, hash-chained event log and bundle export (W01).
+"""Append-only, hash-chained event log and bundle export (W01)."""
 
-Contract: contracts/events.schema.json for the event shape and the chain rule,
-contracts/bundle.md for the export layout. Interface: append, verify_chain, export_bundle.
-The gateway is the only writer; the events table rejects UPDATE and DELETE.
-"""
+from .hashing import GENESIS_HASH, canonical_json, event_hash, payload_hash, seal_event
+from .models import ChainError, ChainReport, EventIn, EventMapping, EventRef
 
-__all__: list[str] = []
+__all__ = [
+    "GENESIS_HASH",
+    "ChainError",
+    "ChainReport",
+    "EventIn",
+    "EventMapping",
+    "EventRef",
+    "canonical_json",
+    "event_hash",
+    "payload_hash",
+    "seal_event",
+]
