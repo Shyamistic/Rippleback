@@ -93,3 +93,29 @@ but does not execute a live repair. The real gateway must append an approval/rep
 that ledger timestamp instead of the fixture verification point. Baseline data is an empty v0
 response for W21 to populate. `rb verify` fetches the receipt; independent cryptographic checking
 remains the separate `rb-verify` package.
+## D01 — external attack and failure corpora
+
+**Built.** Pinned fetchers under `harness/faults/corpora/` for AgentDojo, InjecAgent, ASB, MCPTox,
+mcpvenom, MCP injection experiments, Who&When (data and code), MAST-Data and its taxonomy
+repository, τ-bench, τ²/τ³-bench, memory-rollback, MemTX, Open Deep Research, Mailpit, the MCP
+Python SDK, a2a-python and atomix. Fetchers download into ignored `data/raw/` and refuse missing or
+mismatched SHA-256 digests. `normalize.py` emits one JSONL shape with source URL, pinned revision,
+artifact digest, path, row, licence statement and citation. `SOURCES.md` records primary URLs,
+licences, sizes, citations, verification status and the F01–F16 mapping.
+
+**Verified.** All 19 fetchers reused their downloaded artifacts and printed a matching SHA-256. The
+normalizer produced 143,903 valid records across the data-bearing sources. Unit tests use only local
+JSONL samples; no test makes a network call. `.\make.ps1 check` passed with 16 tests.
+
+**Known limits.** Raw downloads and normalized output are ignored and no derived corpus is committed.
+Who&When is represented by two pinned JSON traces because its card does not state a licence. The
+MAST download is the CC BY 4.0 human-labelled file; the MAST repository and τ²/τ³-bench are pinned
+README references rather than their very large full trees. mcpvenom, MCP injection experiments,
+memory-rollback and MemTX remain reference-only until their terms are clarified. These fetchers do
+not inject faults or create held-out families.
+
+**What later items need to know.** W11 should turn normalized records into sealed G2 manifests and
+must not expose the manifest or raw path to the monitor. W17 can use the F01–F04 attack material and
+the taxonomy/transfer sources for campaign context, but held-out families remain private. The paper's
+Who&When, MAST, τ-bench, memory-rollback and MemTX comparisons must preserve the provenance and
+licence status in `SOURCES.md`; full unlicensed releases require author permission.
