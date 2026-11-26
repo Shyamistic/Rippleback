@@ -28,6 +28,17 @@ The derived values were then computed with the rules in the contracts themselves
   Merkle roots for the leaf sets in `merkle_leaves.json` (decision D00-14), and the real chain head
   of the event fixture.
 
+Event 7's payload contains the float `1.0` on purpose. RFC 8785 encodes it as `1`, while
+`json.dumps` keeps `1.0`, so an implementation that does not use a conformant JCS encoder fails on
+event 7 and on every chain hash after it (decision D00-31). To check or regenerate the event chain
+and the receipt's head hash after editing the event fixture, install the reference encoder
+(`pip install rfc8785`) and run:
+
+```
+python contracts/fixtures/regen_event_hashes.py --check   # exit 1 if any value is stale
+python contracts/fixtures/regen_event_hashes.py           # rewrite the stale values
+```
+
 ## The one thing in here that is not real
 
 `receipt_inc_0007.json` has no valid Ed25519 signature, and the witness checkpoint's signature is
