@@ -12,14 +12,14 @@
   "chain": {
     "genesis_prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
     "head_seq": 16,
-    "head_hash": "e31d5d8229a0398a3431341562f96ca5ee8df612ad307051f7138550292a4ebf",
+    "head_hash": "2bc82fe54c92f95dbf5d6c6d50ab78e3827f8d1c2f6531b568c4331e61c1b6d8",
     "event_count": 16
   },
   "witness_checkpoints": [
     {
       "checkpoint_id": "cp_0001",
       "seq": 16,
-      "head_hash": "e31d5d8229a0398a3431341562f96ca5ee8df612ad307051f7138550292a4ebf",
+      "head_hash": "2bc82fe54c92f95dbf5d6c6d50ab78e3827f8d1c2f6531b568c4331e61c1b6d8",
       "observed_at": "2026-11-27T09:01:00Z",
       "witness_public_key": "YdQUm0peQ9OlCRIJaqbU0AxXFuJDWVRE9T7pDpIyhCc=",
       "signature": "QStYnpH2VwZ0OBdl5ZqIQmBPk40iOyHHi8h/B445kHItFM+JlugqijLtRs6V/+OvEJm2dv8tUolGLeqT0y+Rww=="
