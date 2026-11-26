@@ -4,10 +4,10 @@ import { defineConfig } from "vite";
 // and REST endpoints only, so the ledger stays the single source of truth for everything it shows.
 export default defineConfig({
   server: {
-    port: 5173,
+    port: 5175,
     proxy: {
-      "/api": { target: "http://localhost:8080", changeOrigin: true },
-      "/stream": { target: "ws://localhost:8080", ws: true },
+      "/api": { target: "http://localhost:5176", changeOrigin: true },
+      "/stream": { target: "ws://localhost:5176", ws: true },
     },
   },
   build: { outDir: "dist", sourcemap: true },

@@ -1,20 +1,50 @@
 # console
 
-Vite + TypeScript operator console. W00 ships the stub; the views are W15 (v0) and W21 (v1).
+Vite + TypeScript operator console for the W15 recorded-run demo. It renders the network
+swimlanes, ledger stopwatch, tainted damage graph, repair preview/approval, and receipt/head hash.
+The console never derives a time, count, closure member or hash. It reads those values from the
+console API contract in `../contracts/console_api.md`.
 
-```bash
-cd console
-npm install     # not run yet in this repository; no lockfile is committed until W15
-npm run dev     # http://localhost:5173, proxying /api and /stream to the gateway on 8080
-npm run build   # tsc --noEmit then vite build
+## Recorded run
+
+Start the fixture-backed gateway fake in one terminal:
+
+```powershell
+npm run fake-server
 ```
 
-Rules for this package:
+It listens on `http://localhost:5176`, replays
+`contracts/fixtures/events/incident_inc_0007.json`, and serves the matching receipt fixture. Start
+the console in another terminal:
 
-- Every number shown comes from the gateway: the event stream or the REST endpoints
-  `/incidents`, `/incidents/{id}/graph`, `/preview`, `/approve`, `/receipt`, `/baselines/{id}`. The
-  console never computes a stopwatch value, a damage count or a hash of its own, so it cannot
-  disagree with the ledger.
-- The CLI (`rb incidents`, `rb graph`, `rb preview`, `rb approve`, `rb receipt`, `rb verify`)
-  mirrors every action here, because the browser is the thing most likely to fail during the finale.
-- `npm install` has not been run, so no `package-lock.json` is committed yet. W15 commits one.
+```powershell
+npm run dev
+```
+
+Open `http://localhost:5175`. The Vite proxy sends REST requests under `/api` and the WebSocket
+stream under `/stream` to the fake server. The stream replays the sixteen ledger events in sequence;
+the default delay is 180 ms and can be changed with `RIPPLEBACK_REPLAY_DELAY_MS`.
+
+The fake starts the repair preview in `awaiting_approval`, even though the recorded fixture contains
+the completed repair history. Clicking **Approve repair** exercises the approval API and uses the
+fixture's ledger verification timestamp. This keeps the demo deterministic while still exercising
+the operator action.
+
+## Commands and checks
+
+```powershell
+npm install
+npm run test
+npm run build
+npm run rb -- incidents
+npm run rb -- preview inc_0007
+npm run rb -- approve inc_0007 --by operator
+npm run rb -- receipt inc_0007
+npm run rb -- verify inc_0007
+```
+
+`rb verify` fetches and prints the receipt head. Cryptographic bundle verification remains the
+separate `rb-verify` command from `contracts/bundle.md`.
+
+`npm install` is required and `package-lock.json` is committed. Local development and test servers
+use only ports 5175 (Vite), 5176 (recorded API/stream) and 5177 (preview).
