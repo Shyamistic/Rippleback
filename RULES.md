@@ -135,8 +135,13 @@ These exist so that the finale and the paper are not graded by their own author:
 3. One line appended to `docs/AI_USE_LOG.md`: date, work item, agent, model, what it produced and
    who reviewed it. This feeds the AI-use disclosure that ICML 2027 and IEEE S&P require, so an
    unlogged session is a compliance problem, not a style problem.
-4. Commits with conventional messages (`feat:`, `fix:`, `docs:`, `chore:`, `refactor:`, `test:`)
-   that name the work item, for example `feat(W01): hash-chained append with group commit`.
+4. Small, atomic commits with conventional messages (`feat:`, `fix:`, `docs:`, `chore:`,
+   `refactor:`, `test:`, `perf:`, `ci:`) that name the work item, for example
+   `feat(W01): hash-chained append with group commit`. One logical change per commit: a module, a
+   group of tests, a fix, a document section. Every commit must pass `make check` on its own. A
+   typical work item lands in 8 to 15 commits. No empty, filler or whitespace-only commits, and
+   never squash: the jury and the paper's reviewers may read this history, so each commit should
+   show a real step.
 
 ## 7. Style
 
