@@ -18,7 +18,7 @@ with its own `pyproject.toml`; a Vite + TypeScript console stub; `pyproject.toml
 
 **Verified.**
 
-- `make check`, run as `make.ps1 check` on the Windows development machine: ruff clean, 18 files
+- `make check`, run as `.\make.ps1 check` on the Windows development machine: ruff clean, 18 files
   already formatted, `mypy --strict rippleback` clean over 12 source files, 14 tests passed.
 - `rb-verify` builds in its own virtual environment with `rippleback` not installed, and passes
   ruff and `mypy --strict`. That is the CI `verifier` job run by hand.
