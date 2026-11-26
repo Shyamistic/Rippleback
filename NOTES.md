@@ -1,0 +1,74 @@
+# NOTES.md
+
+One entry per work item: what was built, known limits, what the next item needs to know. Append,
+newest at the bottom.
+
+---
+
+## W00 — repo, rules, contracts, compose skeleton
+
+**Built.** `RULES.md`; the seven contract files of plan section 4.3 plus `contracts/DECISIONS.md`
+and one extra schema (`closure_example.schema.json`) for the closure test vectors; four fixtures
+under `contracts/fixtures/` with real hashes, Merkle roots and a real hash chain; empty typed
+packages for `rippleback/*`, `agents/`, `harness/`, `baselines/`; `verify/` as a separate project
+with its own `pyproject.toml`; a Vite + TypeScript console stub; `pyproject.toml` with a `uv.lock`;
+`Makefile` and a `make.ps1` that mirrors it; a GitHub Actions workflow with a separate job for
+`rb-verify`; a pre-commit config; `deploy/compose.yaml` with `agent_net`, `data_net` and
+`egress_net`; contract and import-boundary tests.
+
+**Verified.**
+
+- `make check`, run as `.\make.ps1 check` on the Windows development machine: ruff clean, 18 files
+  already formatted, `mypy --strict rippleback` clean over 12 source files, 14 tests passed.
+- `rb-verify` builds in its own virtual environment with `rippleback` not installed, and passes
+  ruff and `mypy --strict`. That is the CI `verifier` job run by hand.
+- `docker compose -f deploy/compose.yaml config --quiet` exits 0.
+- `docker compose up -d` started Postgres (healthy), the gateway stub and the agent stub. From the
+  agent container: `getent hosts postgres` exits 2 with no output,
+  `socket.gethostbyname('postgres')` raises `gaierror [Errno -3] Temporary failure in name
+  resolution`, a TCP connect to `postgres:5432` raises the same, and `1.1.1.1:443` raises
+  `OSError [Errno 101] Network is unreachable`. The one thing the agent may reach,
+  `http://gateway:8080/`, returns 200, and the gateway itself connects to `postgres:5432`. So the
+  boundary blocks the right things and nothing more.
+- The import-boundary test was watched failing on a deliberate `import rippleback` under `verify/`
+  and a deliberate `'harness/faults/...'` string literal under `rippleback/monitor/`, naming both
+  offenders; the violations were then removed and the full check re-run green.
+
+**Known limits.**
+
+1. The receipt fixture carries no valid Ed25519 signature, because signing it would mean committing
+   a private key. It therefore exercises checks 1, 3, 4, 5 and 7 of `bundle.md` and must fail
+   check 2. W09 must generate a properly signed bundle with a key created at run time for W10's
+   "honest bundle passes" test. See `contracts/fixtures/README.md`.
+2. `uv` is not installed on the development machine and Python is 3.13, not 3.12. The project uses a
+   plain `.venv` with pip; `requires-python` stays at `>=3.12` so nothing 3.13-only creeps in.
+   `uv.lock` was generated with a locally installed `uv` and is the pinned resolution
+   (decision D00-21).
+3. GNU make is not available on Windows. `make.ps1` runs the same commands; keep the two in step
+   when you add a target (decision D00-22).
+4. `console/` has no `package-lock.json`: `npm install` has not been run. W15 commits one.
+5. The gateway and agent services in compose are stock `python:3.13-slim` images running
+   `http.server` and `sleep`. They exist to test the networks and the boundary, nothing else.
+   Bypass attempts fail at the network layer and are not yet logged as events; that arrives with
+   W03.
+6. The gateway's host port is `RB_GATEWAY_PORT` (default 8080) because 8080 is inside a reserved
+   range on this machine. Only the host side moves; `gateway:8080` is unchanged inside the project.
+7. Plan section 4.1 lists seven contract files. This item adds two more:
+   `contracts/DECISIONS.md` (asked for by the W00 brief) and
+   `contracts/closure_example.schema.json` (needed to validate the test vectors). Both are listed in
+   `RULES.md` section 3 with an owner.
+
+**What the next items need to know.**
+
+- Contracts are frozen. Thirty decisions in `contracts/DECISIONS.md` fill gaps the plan left open;
+  the ones most likely to surprise you are D00-01 (the exact chain-hash input), D00-08 (a tainted
+  agent configuration taints every output of the task), D00-09 (R4 is evaluated per table, not per
+  row), D00-12 (the closure iterates to a fixed point), D00-13 (attribution tie-break) and D00-14
+  (the Merkle encoding).
+- `contracts/fixtures/events/incident_inc_0007.json` is a real 16-event hash chain. W01 must
+  reproduce its `payload_hash` and `hash` values exactly; if it cannot, one of us has read D00-01
+  differently and that must be settled before W09.
+- `contracts/fixtures/closure/closure_examples.json` holds the ten worked examples. W06 and W10 both
+  load it; do not copy the cases into test files.
+- Two event kinds (`task_start`, `task_end`) and one event field (`epoch`) are not in the plan's
+  table but are in the schema. W01's DDL needs them.
