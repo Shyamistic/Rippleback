@@ -11,6 +11,7 @@ authors = [
 ]
 dependencies = [
     "mcp>=2.3,<3",
+    "rfc8785>=0.1.4",
 ]
 
 [project.optional-dependencies]
