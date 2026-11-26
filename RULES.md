@@ -92,6 +92,7 @@ python3.13 -m venv .venv
 | `closure_spec.md` | rules R1–R4, the `queue.claim` refinement, worked examples | Shyam |
 | `receipt.schema.json` | the receipt | Shyam |
 | `bundle.md` | the export bundle and the `rb-verify` CLI and report | Agnibha |
+| `console_api.md` | the operator console WebSocket stream and REST API | Agnibha |
 | `manifest.schema.json` | the fault manifest and ground-truth labels | Agnibha |
 | `strategy.md` | `RepairStrategy`, shared by repair and every baseline | Shyam |
 | `DECISIONS.md` | every place the plan was ambiguous and what we chose | both |
