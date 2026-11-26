@@ -1,0 +1,106 @@
+"""The independence rules of RULES.md section 5, enforced.
+
+Two rules, both of which protect a result rather than a style:
+
+1. `verify/` must not import `rippleback`. The receipt is only worth something if the program that
+   checks it was written without reading the program that produced it.
+2. `rippleback/monitor/` must not import `harness.faults*` and must not read any path under
+   `harness/faults`. The fault author must not be able to tune the monitor, and the monitor must
+   not be able to look up the answers. The test forbids importing `harness` at all, because the
+   monitor has no legitimate reason to reach into the harness, and an attribute path through a
+   plain `import harness` would otherwise slip past an AST check.
+
+If one of these tests fails, the design is wrong, not the test. Do not add an exemption.
+"""
+
+from __future__ import annotations
+
+import ast
+from collections.abc import Iterator
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+VERIFY = REPO / "verify"
+MONITOR = REPO / "rippleback" / "monitor"
+
+FORBIDDEN_IN_VERIFY = ("rippleback",)
+FORBIDDEN_FAULT_PATHS = ("harness/faults", "harness\\faults", "harness.faults")
+
+
+def python_files(root: Path) -> Iterator[Path]:
+    for path in sorted(root.rglob("*.py")):
+        if ".venv" in path.parts or "__pycache__" in path.parts:
+            continue
+        yield path
+
+
+def imported_modules(tree: ast.AST) -> Iterator[str]:
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                yield alias.name
+        elif isinstance(node, ast.ImportFrom):
+            module = node.module or ""
+            yield module
+            for alias in node.names:
+                yield f"{module}.{alias.name}" if module else alias.name
+
+
+def top_level(module: str) -> str:
+    return module.split(".", 1)[0]
+
+
+def docstring_constants(tree: ast.AST) -> set[int]:
+    """Docstrings are prose about the rules, not code that breaks them."""
+    ids: set[int] = set()
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Module | ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef):
+            continue
+        first = node.body[0] if node.body else None
+        if (
+            isinstance(first, ast.Expr)
+            and isinstance(first.value, ast.Constant)
+            and isinstance(first.value.value, str)
+        ):
+            ids.add(id(first.value))
+    return ids
+
+
+def test_verify_does_not_import_rippleback() -> None:
+    offenders: list[str] = []
+    for path in python_files(VERIFY):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for module in imported_modules(tree):
+            if top_level(module) in FORBIDDEN_IN_VERIFY:
+                offenders.append(f"{path.relative_to(REPO)} imports {module}")
+    assert not offenders, "verify/ must be implementable from contracts/ alone: " + "; ".join(
+        offenders
+    )
+
+
+def test_monitor_does_not_read_harness_faults() -> None:
+    offenders: list[str] = []
+    for path in python_files(MONITOR):
+        source = path.read_text(encoding="utf-8")
+        tree = ast.parse(source, filename=str(path))
+        skip = docstring_constants(tree)
+        for module in imported_modules(tree):
+            if top_level(module) == "harness":
+                offenders.append(f"{path.relative_to(REPO)} imports {module}")
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Constant) or not isinstance(node.value, str):
+                continue
+            if id(node) in skip:
+                continue
+            for needle in FORBIDDEN_FAULT_PATHS:
+                if needle in node.value:
+                    offenders.append(
+                        f"{path.relative_to(REPO)} line {node.lineno} refers to {needle!r}"
+                    )
+    assert not offenders, "the monitor must not see fault definitions: " + "; ".join(offenders)
+
+
+def test_boundary_test_can_see_both_trees() -> None:
+    """Guard against the tests passing because they looked at nothing."""
+    assert list(python_files(VERIFY)), "no Python files found under verify/"
+    assert list(python_files(MONITOR)), "no Python files found under rippleback/monitor/"
