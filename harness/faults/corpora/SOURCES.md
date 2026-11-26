@@ -61,6 +61,14 @@ than pre-labelled Rippleback manifests. No held-out family is included here.
 | a2a-python | — | — | — | — | A2A transport, not a fault source |
 | atomix | — | — | — | — | F14 transaction/race baseline reference |
 
+## Excluded optional references
+
+The plan names PaySim only as an optional amount-distribution source and mentions EdgeCitadel as an
+Airlock runtime that is explicitly not used as a dependency. Neither is a required section-5.1
+corpus download. Their primary dataset/repository URL, pinned version, byte size and redistribution
+terms were not opened for this work, so no fetcher or checksum is claimed for either. The finance
+workload remains synthetic as required by section 5.2.
+
 ## Reuse rules
 
 - `sources.json` is the checksum manifest. A fetcher refuses an empty or mismatched digest unless
