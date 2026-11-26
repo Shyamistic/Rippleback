@@ -11,4 +11,4 @@ check it. tests/test_import_boundary.py in the parent repository enforces it.
 
 __all__: list[str] = []
 
-__version__ = "0.0.0"
+__version__ = "0.1.0"
