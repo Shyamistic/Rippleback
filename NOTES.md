@@ -18,7 +18,7 @@ with its own `pyproject.toml`; a Vite + TypeScript console stub; `pyproject.toml
 
 **Verified.**
 
-- `make check`, run as `.\make.ps1 check` on the Windows development machine: ruff clean, 18 files
+- `make check`, run as `make.ps1 check` on the Windows development machine: ruff clean, 18 files
   already formatted, `mypy --strict rippleback` clean over 12 source files, 14 tests passed.
 - `rb-verify` builds in its own virtual environment with `rippleback` not installed, and passes
   ruff and `mypy --strict`. That is the CI `verifier` job run by hand.
@@ -72,3 +72,24 @@ with its own `pyproject.toml`; a Vite + TypeScript console stub; `pyproject.toml
   load it; do not copy the cases into test files.
 - Two event kinds (`task_start`, `task_end`) and one event field (`epoch`) are not in the plan's
   table but are in the schema. W01's DDL needs them.
+
+## W15 — operator console v0
+
+**Built.** `contracts/console_api.md` defines the recorded/live WebSocket stream, incident, graph,
+preview, approval, receipt and baseline REST shapes, with ledger timestamps and schema references.
+The console now has large, keyboard-accessible views for swimlanes, the incident stopwatch, the
+red tainted damage graph, repair preview/approval, and receipt/head hash. `console/src/fake-server.ts`
+replays the recorded incident fixture on port 5176, and the Vite console runs on port 5175. The
+`rb` CLI mirrors incidents, graph, preview, approve, receipt and verify actions. `package-lock.json`
+and Vitest acceptance tests are committed.
+
+**Verified.** `npm run test` passes 3 acceptance tests: the sixteen-event REST/WebSocket replay,
+operator approval, and exact ledger stopwatch/head-hash rendering. `npm run build` and
+`npm run typecheck` pass. The repository `make.ps1 check` is run before each W15 commit.
+
+**Known limits.** The recorded fake starts the fixture's already-repaired run in
+`awaiting_approval` so the approval button can be exercised; approval gates the recorded preview
+but does not execute a live repair. The real gateway must append an approval/repair event and use
+that ledger timestamp instead of the fixture verification point. Baseline data is an empty v0
+response for W21 to populate. `rb verify` fetches the receipt; independent cryptographic checking
+remains the separate `rb-verify` package.
