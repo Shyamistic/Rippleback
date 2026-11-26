@@ -145,3 +145,33 @@ lanes. Effects remain held in memory; W04 supplies the real outbox and bank stat
 stable keys to exercise repair before W02/W03 land. Replace only `GatewayConnection.url` and
 `GatewayConnection.bearer_token` when the real gateway is available; agent code has no alternate
 service client.
+---
+
+## W10 — independent verifier `rb-verify`
+
+**Built.** A separate contract-only verifier package with the eight CLI checks, RFC 8785 hashing,
+Ed25519 signature validation, fixed-point closure recomputation, Merkle checks, damage accounting,
+bank reconciliation, declarative invariant evaluation, optional twin comparison and JSON/human
+reports. Added a runtime-generated Ed25519 signed-bundle builder and the ten contract mutation
+tests under `verify/tests`, plus the standalone Docker image and verifier CI test step.
+
+**Verified.** The verifier's own `ruff check .`, `ruff format --check .`, `mypy --strict rb_verify`
+and `pytest` pass (14 tests). The root `.` `make.ps1 check` passes (14 repository tests). The Docker
+image `rb-w10-verify` builds and its named `rb-w10-cli` entrypoint smoke test prints the CLI help.
+The honest generated bundle passes, check 8 is `skipped` without a twin, and all ten mutations fail
+with their specified check-specific code.
+
+**Known limits and contract notes.** The receipt witness-checkpoint schema does not require the
+`gateway_id` that the bundle checkpoint example includes; the test builder adds it to the bundled
+checkpoint copy and the verifier requires it for witness matching. The contract does not define
+field shapes for the five declarative invariant kinds beyond their names, so the verifier supports
+the example join/sum forms plus conventional fields for uniqueness, bounds and existence. The
+`distributional` twin tolerance is not numerically specified, so check 8 performs exact hash
+comparison for `comparison: exact` and reports declared distributional differences without inventing
+a threshold.
+
+**What later items need to know.** W09 bundles must include every file in `bundle.json.files`, a
+matching `pubkey.ed25519.b64`, and checkpoint records whose gateway id matches `bundle.json`.
+W23 can supply external JSONL checkpoints with `--witness`; W11 can consume the JSON report without
+installing the root package. The verifier deliberately does not validate witness signatures because
+the bundle contains no trusted witness key, as required by the current contract.
