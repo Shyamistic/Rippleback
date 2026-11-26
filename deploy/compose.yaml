@@ -24,6 +24,7 @@ networks:
 
 volumes:
   pgdata:
+  bankdata:
 
 services:
   postgres:
@@ -43,6 +44,36 @@ services:
       retries: 10
     restart: unless-stopped
 
+  bank:
+    # W04 owns this image; the bank keeps its own SQLite log and has no agent_net membership.
+    build:
+      context: ..
+      dockerfile: deploy/bank.Dockerfile
+    networks: [data_net]
+    volumes:
+      - bankdata:/var/lib/rippleback
+    ports:
+      - "127.0.0.1:${RB_BANK_PORT:-18410}:8080"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz')
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  mailpit:
+    # Mailpit is MIT-licensed and is used only as the local mail sink.
+    image: axllent/mailpit:latest
+    networks: [data_net]
+    ports:
+      - "127.0.0.1:${RB_MAILPIT_SMTP_PORT:-18425}:1025"
+      - "127.0.0.1:${RB_MAILPIT_API_PORT:-18426}:8025"
+    restart: unless-stopped
+
   gateway:
     # Stub until W03. Stock image, no build, no credentials baked in.
     image: python:3.13-slim
@@ -51,12 +82,20 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      bank:
+        condition: service_started
+      mailpit:
+        condition: service_started
     environment:
       RB_GATEWAY_ID: rb-gw-dev-1
       RB_PG_DSN: postgresql://rippleback:${RB_PG_PASSWORD:?RB_PG_PASSWORD is not set}@postgres:5432/rippleback
       # Provider, bank and mail credentials live here and nowhere else. Unset in development.
       RB_LLM_API_KEY: ${RB_LLM_API_KEY:-}
       RB_BANK_API_KEY: ${RB_BANK_API_KEY:-}
+      RB_BANK_URL: http://bank:8080
+      RB_MAILPIT_SMTP_HOST: mailpit
+      RB_MAILPIT_SMTP_PORT: 1025
+      RB_MAILPIT_API_URL: http://mailpit:8025
     working_dir: /srv
     command: ["python", "-u", "-m", "http.server", "8080", "--bind", "0.0.0.0"]
     ports:
