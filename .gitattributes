@@ -1,0 +1,4 @@
+# Every work item appends to these two files. The union driver keeps both sides on merge and
+# rebase, so parallel work items never conflict on them.
+NOTES.md merge=union
+docs/AI_USE_LOG.md merge=union

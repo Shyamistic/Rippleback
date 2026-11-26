@@ -29,3 +29,7 @@ bundles/
 *.pem
 *.key
 !deploy/README.md
+# Parallel work-item worktrees (one per coding agent)
+.worktrees/
+# Downloaded raw datasets (fetch scripts and checksums are tracked, data is not)
+data/raw/
