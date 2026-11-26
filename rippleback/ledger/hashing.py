@@ -52,6 +52,8 @@ def _body_from_input(event: EventIn | EventMapping) -> dict[str, object]:
     kind = body.get("kind")
     if not isinstance(ts, str) or not isinstance(kind, str):
         raise TypeError("event input requires string ts and kind")
+    body.setdefault("agent_id", None)
+    body.setdefault("task_id", None)
     return body
 
 

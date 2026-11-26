@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from copy import deepcopy
+from pathlib import Path
 from threading import RLock
 from typing import cast
 
@@ -78,6 +79,14 @@ class InMemoryLedger:
                 return None
             event = self._events[-1]
             return EventRef(cast(int, event["seq"]), str(event["hash"]))
+
+    def export_bundle(self, incident_id: str, destination: Path | str | None = None) -> Path:
+        """Export the event-log portion of a bundle for offline callers."""
+        from .export import write_event_bundle
+
+        events = self.events()
+        created_at = None if not events else str(events[-1]["ts"])
+        return write_event_bundle(events, incident_id, destination, created_at=created_at)
 
     def __len__(self) -> int:
         return len(self._events)
