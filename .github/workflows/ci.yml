@@ -66,3 +66,4 @@ jobs:
           .venv/bin/python -m ruff check .
           .venv/bin/python -m ruff format --check .
           .venv/bin/python -m mypy --strict rb_verify
+          .venv/bin/python -m pytest
