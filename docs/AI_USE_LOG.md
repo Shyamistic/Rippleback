@@ -1,0 +1,11 @@
+# AI-use log
+
+Every coding session that produced committed work gets one line here: date, work item, agent,
+model, what it produced, who reviewed it. This feeds the AI-use disclosure that ICML 2027 and
+IEEE S&P require, so a session that is not logged is a compliance problem rather than a style one.
+
+Append, never rewrite. One line per session, newest at the bottom.
+
+| Date | Item | Agent | Model | Produced | Reviewed by |
+|---|---|---|---|---|---|
+| 2026-11-26 | W00 | Kiro coding subagent | Claude Opus 4.5 | Repository skeleton: `RULES.md`, all seven `contracts/` files plus `DECISIONS.md`, `closure_example.schema.json` and four fixtures, typed empty packages, `verify/` as a separate project, console stub, `pyproject.toml` and lockfile, Makefile and `make.ps1`, GitHub Actions workflow, pre-commit config, `deploy/compose.yaml` with three networks, contract and import-boundary tests | Shyam Sharma (pending) |
