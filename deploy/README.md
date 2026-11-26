@@ -5,7 +5,9 @@ The compose skeleton and the boundary check that goes with it.
 ## Start it
 
 ```bash
-cp deploy/.env.example deploy/.env      # then set RB_PG_PASSWORD to anything local
+cp deploy/.env.example deploy/.env
+# then set RB_PG_PASSWORD in deploy/.env to a value you generate locally, for example
+#   openssl rand -hex 16
 docker compose -f deploy/compose.yaml config --quiet     # validates the file
 docker compose -f deploy/compose.yaml up -d
 docker compose -f deploy/compose.yaml ps
@@ -14,7 +16,7 @@ docker compose -f deploy/compose.yaml ps
 PowerShell, if you would rather not keep a `.env` file:
 
 ```powershell
-$env:RB_PG_PASSWORD = 'local-dev-only'
+$env:RB_PG_PASSWORD = -join ((1..32) | ForEach-Object { '0123456789abcdef'[(Get-Random -Max 16)] })
 $env:RB_GATEWAY_PORT = '18080'      # only if 8080 is reserved on your machine
 docker compose -f deploy/compose.yaml up -d
 ```

@@ -40,7 +40,7 @@ On Windows, where there is no GNU make:
 The deployment skeleton and the gateway-bypass check:
 
 ```bash
-export RB_PG_PASSWORD=local-dev-only
+export RB_PG_PASSWORD="$(openssl rand -hex 16)"   # local only; compose has no default
 docker compose -f deploy/compose.yaml up -d
 docker compose -f deploy/compose.yaml exec agent getent hosts postgres   # must fail
 ```
