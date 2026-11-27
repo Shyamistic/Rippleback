@@ -19,6 +19,14 @@ def _write_bundle(path: Path, *, broken: str | None = None) -> None:
         receipt["effects"] = []
     if broken == "roots":
         receipt["clean_set_merkle"]["root_after"] = "0" * 64
+    if broken == "overclaim":
+        receipt["restored_versions"].append(
+            {
+                "tainted_version": "version:never",
+                "mode": "restore",
+            }
+        )
+        receipt["counts"]["restored"] += 1
     events = json.loads(EVENTS.read_text(encoding="utf-8"))
     with zipfile.ZipFile(path, "w") as archive:
         archive.writestr("receipt.json", json.dumps(receipt))
@@ -57,6 +65,17 @@ def test_rb_check_fails_when_a_damage_member_is_unaccounted(tmp_path: Path) -> N
     assert report.verdict == "fail"
     assert report.checks[0].result == "fail"
     assert "unaccounted" in report.checks[0].detail
+
+
+def test_rb_check_fails_when_a_damage_member_is_overclaimed(tmp_path: Path) -> None:
+    bundle = tmp_path / "overclaim.zip"
+    _write_bundle(bundle, broken="overclaim")
+
+    report = check_bundle(bundle)
+
+    assert report.verdict == "fail"
+    assert report.checks[0].result == "fail"
+    assert "overclaimed" in report.checks[0].detail
 
 
 def test_rb_check_fails_when_clean_root_changes(tmp_path: Path) -> None:

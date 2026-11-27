@@ -252,6 +252,7 @@ def _check_a(receipt: Mapping[str, Any], bundle: _Bundle) -> CheckResult:
     members = _member_refs(receipt)
     claims, invalid_open_items = _claim_refs(receipt)
     missing = sorted(set(members) - set(claims))
+    extra = sorted(set(claims) - set(members))
     duplicate = sorted(ref for ref, count in claims.items() if count > 1 and ref in members)
     invalid = sorted(ref for ref in invalid_open_items if ref in members)
     count_errors = _count_failures(receipt)
@@ -260,10 +261,12 @@ def _check_a(receipt: Mapping[str, Any], bundle: _Bundle) -> CheckResult:
     before = _leaf_triples(bundle, "state/clean_before.jsonl")
     after = _leaf_triples(bundle, "state/clean_after.jsonl")
     leaf_error = before is not None and after is not None and before != after
-    if missing or duplicate or invalid or count_errors or not roots_equal or leaf_error:
+    if missing or extra or duplicate or invalid or count_errors or not roots_equal or leaf_error:
         details: list[str] = []
         if missing:
             details.append(f"unaccounted={missing}")
+        if extra:
+            details.append(f"overclaimed={extra}")
         if duplicate:
             details.append(f"double_claimed={duplicate}")
         if invalid:
