@@ -77,6 +77,8 @@ class MailpitClient:
         try:
             body = json.loads(raw.decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError) as error:
+            if method == "DELETE":
+                return {}
             raise MailSinkError("Mailpit returned invalid JSON") from error
         if not isinstance(body, dict):
             raise MailSinkError("Mailpit returned a non-object JSON response")
