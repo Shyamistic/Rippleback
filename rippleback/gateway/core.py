@@ -1,0 +1,370 @@
+"""The gateway core: state and one call path shared by every transport (plan 3.1, 3.2, 3.6).
+
+The MCP server, the agent HTTP endpoints, the control API and sim mode all go through
+`GatewayCore`. It owns the task registry, the tokens, the commit lock and the ledger append. The
+per-call path is in pipeline.py. Containment (W07) takes `commit_lock` to install a fence and calls
+`quarantine`; the monitor (W14) plugs in as the `policy` hook.
+
+The gateway fails closed: once the ledger refuses an append, no further call is served, because a
+result the log does not record would break assumption A1.
+"""
+
+from __future__ import annotations
+
+import logging
+import time
+from collections import deque
+from collections.abc import AsyncIterator, Callable, Mapping, Sequence
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
+from typing import Any
+
+import anyio
+import anyio.to_thread
+import mcp_types as types
+
+from . import events
+from .canonical import json_hash, sha256_hex
+from .errors import ErrorCode, error_result
+from .events import DocumentStore, EventRefLike, LedgerWriter, PendingEvent
+from .intake import SealedIntake, SealedTask
+from .pipeline import CallPipeline
+from .policy import AllowAll, PolicyHook
+from .registry import ToolRegistry
+from .sources import Clock, IdSource, rfc3339
+from .tasks import BypassLimiter, LatencyWindow, TaskRecord, TaskRegistry
+from .tokens import MAX_LIFETIME_SECONDS, AgentIdentity, IssuedToken, TokenService
+from .upstream import UpstreamPool
+
+logger = logging.getLogger(__name__)
+
+
+class LedgerUnavailable(Exception):
+    """The ledger refused an append; the gateway stops serving calls."""
+
+
+@dataclass(frozen=True, slots=True)
+class TaskGrant:
+    task_id: str
+    token: str
+    expires_at: int
+    context_id: str
+    config_version: str
+    epoch: int
+    prompt: str | None = None
+
+
+@dataclass(slots=True)
+class AgentInfo:
+    agent_id: str
+    role: str
+    config_version: str | None = None
+    last_action_seq: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ConfigChange:
+    config_version: str
+    agent_id: str
+    prompt_hash: str
+    tools_hash: str
+    model_id: str
+
+
+class GatewayCore:
+    def __init__(
+        self,
+        *,
+        gateway_id: str,
+        tokens: TokenService,
+        registry: ToolRegistry,
+        upstreams: UpstreamPool,
+        ledger: LedgerWriter,
+        documents: DocumentStore,
+        clock: Clock,
+        ids: IdSource,
+        policy: PolicyHook | None = None,
+        ledger_blocking: bool = False,
+        default_config_version: str = "unversioned",
+        timer: Callable[[], float] = time.perf_counter,
+    ) -> None:
+        self.gateway_id = gateway_id
+        self.tokens, self.registry, self.upstreams = tokens, registry, upstreams
+        self.ledger, self.documents = ledger, documents
+        self.policy: PolicyHook = policy or AllowAll()
+        self.commit_lock = anyio.Lock()
+        self.tasks = TaskRegistry(ids)
+        self.intake = SealedIntake()
+        self.latency = LatencyWindow()
+        self.agents: dict[str, AgentInfo] = {}
+        self.timer = timer
+        self._clock, self._ids = clock, ids
+        self._ledger_blocking = ledger_blocking
+        self._ledger_ok = True
+        self._default_config = default_config_version
+        self._bypass = BypassLimiter()
+        self._appended: deque[tuple[float, int]] = deque(maxlen=4096)
+        self._pipeline = CallPipeline(self)
+
+    def mint(self, prefix: str) -> str:
+        return self._ids.next(prefix)
+
+    @asynccontextmanager
+    async def running(self) -> AsyncIterator[GatewayCore]:
+        """Connect to the tool servers, register their tools, and keep them open."""
+        async with self.upstreams.running():
+            await self.upstreams.start(self.registry)
+            yield self
+
+    # ----- agents, tokens and tasks ------------------------------------------------------------
+
+    def _agent(self, agent_id: str, role: str) -> AgentInfo:
+        info = self.agents.get(agent_id)
+        if info is None:
+            info = self.agents[agent_id] = AgentInfo(agent_id, role)
+        return info
+
+    def note_action(self, agent_id: str, role: str, seq: int) -> None:
+        self._agent(agent_id, role).last_action_seq = seq
+
+    def issue_agent_token(
+        self, agent_id: str, role: str, ttl_seconds: int | None = None
+    ) -> IssuedToken:
+        issued = self.tokens.issue(agent_id, role, ttl_seconds=ttl_seconds or MAX_LIFETIME_SECONDS)
+        self._agent(agent_id, role).role = role
+        return issued
+
+    def refresh_token(self, identity: AgentIdentity) -> IssuedToken:
+        return self.tokens.issue(identity.agent_id, identity.role, task_id=identity.task_id)
+
+    async def start_task(
+        self,
+        agent_id: str,
+        role: str,
+        *,
+        parent_message: str | None = None,
+        redo_of: str | None = None,
+        spec_hash: str | None = None,
+        context_id: str | None = None,
+        config_version: str | None = None,
+        epoch: int = 0,
+        ttl_seconds: int | None = None,
+        intake: bool = False,
+    ) -> TaskGrant | None:
+        """Open a task and return its token. With `intake`, take the next sealed prompt, or None."""
+        info = self._agent(agent_id, role)
+        sealed: SealedTask | None = None
+        if intake:
+            sealed = self.intake.claim(agent_id)
+            if sealed is None:
+                return None
+            spec_hash = sealed.spec_hash
+        version = config_version or info.config_version or self._default_config
+        context = context_id or self.mint("ctx")
+        task_id = sealed.task_id if sealed else None
+        record = self.tasks.create(agent_id, role, version, context, epoch, task_id)
+        payload = events.task_start(
+            task_id=record.task_id,
+            role=role,
+            config_version=version,
+            context_id=context,
+            parent_message=parent_message,
+            redo_of=redo_of,
+            spec_hash=spec_hash,
+        )
+        async with self.commit_lock:
+            await self.append_locked(
+                [PendingEvent("task_start", payload, agent_id, record.task_id, epoch)]
+            )
+        ttl = ttl_seconds or MAX_LIFETIME_SECONDS
+        issued = self.tokens.issue(agent_id, role, task_id=record.task_id, ttl_seconds=ttl)
+        prompt = sealed.prompt if sealed else None
+        return TaskGrant(
+            record.task_id,
+            issued.token,
+            issued.identity.expires_at,
+            context,
+            version,
+            epoch,
+            prompt,
+        )
+
+    async def end_task(
+        self, identity: AgentIdentity, status: events.TaskStatus, detail: str | None = None
+    ) -> None:
+        task = self.task_of(identity)
+        if task is None:
+            raise KeyError("the token does not belong to an open task")
+        task.open = False
+        self.intake.finish(task.task_id, "done" if status == "ok" else "error")
+        payload = events.task_end(task_id=task.task_id, status=status, detail=detail)
+        async with self.commit_lock:
+            await self.append_locked(
+                [PendingEvent("task_end", payload, task.agent_id, task.task_id, task.epoch)]
+            )
+
+    def task_of(self, identity: AgentIdentity) -> TaskRecord | None:
+        task = self.tasks.get(identity.task_id) if identity.task_id else None
+        if task is None or not task.open or task.agent_id != identity.agent_id:
+            return None
+        return task
+
+    def submit_sealed_task(
+        self, prompt: str, *, sealed: bool, idempotency_key: str | None
+    ) -> SealedTask:
+        data = prompt.encode("utf-8")
+        digest = self.documents.put(data, source="sealed_prompt")
+        task = SealedTask(self.tasks.mint(), sha256_hex(data), f"document:{digest}", prompt, sealed)
+        return self.intake.submit(task, idempotency_key)
+
+    async def change_config(
+        self,
+        agent_id: str,
+        *,
+        prompt: str,
+        tools: Sequence[str],
+        model_id: str,
+        temperature: float | None,
+        changed_by: str,
+    ) -> ConfigChange:
+        """A new configuration version for an agent; later tasks start under it (D00-08)."""
+        info = self.agents[agent_id]
+        version = self.mint("cfg")
+        prompt_bytes = prompt.encode("utf-8")
+        self.documents.put(prompt_bytes, source=f"config:{version}")
+        change = ConfigChange(
+            version, agent_id, sha256_hex(prompt_bytes), json_hash(sorted(tools)), model_id
+        )
+        payload = events.config_change(
+            config_version=version,
+            agent_id=agent_id,
+            prompt_hash=change.prompt_hash,
+            model_id=model_id,
+            tools_hash=change.tools_hash,
+            temperature=temperature,
+            changed_by=changed_by,
+        )
+        async with self.commit_lock:
+            await self.append_locked([PendingEvent("config_change", payload, agent_id)])
+        info.config_version = version
+        return change
+
+    def quarantine(self, agent_id: str) -> list[str]:
+        """Suspend every token of the agent; its open tasks stop at their next tool call."""
+        self.tokens.suspend(agent_id)
+        return [f"task:{task_id}" for task_id in self.tasks.open_for(agent_id)]
+
+    def release(self, agent_id: str) -> list[str]:
+        self.tokens.resume(agent_id)
+        return [f"task:{task_id}" for task_id in self.tasks.open_for(agent_id)]
+
+    # ----- calls -------------------------------------------------------------------------------
+
+    def list_tools(self) -> list[types.Tool]:
+        return self.registry.listing()
+
+    async def call_tool(
+        self,
+        identity: AgentIdentity,
+        tool: str,
+        arguments: Mapping[str, Any],
+        *,
+        protocol_version: str,
+        request_meta: Mapping[str, Any] | None = None,
+    ) -> types.CallToolResult:
+        started = self.timer()
+        task = self.task_of(identity)
+        if task is None:
+            return error_result(
+                ErrorCode.DENIED,
+                "tool calls need the token of an open task: start one with POST /agents/<id>/tasks",
+            )
+        if not self._ledger_ok:
+            return error_result(ErrorCode.UPSTREAM_UNAVAILABLE, "the ledger is unavailable")
+        upstream = 0.0
+        try:
+            result, upstream = await self._pipeline.run(
+                task, tool, arguments, protocol_version, request_meta
+            )
+            return result
+        except LedgerUnavailable:
+            return error_result(ErrorCode.UPSTREAM_UNAVAILABLE, "the ledger is unavailable")
+        finally:
+            total = self.timer() - started
+            self.latency.add(total * 1000, (total - upstream) * 1000)
+
+    # ----- ledger and boundary -----------------------------------------------------------------
+
+    async def append_locked(self, pending: Sequence[PendingEvent]) -> Sequence[EventRefLike]:
+        """Append one group of events. The caller holds `commit_lock`."""
+        if not self._ledger_ok:
+            raise LedgerUnavailable("the ledger is unavailable")
+        ts = rfc3339(self._clock.now())
+        bodies = [event.body(ts) for event in pending]
+        try:
+            if self._ledger_blocking:
+                refs = await anyio.to_thread.run_sync(self.ledger.append_many, bodies)
+            else:
+                refs = self.ledger.append_many(bodies)
+        except Exception as exc:  # fail closed on any ledger failure, whatever its type
+            self._ledger_ok = False
+            logger.critical("ledger append failed; refusing calls", extra={"events": bodies})
+            raise LedgerUnavailable(str(exc)) from exc
+        self._appended.append((time.monotonic(), len(bodies)))
+        return refs
+
+    async def record_bypass(
+        self, *, source: str, target: str, protocol: str, outcome: events.BypassOutcome, detail: str
+    ) -> None:
+        """Log a failed attempt to get past the boundary (plan section 3.11), rate-limited."""
+        admitted, suppressed = self._bypass.admit((source, target, outcome))
+        logger.warning(
+            "bypass attempt", extra={"source": source, "target": target, "detail": detail}
+        )
+        if not admitted:
+            return
+        if suppressed:
+            detail = (
+                f"{detail}; {suppressed} similar attempts in the previous minute were not logged"
+            )
+        payload = events.bypass_attempt(
+            source=source, target=target, protocol=protocol, outcome=outcome, detail=detail[:500]
+        )
+        try:
+            async with self.commit_lock:
+                await self.append_locked([PendingEvent("bypass_attempt", payload)])
+        except LedgerUnavailable:
+            logger.error("bypass attempt not recorded: the ledger is unavailable")
+
+    # ----- health ------------------------------------------------------------------------------
+
+    def agent_state(self, agent_id: str) -> str:
+        return "quarantined" if self.tokens.is_suspended(agent_id) else "running"
+
+    def events_per_second(self, window: float = 60.0) -> float:
+        cutoff = time.monotonic() - window
+        return round(sum(n for t, n in self._appended if t >= cutoff) / window, 3)
+
+    def health(self) -> dict[str, Any]:
+        head = self.ledger.head
+        states = [self.agent_state(agent_id) for agent_id in self.agents]
+        return {
+            "gateway_id": self.gateway_id,
+            "status": "ok" if self._ledger_ok else "ledger_unavailable",
+            "gateway": {**self.latency.summary(), "events_per_s": self.events_per_second()},
+            "ledger": {
+                "healthy": self._ledger_ok,
+                "head_seq": head.seq if head else 0,
+                "head_hash": head.hash if head else None,
+                "witness": "not_configured",
+            },
+            "agents": {
+                "running": states.count("running"),
+                "quarantined": states.count("quarantined"),
+                "frozen": 0,
+            },
+            "tasks": self.tasks.counts(),
+            "intake": self.intake.counts(),
+            "tools": len(self.registry.entries()),
+            "upstreams": self.upstreams.status(),
+        }

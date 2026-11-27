@@ -26,9 +26,18 @@ class EventRefLike(Protocol):
 
 
 class LedgerWriter(Protocol):
+    """The subset of W01's ledger the gateway uses. W01's ledgers have all four members."""
+
     def append(self, event: Mapping[str, object]) -> EventRefLike: ...
 
     def append_many(self, events: Sequence[Mapping[str, object]]) -> Sequence[EventRefLike]: ...
+
+    def events(
+        self, from_seq: int = 1, to_seq: int | None = None
+    ) -> Sequence[Mapping[str, object]]: ...
+
+    @property
+    def head(self) -> EventRefLike | None: ...
 
 
 class DocumentStore(Protocol):
@@ -185,6 +194,29 @@ def task_end(*, task_id: str, status: TaskStatus, detail: str | None) -> dict[st
     payload: dict[str, Any] = {"task": f"task:{task_id}", "status": status}
     if detail:
         payload["detail"] = detail
+    return payload
+
+
+def config_change(
+    *,
+    config_version: str,
+    agent_id: str,
+    prompt_hash: str,
+    model_id: str,
+    tools_hash: str,
+    temperature: float | None,
+    changed_by: str,
+) -> dict[str, Any]:
+    payload: dict[str, Any] = {
+        "config_version": config_version,
+        "agent_id": agent_id,
+        "prompt_hash": prompt_hash,
+        "model_id": model_id,
+        "tools_hash": tools_hash,
+        "changed_by": changed_by,
+    }
+    if temperature is not None:
+        payload["temperature"] = temperature
     return payload
 
 
