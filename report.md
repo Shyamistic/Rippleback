@@ -42,8 +42,8 @@ All checks passed!
 ==> mypy --strict rippleback
 Success: no issues found in 18 source files
 ==> pytest
-..........................                                               [100%]
-26 passed in 1.58s
+...............................                                          [100%]
+31 passed in 72.28s (0:01:12)
 check: OK
 ```
 
