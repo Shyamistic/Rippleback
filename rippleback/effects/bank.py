@@ -211,6 +211,105 @@ class MockBank:
             f"{idempotency_key}:capture",
         )
 
+    def transfer(
+        self,
+        from_account: str,
+        to_account: str,
+        amount_minor: int,
+        idempotency_key: str,
+        currency: str = "USD",
+    ) -> dict[str, Any]:
+        """Settle one account transfer protected by an idempotency key.
+
+        The contract names the fourth argument ``idempotency_key`` and leaves currency implicit in
+        the amount scalar. ``currency`` therefore defaults to USD while callers may provide it as a
+        keyword or fifth positional argument.
+        """
+
+        self._validate_transfer(from_account, to_account, amount_minor, currency)
+        request = {
+            "from": from_account,
+            "to": to_account,
+            "amount": amount_minor,
+            "currency": currency,
+        }
+
+        def action() -> dict[str, Any]:
+            transfer_ref = self._new_id("transfer")
+            created_at = format_timestamp(self._clock.now())
+            self._connection.execute(
+                """
+                INSERT INTO transfers
+                    (transfer_ref, from_account, to_account, amount_minor, currency, state,
+                     reverse_of, reversal_ref, created_at)
+                VALUES (?, ?, ?, ?, ?, 'settled', NULL, NULL, ?)
+                """,
+                (transfer_ref, from_account, to_account, amount_minor, currency, created_at),
+            )
+            return {
+                "transfer_ref": transfer_ref,
+                "from": from_account,
+                "to": to_account,
+                "amount": amount_minor,
+                "currency": currency,
+                "status": "settled",
+                "created_at": created_at,
+            }
+
+        return self._idempotent("transfer", idempotency_key, request, action).body
+
+    def reverse_transfer(self, transfer_ref: str, idempotency_key: str) -> dict[str, Any]:
+        """Settle the compensating transfer for one previously settled transfer."""
+
+        self._validate_key(idempotency_key)
+        request = {"transfer_ref": transfer_ref}
+
+        def action() -> dict[str, Any]:
+            original = self._fetch_one(
+                "SELECT * FROM transfers WHERE transfer_ref = ?", (transfer_ref,)
+            )
+            if original is None:
+                raise BankNotFoundError(f"transfer not found: {transfer_ref}")
+            if original["reverse_of"] is not None:
+                raise BankConflictError("a reversal transfer cannot itself be reversed")
+            if original["state"] != "settled":
+                raise BankConflictError(f"transfer {transfer_ref} is {original['state']}")
+            reversal_ref = self._new_id("reversal")
+            created_at = format_timestamp(self._clock.now())
+            self._connection.execute(
+                """
+                INSERT INTO transfers
+                    (transfer_ref, from_account, to_account, amount_minor, currency, state,
+                     reverse_of, reversal_ref, created_at)
+                VALUES (?, ?, ?, ?, ?, 'settled', ?, NULL, ?)
+                """,
+                (
+                    reversal_ref,
+                    original["to_account"],
+                    original["from_account"],
+                    original["amount_minor"],
+                    original["currency"],
+                    transfer_ref,
+                    created_at,
+                ),
+            )
+            self._connection.execute(
+                "UPDATE transfers SET state = 'reversed', reversal_ref = ? WHERE transfer_ref = ?",
+                (reversal_ref, transfer_ref),
+            )
+            return {
+                "reversal_ref": reversal_ref,
+                "transfer_ref": transfer_ref,
+                "from": original["to_account"],
+                "to": original["from_account"],
+                "amount": original["amount_minor"],
+                "currency": original["currency"],
+                "status": "reversed",
+                "created_at": created_at,
+            }
+
+        return self._idempotent("reverse_transfer", idempotency_key, request, action).body
+
     def refund(
         self,
         payment_ref: str,
@@ -300,6 +399,22 @@ class MockBank:
         """Return the state of an authorization, payment or refund."""
 
         with self._lock:
+            transfer = self._fetch_one(
+                "SELECT * FROM transfers WHERE transfer_ref = ?", (reference,)
+            )
+            if transfer is not None:
+                return {
+                    "reference": reference,
+                    "kind": "transfer",
+                    "transfer_ref": reference,
+                    "from": transfer["from_account"],
+                    "to": transfer["to_account"],
+                    "amount": transfer["amount_minor"],
+                    "currency": transfer["currency"],
+                    "status": transfer["state"],
+                    "reverse_of": transfer["reverse_of"],
+                    "reversal_ref": transfer["reversal_ref"],
+                }
             payment = self._fetch_one("SELECT * FROM payments WHERE payment_ref = ?", (reference,))
             if payment is not None:
                 return {
@@ -354,6 +469,13 @@ class MockBank:
                 SELECT refund_ref, 'refund', refund_ref, '' AS account,
                        -amount_minor, currency, created_at
                 FROM refunds
+                UNION ALL
+                SELECT transfer_ref, CASE WHEN reverse_of IS NULL THEN 'transfer'
+                                          ELSE 'transfer_reversal' END,
+                       transfer_ref, from_account || '->' || to_account,
+                       CASE WHEN reverse_of IS NULL THEN amount_minor ELSE -amount_minor END,
+                       currency, created_at
+                FROM transfers
                 ORDER BY created_at, entry_id
                 """
             ).fetchall()
@@ -438,6 +560,17 @@ class MockBank:
                     currency TEXT NOT NULL,
                     state TEXT NOT NULL,
                     refunded_minor INTEGER NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS transfers (
+                    transfer_ref TEXT PRIMARY KEY,
+                    from_account TEXT NOT NULL,
+                    to_account TEXT NOT NULL,
+                    amount_minor INTEGER NOT NULL,
+                    currency TEXT NOT NULL,
+                    state TEXT NOT NULL,
+                    reverse_of TEXT REFERENCES transfers(transfer_ref),
+                    reversal_ref TEXT,
                     created_at TEXT NOT NULL
                 );
                 CREATE TABLE IF NOT EXISTS refunds (
@@ -558,3 +691,12 @@ class MockBank:
             raise BankValidationError("amount_minor must be positive")
         if len(currency) != 3 or not currency.isalpha() or currency.upper() != currency:
             raise BankValidationError("currency must be a three-letter uppercase code")
+
+    @classmethod
+    def _validate_transfer(
+        cls, from_account: str, to_account: str, amount_minor: int, currency: str
+    ) -> None:
+        cls._validate_payment(from_account, amount_minor, currency)
+        cls._validate_key(to_account)
+        if from_account == to_account:
+            raise BankValidationError("from and to accounts must differ")

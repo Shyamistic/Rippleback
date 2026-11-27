@@ -110,6 +110,36 @@ class BankClient:
             idempotency_key,
         )
 
+    def transfer(
+        self,
+        from_account: str,
+        to_account: str,
+        amount_minor: int,
+        idempotency_key: str,
+        currency: str = "USD",
+    ) -> dict[str, Any]:
+        """Submit the compensable account transfer described by the effect contract."""
+
+        return self._post(
+            "/transfer",
+            {
+                "from": from_account,
+                "to": to_account,
+                "amount": amount_minor,
+                "currency": currency,
+            },
+            idempotency_key,
+        )
+
+    def reverse_transfer(self, transfer_ref: str, idempotency_key: str) -> dict[str, Any]:
+        """Submit the reversal transfer for a settled transfer."""
+
+        return self._post(
+            "/transfer/" + urllib.parse.quote(transfer_ref, safe="") + "/reverse",
+            {},
+            idempotency_key,
+        )
+
     def refund(
         self,
         payment_ref: str,

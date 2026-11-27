@@ -83,6 +83,22 @@ class BankRequestHandler(BaseHTTPRequestHandler):
                     self._required_string(body, "currency"),
                     self._required_key(idempotency_key),
                 )
+            elif path.startswith("/transfer/") and path.endswith("/reverse"):
+                transfer_ref = unquote(path[len("/transfer/") : -len("/reverse")])
+                if not transfer_ref:
+                    raise BankValidationError("transfer reference is required")
+                result = self.server.bank.reverse_transfer(
+                    transfer_ref,
+                    self._required_key(idempotency_key),
+                )
+            elif path == "/transfer":
+                result = self.server.bank.transfer(
+                    self._required_string_any(body, ("from", "from_account")),
+                    self._required_string_any(body, ("to", "to_account")),
+                    self._required_int_any(body, ("amount", "amount_minor")),
+                    self._required_key(idempotency_key),
+                    self._optional_string(body, "currency") or "USD",
+                )
             elif path == "/refund":
                 result = self.server.bank.refund(
                     self._required_string(body, "payment_ref"),
@@ -153,6 +169,13 @@ class BankRequestHandler(BaseHTTPRequestHandler):
             raise BankValidationError(f"{name} is required")
         return value
 
+    @classmethod
+    def _required_string_any(cls, body: dict[str, Any], names: tuple[str, ...]) -> str:
+        for name in names:
+            if name in body:
+                return cls._required_string(body, name)
+        raise BankValidationError(f"one of {', '.join(names)} is required")
+
     @staticmethod
     def _optional_string(body: dict[str, Any], name: str) -> str | None:
         value = body.get(name)
@@ -168,6 +191,13 @@ class BankRequestHandler(BaseHTTPRequestHandler):
         if isinstance(value, bool) or not isinstance(value, int):
             raise BankValidationError(f"{name} is required and must be an integer")
         return value
+
+    @classmethod
+    def _required_int_any(cls, body: dict[str, Any], names: tuple[str, ...]) -> int:
+        for name in names:
+            if name in body:
+                return cls._required_int(body, name)
+        raise BankValidationError(f"one of {', '.join(names)} is required")
 
     @staticmethod
     def _required_key(value: object) -> str:

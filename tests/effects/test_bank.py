@@ -36,3 +36,23 @@ def test_missing_and_reused_idempotency_keys_are_rejected() -> None:
         authorization = bank.authorize("vendor-account-3", 100, "USD", "same-key")
         with pytest.raises(BankConflictError):
             bank.capture(authorization["authorization_id"], "same-key")
+
+    with MockBank() as bank:
+        first = bank.transfer("ledger", "reserve", 2400, "transfer-001")
+        second = bank.transfer("ledger", "reserve", 2400, "transfer-001")
+        assert second == first
+
+        reversal = bank.reverse_transfer(first["transfer_ref"], "reversal-001")
+        repeated_reversal = bank.reverse_transfer(first["transfer_ref"], "reversal-001")
+        assert repeated_reversal == reversal
+        assert bank.status(first["transfer_ref"])["status"] == "reversed"
+        assert bank.status(first["transfer_ref"])["reversal_ref"] == reversal["reversal_ref"]
+
+        entries = bank.statement()["entries"]
+        assert [entry["entry_type"] for entry in entries] == [
+            "transfer",
+            "transfer_reversal",
+        ]
+        assert [entry["amount_minor"] for entry in entries] == [2400, -2400]
+        assert bank.statement()["balances_minor"] == {"USD": 0}
+        assert len(bank.operation_log()) == 4
