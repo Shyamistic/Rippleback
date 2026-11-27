@@ -57,7 +57,7 @@ class BankSink(Protocol):
         to_account: str,
         amount_minor: int,
         idempotency_key: str,
-        currency: str = "USD",
+        currency: str,
     ) -> Mapping[str, object]:
         """Settle a compensable transfer."""
 
@@ -69,7 +69,7 @@ class BankSink(Protocol):
         payment_ref: str,
         amount_minor: int,
         idempotency_key: str,
-        currency: str | None = None,
+        currency: str,
     ) -> Mapping[str, object]:
         """Refund a payment."""
 
@@ -157,6 +157,7 @@ class Outbox:
     _VALID_CLASSES: frozenset[str] = frozenset(
         {"none", "idempotent", "reversible", "compensable", "irreversible"}
     )
+    _MONEY_KINDS: frozenset[str] = frozenset({"bank.payout", "bank.transfer", "bank.refund"})
 
     def __init__(
         self,
@@ -538,7 +539,7 @@ class Outbox:
                 self._first_string(payload, ("to", "to_account")),
                 self._first_integer(payload, ("amount", "amount_minor")),
                 record.idempotency_key,
-                self._optional_string(payload, "currency") or "USD",
+                self._string(payload, "currency"),
             )
             return self._response_reference(response, ("transfer_ref", "reference"))
         if record.kind == "bank.refund":
@@ -548,7 +549,7 @@ class Outbox:
                 self._string(payload, "payment_ref"),
                 self._integer(payload, "amount_minor"),
                 record.idempotency_key,
-                self._optional_string(payload, "currency"),
+                self._string(payload, "currency"),
             )
             return self._response_reference(response, ("refund_ref", "reference"))
         if record.kind == "mail.send":
@@ -645,6 +646,15 @@ class Outbox:
             raise EffectValidationError(f"unknown effect class: {effect.effect_class}")
         if not isinstance(effect.payload, Mapping):
             raise EffectValidationError("payload must be an object")
+        if effect.kind in cls._MONEY_KINDS:
+            currency = effect.payload.get("currency")
+            if (
+                not isinstance(currency, str)
+                or len(currency) != 3
+                or not currency.isalpha()
+                or currency.upper() != currency
+            ):
+                raise EffectValidationError("payload.currency must be a three-letter ISO code")
 
     @staticmethod
     def _json(value: Mapping[str, object]) -> str:
@@ -690,15 +700,6 @@ class Outbox:
             if name in payload:
                 return cls._string(payload, name)
         raise EffectValidationError(f"payload.{names[0]} is required")
-
-    @staticmethod
-    def _optional_string(payload: Mapping[str, object], name: str) -> str | None:
-        value = payload.get(name)
-        if value is None:
-            return None
-        if not isinstance(value, str) or not value.strip():
-            raise EffectValidationError(f"payload.{name} must be a non-empty string")
-        return value
 
     @classmethod
     def _first_integer(cls, payload: Mapping[str, object], names: tuple[str, ...]) -> int:

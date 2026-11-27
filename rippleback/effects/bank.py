@@ -217,13 +217,11 @@ class MockBank:
         to_account: str,
         amount_minor: int,
         idempotency_key: str,
-        currency: str = "USD",
+        currency: str,
     ) -> dict[str, Any]:
         """Settle one account transfer protected by an idempotency key.
 
-        The contract names the fourth argument ``idempotency_key`` and leaves currency implicit in
-        the amount scalar. ``currency`` therefore defaults to USD while callers may provide it as a
-        keyword or fifth positional argument.
+        ``currency`` is required and has no default (contracts/tools.md section 6.1).
         """
 
         self._validate_transfer(from_account, to_account, amount_minor, currency)
@@ -315,17 +313,18 @@ class MockBank:
         payment_ref: str,
         amount_minor: int,
         idempotency_key: str,
-        currency: str | None = None,
+        currency: str,
     ) -> dict[str, Any]:
-        """Refund part or all of a captured payment."""
+        """Refund part or all of a captured payment, in the payment's currency (no default)."""
 
         if amount_minor <= 0:
             raise BankValidationError("amount_minor must be positive")
         self._validate_key(idempotency_key)
+        self._validate_currency(currency)
         request = {
             "payment_ref": payment_ref,
             "amount_minor": amount_minor,
-            "currency": currency.upper() if currency else None,
+            "currency": currency,
         }
 
         def action() -> dict[str, Any]:
@@ -334,7 +333,7 @@ class MockBank:
                 raise BankNotFoundError(f"payment not found: {payment_ref}")
             if row["state"] != "captured":
                 raise BankConflictError(f"payment {payment_ref} is {row['state']}")
-            if currency is not None and currency.upper() != row["currency"]:
+            if currency != row["currency"]:
                 raise BankValidationError("refund currency does not match payment currency")
             remaining = int(row["amount_minor"]) - int(row["refunded_minor"])
             if amount_minor > remaining:
@@ -689,7 +688,16 @@ class MockBank:
         cls._validate_key(vendor_account)
         if amount_minor <= 0:
             raise BankValidationError("amount_minor must be positive")
-        if len(currency) != 3 or not currency.isalpha() or currency.upper() != currency:
+        cls._validate_currency(currency)
+
+    @staticmethod
+    def _validate_currency(currency: str) -> None:
+        if (
+            not isinstance(currency, str)
+            or len(currency) != 3
+            or not currency.isalpha()
+            or currency.upper() != currency
+        ):
             raise BankValidationError("currency must be a three-letter uppercase code")
 
     @classmethod

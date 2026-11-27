@@ -3,7 +3,9 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from rippleback.effects import Effect, ManualClock, MockBank, Outbox
+import pytest
+
+from rippleback.effects import Effect, EffectValidationError, ManualClock, MockBank, Outbox
 
 
 class RecordingMail:
@@ -144,3 +146,17 @@ def test_statement_reconciliation_reports_a_missing_reference() -> None:
         reconciliation = outbox.reconcile_statement(statement)
         assert not reconciliation.matches
         assert len(reconciliation.missing_references) == 1
+
+
+def test_money_effect_without_currency_is_refused_at_submission() -> None:
+    clock = ManualClock(datetime(2026, 11, 27, 12, 0, tzinfo=UTC))
+    with MockBank(clock=clock) as bank, Outbox(clock=clock, bank=bank) as outbox:
+        with pytest.raises(EffectValidationError):
+            outbox.submit(
+                kind="bank.transfer",
+                payload={"from": "ledger", "to": "reserve", "amount_minor": 750},
+                idempotency_key="transfer-005",
+                effect_class="compensable",
+                hold_for=timedelta(0),
+            )
+        assert outbox.release_due() == []

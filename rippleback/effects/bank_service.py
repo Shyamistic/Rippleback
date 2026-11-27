@@ -97,14 +97,14 @@ class BankRequestHandler(BaseHTTPRequestHandler):
                     self._required_string_any(body, ("to", "to_account")),
                     self._required_int_any(body, ("amount", "amount_minor")),
                     self._required_key(idempotency_key),
-                    self._optional_string(body, "currency") or "USD",
+                    self._required_string(body, "currency"),
                 )
             elif path == "/refund":
                 result = self.server.bank.refund(
                     self._required_string(body, "payment_ref"),
                     self._required_int(body, "amount_minor"),
                     self._required_key(idempotency_key),
-                    self._optional_string(body, "currency"),
+                    self._required_string(body, "currency"),
                 )
             elif path == "/cancel":
                 result = self.server.bank.cancel(
@@ -175,15 +175,6 @@ class BankRequestHandler(BaseHTTPRequestHandler):
             if name in body:
                 return cls._required_string(body, name)
         raise BankValidationError(f"one of {', '.join(names)} is required")
-
-    @staticmethod
-    def _optional_string(body: dict[str, Any], name: str) -> str | None:
-        value = body.get(name)
-        if value is None:
-            return None
-        if not isinstance(value, str) or not value.strip():
-            raise BankValidationError(f"{name} must be a non-empty string")
-        return value
 
     @staticmethod
     def _required_int(body: dict[str, Any], name: str) -> int:

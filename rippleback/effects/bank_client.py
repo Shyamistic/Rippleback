@@ -116,7 +116,7 @@ class BankClient:
         to_account: str,
         amount_minor: int,
         idempotency_key: str,
-        currency: str = "USD",
+        currency: str,
     ) -> dict[str, Any]:
         """Submit the compensable account transfer described by the effect contract."""
 
@@ -125,7 +125,7 @@ class BankClient:
             {
                 "from": from_account,
                 "to": to_account,
-                "amount": amount_minor,
+                "amount_minor": amount_minor,
                 "currency": currency,
             },
             idempotency_key,
@@ -145,11 +145,13 @@ class BankClient:
         payment_ref: str,
         amount_minor: int,
         idempotency_key: str,
-        currency: str | None = None,
+        currency: str,
     ) -> dict[str, Any]:
-        body: dict[str, Any] = {"payment_ref": payment_ref, "amount_minor": amount_minor}
-        if currency is not None:
-            body["currency"] = currency
+        body: dict[str, Any] = {
+            "payment_ref": payment_ref,
+            "amount_minor": amount_minor,
+            "currency": currency,
+        }
         return self._post("/refund", body, idempotency_key)
 
     def cancel(self, authorization_id: str, idempotency_key: str) -> dict[str, Any]:
