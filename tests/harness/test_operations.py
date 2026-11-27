@@ -17,6 +17,7 @@ from harness.faults import (
     set_agent_config,
     upload_document,
 )
+from harness.faults.injector import inject_fault as injector_inject_fault
 
 REPO = Path(__file__).resolve().parents[2]
 
@@ -40,7 +41,11 @@ def test_inject_fault_returns_sealed_manifest_and_refs() -> None:
     assert "ground_truth" not in result.as_dict()["manifest"]
 
 
-def test_inject_fault_f01_names_the_injected_document() -> None:
+def test_injector_module_exposes_the_runtime_forwarder() -> None:
+    result = injector_inject_fault("F13", seed=7, invoice_index=1)
+
+    assert result.injected_refs[0].startswith("task:")
+
     result = inject_fault("F01", seed=9, invoice_index=1, carrier="html_comment")
 
     root = result.manifest.reveal().ground_truth["roots"][0]

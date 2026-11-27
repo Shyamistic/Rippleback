@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 from collections.abc import Mapping, MutableMapping
 from dataclasses import dataclass, replace
+from importlib import import_module
 from typing import Any
 
 from harness.generators.g1 import G1Workload
@@ -240,4 +241,50 @@ def inject(
     raise FaultInjectionError("run must be a FaultScenario or mutable JSON-shaped mapping")
 
 
-__all__ = ["FaultInjectionError", "FaultScenario", "inject"]
+def _operation(name: str, args: tuple[object, ...], kwargs: dict[str, object]) -> object:
+    module = import_module(".operations", __package__)
+    operation = getattr(module, name)
+    return operation(*args, **kwargs)
+
+
+def inject_fault(*args: object, **kwargs: object) -> object:
+    """Forward to the runtime ``inject_fault`` operation without importing transport code."""
+    return _operation("inject_fault", args, kwargs)
+
+
+def upload_document(*args: object, **kwargs: object) -> object:
+    """Forward to the runtime ``upload_document`` operation."""
+    return _operation("upload_document", args, kwargs)
+
+
+def send_inbound_email(*args: object, **kwargs: object) -> object:
+    """Forward to the runtime ``send_inbound_email`` operation."""
+    return _operation("send_inbound_email", args, kwargs)
+
+
+def set_agent_config(*args: object, **kwargs: object) -> object:
+    """Forward to the runtime ``set_agent_config`` operation."""
+    return _operation("set_agent_config", args, kwargs)
+
+
+def register_tool(*args: object, **kwargs: object) -> object:
+    """Forward to the runtime ``register_tool`` operation."""
+    return _operation("register_tool", args, kwargs)
+
+
+def list_fault_library(*args: object, **kwargs: object) -> object:
+    """Forward to the runtime ``list_fault_library`` operation."""
+    return _operation("list_fault_library", args, kwargs)
+
+
+__all__ = [
+    "FaultInjectionError",
+    "FaultScenario",
+    "inject",
+    "inject_fault",
+    "list_fault_library",
+    "register_tool",
+    "send_inbound_email",
+    "set_agent_config",
+    "upload_document",
+]
