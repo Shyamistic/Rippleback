@@ -25,6 +25,7 @@ rippleback/        core packages, mypy --strict clean
   receipt/         receipt builder, Merkle roots, Ed25519 signing
   llmproxy/        OpenAI-compatible proxy, spend caps, context-hygiene check
   a2a/             A2A proxy (Tier 3)
+  ops/             public ops MCP endpoint SEED's assistant connects to (contracts/ops_mcp.md)
 agents/            agent runtime and the eight finance agents
 harness/           workload generators, fault injection, twins, scorer, campaigns
 baselines/         B1..B7 repair strategies
@@ -96,6 +97,7 @@ python3.13 -m venv .venv
 | `manifest.schema.json` | the fault manifest and ground-truth labels | Agnibha |
 | `invariants.schema.json` | the declarative business invariants of the bundle (`state/invariants.json`) | Agnibha |
 | `strategy.md` | `RepairStrategy`, shared by repair and every baseline | Shyam |
+| `ops_mcp.md` | the public ops MCP endpoint: its tools, result and error envelope, pagination and limits | Shyam |
 | `DECISIONS.md` | every place the plan was ambiguous and what we chose | both |
 | `CHANGELOG.md` | each contract revision and the work items that must act on it | both |
 
