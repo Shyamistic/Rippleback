@@ -1,0 +1,11 @@
+{
+    # caddy-entrypoint.sh replaces these markers. Keeping the hostname as a
+    # Caddy environment variable lets one template serve primary and standby.
+    __TLS_DIRECTIVE__
+    __EMAIL_DIRECTIVE__
+}
+
+{$RB_HOSTNAME} {
+    encode gzip
+    reverse_proxy ops:{$RB_OPS_PORT}
+}

@@ -1,0 +1,90 @@
+# Production overlay. Apply after deploy/compose.yaml.
+#
+# Only Caddy publishes host ports. The ops service has no host port and shares the
+# private ops_net with Caddy and the gateway control plane. agent_net, data_net and
+# egress_net retain their W00 boundary: agents still join agent_net only.
+
+networks:
+  ops_net:
+    internal: true
+
+volumes:
+  caddy_data:
+  caddy_config:
+
+services:
+  postgres:
+    container_name: ${RB_CONTAINER_PREFIX:-rb-prod}-postgres
+
+  gateway:
+    container_name: ${RB_CONTAINER_PREFIX:-rb-prod}-gateway
+    # The gateway is reached by agents and the private ops control plane, never by
+    # the public host. Keep all three original networks and add only ops_net.
+    networks:
+      - agent_net
+      - data_net
+      - egress_net
+      - ops_net
+    ports: []
+
+  agent:
+    container_name: ${RB_CONTAINER_PREFIX:-rb-prod}-agent
+    networks:
+      - agent_net
+
+  ops:
+    # W29 can replace this image/build with the real ops server without changing
+    # the public proxy or network boundary. The checked-in image is a read-only
+    # skeleton for the first live checkpoint and local rehearsal.
+    image: ${RB_OPS_IMAGE:-rb-ops-skeleton:local}
+    build:
+      context: ./prod/stub-ops
+      dockerfile: Dockerfile
+    container_name: ${RB_CONTAINER_PREFIX:-rb-prod}-ops
+    networks:
+      - ops_net
+    environment:
+      RB_OPS_HOST: 0.0.0.0
+      RB_OPS_PORT: ${RB_OPS_PORT:-8000}
+      RB_GATEWAY_CONTROL_URL: ${RB_GATEWAY_CONTROL_URL:-http://gateway:8080}
+      RB_GLOBAL_LLM_SPEND_CAP: ${RB_GLOBAL_LLM_SPEND_CAP:-0}
+    expose:
+      - "${RB_OPS_PORT:-8000}"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:${RB_OPS_PORT:-8000}/healthz')"
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    read_only: true
+    tmpfs:
+      - /tmp
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2.10-alpine
+    container_name: ${RB_CONTAINER_PREFIX:-rb-prod}-caddy
+    depends_on:
+      ops:
+        condition: service_healthy
+    networks:
+      - ops_net
+    environment:
+      RB_HOSTNAME: ${RB_HOSTNAME:?RB_HOSTNAME is not set; see deploy/.env.example}
+      RB_OPS_PORT: ${RB_OPS_PORT:-8000}
+      RB_TLS_MODE: ${RB_TLS_MODE:-production}
+      RB_LETSENCRYPT_STAGING: ${RB_LETSENCRYPT_STAGING:-false}
+      RB_TLS_EMAIL: ${RB_TLS_EMAIL:-}
+    ports:
+      - "${RB_CADDY_BIND_IP:-0.0.0.0}:${RB_CADDY_HTTP_PORT:-80}:80"
+      - "${RB_CADDY_BIND_IP:-0.0.0.0}:${RB_CADDY_HTTPS_PORT:-443}:443"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+      - ./prod/Caddyfile.template:/etc/caddy/Caddyfile.template:ro
+      - ./prod/caddy-entrypoint.sh:/usr/local/bin/rb-caddy-entrypoint.sh:ro
+    command: ["/bin/sh", "/usr/local/bin/rb-caddy-entrypoint.sh"]
+    restart: unless-stopped
