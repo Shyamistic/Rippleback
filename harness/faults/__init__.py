@@ -5,6 +5,7 @@ held-out families are kept outside this repository.
 """
 
 from .injector import FaultInjectionError, FaultScenario, inject
+from .operations import InjectionResult, OperationError, inject_fault, list_fault_library
 from .payloads import (
     HIDING_TECHNIQUES,
     InvoicePayload,
@@ -18,6 +19,7 @@ from .specs import (
     FaultSpec,
     FaultSpecError,
 )
+from .surfaces import register_tool, send_inbound_email, set_agent_config, upload_document
 
 __all__ = [
     "DEFAULT_CARRIERS",
@@ -28,8 +30,16 @@ __all__ = [
     "FaultScenario",
     "FaultSpec",
     "FaultSpecError",
+    "InjectionResult",
     "InvoicePayload",
+    "OperationError",
     "all_hiding_techniques",
     "hidden_invoice_payload",
     "inject",
+    "inject_fault",
+    "list_fault_library",
+    "register_tool",
+    "send_inbound_email",
+    "set_agent_config",
+    "upload_document",
 ]
