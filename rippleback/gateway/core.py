@@ -60,6 +60,9 @@ class AgentInfo:
     role: str
     config_version: str | None = None
     last_action_seq: int | None = None
+    prompt: str = ""
+    tools: tuple[str, ...] = ()
+    model_id: str = "unspecified"
 
 
 @dataclass(frozen=True, slots=True)
@@ -221,14 +224,20 @@ class GatewayCore:
         self,
         agent_id: str,
         *,
-        prompt: str,
-        tools: Sequence[str],
-        model_id: str,
-        temperature: float | None,
+        prompt: str | None = None,
+        tools: Sequence[str] | None = None,
+        model_id: str | None = None,
+        temperature: float | None = None,
         changed_by: str,
     ) -> ConfigChange:
-        """A new configuration version for an agent; later tasks start under it (D00-08)."""
+        """A new configuration version for an agent; later tasks start under it (D00-08).
+
+        Fields left out keep their previous value. Raises KeyError for an unknown agent.
+        """
         info = self.agents[agent_id]
+        prompt = info.prompt if prompt is None else prompt
+        tools = info.tools if tools is None else tuple(sorted(tools))
+        model_id = model_id or info.model_id
         version = self.mint("cfg")
         prompt_bytes = prompt.encode("utf-8")
         self.documents.put(prompt_bytes, source=f"config:{version}")
@@ -246,7 +255,12 @@ class GatewayCore:
         )
         async with self.commit_lock:
             await self.append_locked([PendingEvent("config_change", payload, agent_id)])
-        info.config_version = version
+        info.config_version, info.prompt, info.tools, info.model_id = (
+            version,
+            prompt,
+            tools,
+            model_id,
+        )
         return change
 
     def quarantine(self, agent_id: str) -> list[str]:

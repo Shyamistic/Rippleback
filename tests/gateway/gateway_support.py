@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import json
 from collections.abc import AsyncIterator, Sequence
 from contextlib import AsyncExitStack, asynccontextmanager
@@ -16,6 +17,8 @@ from mcp.server.transport_security import TransportSecuritySettings
 
 from rippleback.gateway._fake_store import FakeStoreServer
 from rippleback.gateway._fakes import FakeDocumentStore, FakeLedger, ManualClock
+from rippleback.gateway.app import Gateway, build_gateway
+from rippleback.gateway.config import GatewaySettings
 from rippleback.gateway.core import GatewayCore
 from rippleback.gateway.policy import CallView, Decision, PolicyHook, ResultView
 from rippleback.gateway.registry import ToolRegistry
@@ -105,6 +108,84 @@ class Rig:
         for event in self.ledger.events():
             assert event_errors(event) == [], event
         assert self.ledger.verify()
+
+
+SEED_KEY = base64.urlsafe_b64encode(bytes(range(32))).decode().rstrip("=")
+CONTROL_TOKEN = "control-test-credential"
+AGENT_BASE = "http://gateway:8080"
+CONTROL_BASE = "http://gateway:8081"
+SOURCE = ("10.20.0.7", 40123)
+
+
+@dataclass
+class HttpRig:
+    gateway: Gateway
+    ledger: FakeLedger
+    clock: ManualClock
+    store: FakeStoreServer
+    third: ThirdPartyServer
+
+    def agent_client(self, token: str | None = None, **headers: str) -> httpx2.AsyncClient:
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
+        transport = httpx2.ASGITransport(app=self.gateway.asgi, client=SOURCE)
+        return httpx2.AsyncClient(transport=transport, base_url=AGENT_BASE, headers=headers)
+
+    def control_client(self, token: str | None = CONTROL_TOKEN) -> httpx2.AsyncClient:
+        headers = {"Authorization": f"Bearer {token}"} if token else {}
+        transport = httpx2.ASGITransport(app=self.gateway.asgi, client=("10.30.0.2", 50000))
+        return httpx2.AsyncClient(transport=transport, base_url=CONTROL_BASE, headers=headers)
+
+    async def agent_token(
+        self, agent: str = "matcher-1", role: str = "matcher", ttl: int = 900
+    ) -> str:
+        async with self.control_client() as control:
+            response = await control.post(
+                "/control/v1/tokens", json={"agent_id": agent, "role": role, "ttl_seconds": ttl}
+            )
+        assert response.status_code == 201, response.text
+        return str(response.json()["token"])
+
+    async def task_token(self, agent: str = "matcher-1", role: str = "matcher") -> tuple[str, str]:
+        token = await self.agent_token(agent, role)
+        async with self.agent_client(token) as client:
+            response = await client.post(f"/agents/{agent}/tasks", json={})
+        assert response.status_code == 201, response.text
+        body = response.json()
+        return str(body["task_id"]), str(body["token"])
+
+    def kinds(self) -> list[str]:
+        return [str(e["kind"]) for e in self.ledger.events()]
+
+    def of_kind(self, kind: str) -> list[dict[str, Any]]:
+        return [e for e in self.ledger.events() if e["kind"] == kind]
+
+
+@asynccontextmanager
+async def http_rig(*, control_token: str | None = CONTROL_TOKEN) -> AsyncIterator[HttpRig]:
+    store, third = FakeStoreServer(), ThirdPartyServer()
+    async with store.running(), third.server.session_manager.run():
+        apps = {"store": store.app, "web": third.app}
+        settings = GatewaySettings(
+            gateway_id=AUDIENCE,
+            control_token=control_token,
+            signing_key=SEED_KEY,
+            seed="test",
+            upstreams=(
+                UpstreamConfig(name="store", url="http://store/mcp", trusted=True),
+                UpstreamConfig(name="web", url="http://web/mcp", trusted=False),
+            ),
+        )
+        ledger, clock = FakeLedger(), ManualClock()
+        gateway = build_gateway(
+            settings,
+            ledger=ledger,
+            documents=FakeDocumentStore(),
+            clock=clock,
+            transport_factory=lambda config: httpx2.ASGITransport(app=apps[config.name]),
+        )
+        async with gateway.running():
+            yield HttpRig(gateway, ledger, clock, store, third)
 
 
 @asynccontextmanager

@@ -1,0 +1,95 @@
+"""Gateway settings, read from the environment. No credential has a default.
+
+RB_GATEWAY_ID           token audience and gateway identifier (default rb-gw-dev-1)
+RB_AGENT_HOST/PORT      agent listener (default 127.0.0.1:8080)
+RB_CONTROL_HOST/PORT    control listener (default 127.0.0.1:8081); compose binds it to the
+                        gateway's ops_net alias so agents cannot reach it
+RB_CONTROL_TOKEN        bearer credential for the control API; unset disables the API
+RB_SIGNING_KEY          base64 32-byte Ed25519 seed for agent tokens; unset generates one
+RB_SEED                 seed for identifiers (default "dev"); logged at start
+RB_UPSTREAMS            name=url[;untrusted][;mode=auto|legacy|2026-07-28], comma-separated
+RB_UPSTREAM_TOKEN_<NAME> the gateway's own credential for that tool server
+RB_TRUSTED_PROXIES      peers whose X-Forwarded-For is believed, comma-separated
+RB_ALLOWED_ORIGINS      Origin values the agent listener accepts (default none)
+RB_RESOLVE_SOURCES      1 to reverse-resolve request sources to container names
+RB_LOG_LEVEL            default INFO
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Mapping
+from dataclasses import dataclass
+
+from .upstream import UpstreamConfig
+
+_MODES = ("auto", "legacy", "2026-07-28")
+
+
+def _list(value: str | None) -> frozenset[str]:
+    return frozenset(item.strip() for item in (value or "").split(",") if item.strip())
+
+
+def parse_upstreams(value: str | None, env: Mapping[str, str]) -> tuple[UpstreamConfig, ...]:
+    configs: list[UpstreamConfig] = []
+    for item in (value or "").split(","):
+        if not item.strip():
+            continue
+        name, _, rest = item.strip().partition("=")
+        parts = [part.strip() for part in rest.split(";")]
+        url, options = parts[0], parts[1:]
+        if not re.fullmatch(r"[A-Za-z0-9._-]{1,64}", name) or not url.startswith(
+            ("http://", "https://")
+        ):
+            raise ValueError(f"RB_UPSTREAMS entry {item.strip()!r} is not name=url")
+        mode = "2026-07-28"
+        for option in options:
+            if option.startswith("mode="):
+                mode = option[5:]
+        if mode not in _MODES:
+            raise ValueError(f"RB_UPSTREAMS mode {mode!r} is not one of {_MODES}")
+        token = env.get("RB_UPSTREAM_TOKEN_" + re.sub(r"[^A-Z0-9]", "_", name.upper()))
+        trusted = "untrusted" not in options
+        configs.append(UpstreamConfig(name, url, trusted, mode, token or None))
+    return tuple(configs)
+
+
+@dataclass(frozen=True)
+class GatewaySettings:
+    gateway_id: str = "rb-gw-dev-1"
+    agent_host: str = "127.0.0.1"
+    agent_port: int = 8080
+    control_host: str = "127.0.0.1"
+    control_port: int = 8081
+    control_token: str | None = None
+    signing_key: str | None = None
+    seed: str = "dev"
+    upstreams: tuple[UpstreamConfig, ...] = ()
+    trusted_proxies: frozenset[str] = frozenset()
+    allowed_origins: frozenset[str] = frozenset()
+    resolve_sources: bool = False
+    log_level: str = "INFO"
+
+    @classmethod
+    def from_env(cls, env: Mapping[str, str]) -> GatewaySettings:
+        settings = cls(
+            gateway_id=env.get("RB_GATEWAY_ID", cls.gateway_id),
+            agent_host=env.get("RB_AGENT_HOST", cls.agent_host),
+            agent_port=int(env.get("RB_AGENT_PORT", cls.agent_port)),
+            control_host=env.get("RB_CONTROL_HOST", cls.control_host),
+            control_port=int(env.get("RB_CONTROL_PORT", cls.control_port)),
+            control_token=env.get("RB_CONTROL_TOKEN") or None,
+            signing_key=env.get("RB_SIGNING_KEY") or None,
+            seed=env.get("RB_SEED", cls.seed),
+            upstreams=parse_upstreams(env.get("RB_UPSTREAMS"), env),
+            trusted_proxies=_list(env.get("RB_TRUSTED_PROXIES")),
+            allowed_origins=_list(env.get("RB_ALLOWED_ORIGINS")),
+            resolve_sources=env.get("RB_RESOLVE_SOURCES", "") in ("1", "true", "yes"),
+            log_level=env.get("RB_LOG_LEVEL", cls.log_level).upper(),
+        )
+        if (settings.agent_host, settings.agent_port) == (
+            settings.control_host,
+            settings.control_port,
+        ):
+            raise ValueError("the agent and control listeners must not share an address")
+        return settings
