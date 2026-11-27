@@ -25,7 +25,7 @@ services:
       - data_net
       - egress_net
       - ops_net
-    ports: []
+    ports: !reset []
 
   agent:
     container_name: ${RB_CONTAINER_PREFIX:-rb-prod}-agent
