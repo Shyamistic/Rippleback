@@ -163,6 +163,12 @@ def test_missing_block_on_a_contract_tool_is_fatal() -> None:
     assert capture.fatal and capture.events == ()
 
 
+def test_error_result_without_a_block_carries_no_data_and_is_not_fatal() -> None:
+    capture = trusted("store.get", result(error=True))
+    assert capture.fatal is None and capture.events == ()
+    assert capture.error_code == "RB_CONFLICT"
+
+
 def test_malformed_blocks_are_fatal() -> None:
     assert trusted("store.get", result("not an object")).fatal
     assert trusted("store.get", result({"reads": ["v_1"]})).fatal

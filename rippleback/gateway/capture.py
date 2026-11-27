@@ -240,6 +240,8 @@ def capture_trusted(
     """
     block = (result.meta or {}).get(META_KEY)
     if block is None:
+        if result.is_error:
+            return _finish(result, [], [], None)
         if entry.name in CONTRACT_TOOLS:
             return _finish(result, [], [], f"{entry.name} returned no Rippleback metadata")
         return capture_untrusted(result, entry, caller, arguments, mint_effect, trusted=True)

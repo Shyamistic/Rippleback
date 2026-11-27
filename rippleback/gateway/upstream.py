@@ -1,0 +1,217 @@
+"""MCP clients from the gateway to tool servers (plan sections 3.1 and 3.2).
+
+One `mcp.Client` per tool server, opened at start and kept for the gateway's lifetime. The gateway
+authenticates with its own credential for that server; an agent's token is never forwarded
+(contracts/tools.md section 1). Trusted servers receive the caller's identity in the request's
+`_meta.rippleback`, which a Rippleback tool server needs for per-task queue claims and per-agent
+memory; untrusted servers receive nothing about the caller.
+
+Transport failures are turned into HTTP 503 responses before they reach the SDK, so an unreachable
+tool server fails one call with RB_UPSTREAM_UNAVAILABLE instead of tearing down the client.
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Callable, Mapping, Sequence
+from contextlib import AsyncExitStack
+from dataclasses import dataclass
+from typing import Any, cast
+
+import httpx2
+import mcp_types as types
+from mcp import Client, MCPError
+from mcp.client.streamable_http import streamable_http_client
+from mcp_types import CONNECTION_CLOSED, INVALID_PARAMS, METHOD_NOT_FOUND, RequestParamsMeta
+from pydantic import ValidationError
+
+from .errors import ErrorCode
+from .registry import ToolRegistry
+
+logger = logging.getLogger(__name__)
+
+TransportFactory = Callable[["UpstreamConfig"], httpx2.AsyncBaseTransport]
+_LIST_PAGE_CAP = 100
+
+
+@dataclass(frozen=True, slots=True)
+class UpstreamConfig:
+    name: str
+    url: str
+    trusted: bool
+    mode: str = "2026-07-28"
+    """`2026-07-28` (stateless, no probe), `auto` (probe, fall back) or `legacy` (handshake)."""
+    bearer_token: str | None = None
+    timeout_seconds: float = 30.0
+
+
+class UpstreamError(Exception):
+    """A call did not get an answer from the tool server, or the answer was not usable."""
+
+    def __init__(self, message: str, code: ErrorCode = ErrorCode.UPSTREAM_UNAVAILABLE) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+class _SafeTransport(httpx2.AsyncBaseTransport):
+    """Answer transport errors with a 503 JSON-RPC error body instead of raising."""
+
+    def __init__(self, inner: httpx2.AsyncBaseTransport) -> None:
+        self._inner = inner
+
+    async def handle_async_request(self, request: httpx2.Request) -> httpx2.Response:
+        try:
+            return await self._inner.handle_async_request(request)
+        except httpx2.TransportError as exc:
+            body = {
+                "jsonrpc": "2.0",
+                "id": None,
+                "error": {"code": CONNECTION_CLOSED, "message": f"tool server unreachable: {exc}"},
+            }
+            return httpx2.Response(503, json=body, request=request)
+
+    async def aclose(self) -> None:
+        await self._inner.aclose()
+
+
+def _default_transport(_: UpstreamConfig) -> httpx2.AsyncBaseTransport:
+    return httpx2.AsyncHTTPTransport(retries=0)
+
+
+class Upstream:
+    def __init__(self, config: UpstreamConfig, transport_factory: TransportFactory | None) -> None:
+        self.config = config
+        self._factory = transport_factory or _default_transport
+        self._stack: AsyncExitStack | None = None
+        self._client: Client | None = None
+        self.connected = False
+        self.last_error: str | None = None
+
+    async def start(self) -> list[types.Tool]:
+        """Open the client if needed and return the server's complete tool listing."""
+        try:
+            if self._client is None:
+                await self._open()
+            tools = await self._list_tools()
+        except (MCPError, ValidationError, RuntimeError, OSError) as exc:
+            self.connected = False
+            self.last_error = f"{type(exc).__name__}: {exc}"
+            raise UpstreamError(f"{self.config.name}: {self.last_error}") from exc
+        self.connected, self.last_error = True, None
+        return tools
+
+    async def _open(self) -> None:
+        stack = AsyncExitStack()
+        try:
+            headers = {}
+            if self.config.bearer_token:
+                headers["Authorization"] = f"Bearer {self.config.bearer_token}"
+            http = httpx2.AsyncClient(
+                transport=_SafeTransport(self._factory(self.config)),
+                headers=headers,
+                timeout=httpx2.Timeout(self.config.timeout_seconds, connect=5.0),
+            )
+            await stack.enter_async_context(http)
+            client = Client(
+                streamable_http_client(self.config.url, http_client=http),
+                mode=self.config.mode,
+                cache=None,
+                read_timeout_seconds=self.config.timeout_seconds,
+                client_info=types.Implementation(name="rippleback-gateway", version="0.1.0"),
+            )
+            await stack.enter_async_context(client)
+        except BaseException:
+            await stack.aclose()
+            raise
+        self._stack, self._client = stack, client
+
+    async def _list_tools(self) -> list[types.Tool]:
+        assert self._client is not None
+        tools: list[types.Tool] = []
+        cursor: str | None = None
+        for _ in range(_LIST_PAGE_CAP):
+            page = await self._client.list_tools(cursor=cursor)
+            tools.extend(page.tools)
+            cursor = page.next_cursor
+            if cursor is None:
+                return tools
+        raise RuntimeError("tools/list pagination did not terminate")
+
+    async def call(
+        self, name: str, arguments: Mapping[str, Any], caller: Mapping[str, Any] | None
+    ) -> types.CallToolResult:
+        client = self._client
+        if client is None or not self.connected:
+            raise UpstreamError(f"tool server {self.config.name} is not connected")
+        meta = cast(RequestParamsMeta, {"rippleback": dict(caller)}) if caller else None
+        try:
+            return await client.call_tool(name, dict(arguments), meta=meta)
+        except MCPError as exc:
+            if exc.code in (INVALID_PARAMS, METHOD_NOT_FOUND):
+                raise UpstreamError(
+                    f"{self.config.name}: {exc.message}", ErrorCode.INVALID
+                ) from exc
+            raise UpstreamError(f"{self.config.name}: {exc.message}") from exc
+        except (ValidationError, RuntimeError) as exc:
+            raise UpstreamError(f"{self.config.name} returned an unusable result: {exc}") from exc
+
+    async def aclose(self) -> None:
+        stack, self._stack, self._client = self._stack, None, None
+        self.connected = False
+        if stack is not None:
+            await stack.aclose()
+
+    def status(self) -> dict[str, Any]:
+        return {
+            "name": self.config.name,
+            "url": self.config.url,
+            "trusted": self.config.trusted,
+            "mode": self.config.mode,
+            "connected": self.connected,
+            "last_error": self.last_error,
+        }
+
+
+class UpstreamPool:
+    """Every configured tool server, keyed by name."""
+
+    def __init__(
+        self, configs: Sequence[UpstreamConfig], transport_factory: TransportFactory | None = None
+    ) -> None:
+        self._factory = transport_factory
+        self._upstreams: dict[str, Upstream] = {}
+        for config in configs:
+            self._upstreams[config.name] = Upstream(config, transport_factory)
+
+    async def start(self, registry: ToolRegistry) -> None:
+        """Connect to every server and register its tools; a server that is down is skipped."""
+        for name in list(self._upstreams):
+            try:
+                await self.refresh(name, registry)
+            except UpstreamError as exc:
+                logger.warning("tool server unavailable at start", extra={"error": str(exc)})
+
+    async def refresh(self, name: str, registry: ToolRegistry) -> list[str]:
+        upstream = self._upstreams[name]
+        tools = await upstream.start()
+        return registry.add_upstream_tools(name, trusted=upstream.config.trusted, tools=tools)
+
+    async def add(self, config: UpstreamConfig, registry: ToolRegistry) -> list[str]:
+        """Register a new tool server at run time (admin API)."""
+        if config.name in self._upstreams:
+            raise ValueError(f"tool server {config.name} is already registered")
+        self._upstreams[config.name] = Upstream(config, self._factory)
+        return await self.refresh(config.name, registry)
+
+    def get(self, name: str) -> Upstream:
+        return self._upstreams[name]
+
+    def names(self) -> list[str]:
+        return sorted(self._upstreams)
+
+    def status(self) -> list[dict[str, Any]]:
+        return [self._upstreams[name].status() for name in self.names()]
+
+    async def aclose(self) -> None:
+        for upstream in self._upstreams.values():
+            await upstream.aclose()
