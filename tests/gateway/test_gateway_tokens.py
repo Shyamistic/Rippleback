@@ -145,6 +145,16 @@ def test_lifetime_longer_than_fifteen_minutes_is_rejected() -> None:
         service(clock).issue("matcher-1", "matcher", ttl_seconds=MAX_LIFETIME_SECONDS + 1)
 
 
+def test_cached_tokens_are_still_checked_for_expiry_and_agent() -> None:
+    clock = ManualClock()
+    svc = service(clock)
+    token = svc.issue("matcher-1", "matcher", ttl_seconds=60).token
+    assert svc.verify(token, declared_agent="matcher-1").agent_id == "matcher-1"
+    assert rejected(svc, token, "payments-1").reason is RejectReason.OTHER_AGENT
+    clock.advance(61)
+    assert rejected(svc, token, "matcher-1").reason is RejectReason.EXPIRED
+
+
 def test_suspended_agent_is_rejected_until_resumed() -> None:
     svc = service(ManualClock())
     token = svc.issue("matcher-1", "matcher").token

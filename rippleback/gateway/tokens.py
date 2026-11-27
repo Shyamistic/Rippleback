@@ -29,6 +29,7 @@ ALGORITHM: Final = "EdDSA"
 CLOCK_SKEW_SECONDS: Final = 30
 IDENTIFIER: Final = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 _REQUIRED_CLAIMS: Final = ["aud", "exp", "iat", "jti", "agent_id", "role"]
+_CACHE_SIZE: Final = 4096
 
 
 class RejectReason(StrEnum):
@@ -114,6 +115,9 @@ class TokenService:
         self._clock = clock
         self._ids = ids
         self._suspended: set[str] = set()
+        # Signature-verified claims by token string. A token is immutable, so a cache hit skips
+        # only the EdDSA check; expiry, agent and suspension are checked on every call.
+        self._verified: dict[str, tuple[AgentIdentity, int]] = {}
 
     def issue(
         self,
@@ -151,8 +155,13 @@ class TokenService:
         """Return the caller's identity or raise `TokenRejected`."""
         if not token:
             raise TokenRejected(RejectReason.MISSING, "no bearer token")
-        claims = self._decode(token)
-        identity, issued_at = self._identity(claims)
+        cached = self._verified.get(token)
+        if cached is None:
+            cached = self._identity(self._decode(token))
+            if len(self._verified) >= _CACHE_SIZE:
+                self._verified.pop(next(iter(self._verified)))
+            self._verified[token] = cached
+        identity, issued_at = cached
         now = epoch_seconds(self._clock.now())
         if identity.expires_at <= now:
             raise TokenRejected(RejectReason.EXPIRED, f"token expired at {identity.expires_at}")
