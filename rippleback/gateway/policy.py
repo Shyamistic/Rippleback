@@ -16,6 +16,12 @@ Commit discipline (Theorem 4, plan section 3.6). For a call that is not read-onl
 upstream call, `post` and the ledger append all run under the gateway's commit lock. For a
 read-only call, `post` and the append run under it. A fence installed under the same lock is
 therefore seen by every commit that follows it.
+
+What `post` can still change. For a read-only call, a `post` decision other than allow withholds
+the result, and the call's reads are not recorded because the task never received them; this is
+how a fenced read fails fast. For any other call the tool server has already committed when `post`
+runs, so `post` can withhold the result from the agent but the call's own events are still
+recorded. Output checks (fence on tainted tasks, spend caps, invariants) belong in `pre`.
 """
 
 from __future__ import annotations
@@ -73,8 +79,8 @@ class Decision:
         return cls(Action.ALLOW, signals=signals)
 
     @classmethod
-    def hold(cls, reason: str, *signals: Signal) -> Decision:
-        return cls(Action.HOLD, reason, signals)
+    def hold(cls, reason: str, *signals: Signal, code: ErrorCode | None = None) -> Decision:
+        return cls(Action.HOLD, reason, signals, code)
 
     @classmethod
     def deny(cls, reason: str, *signals: Signal, code: ErrorCode | None = None) -> Decision:
@@ -86,8 +92,16 @@ class Decision:
 
 
 ToolEventKind = Literal[
-    "read", "predicate_read", "write", "msg_send", "msg_deliver", "effect_submit", "spawn"
+    "read",
+    "predicate_read",
+    "write",
+    "msg_send",
+    "msg_deliver",
+    "effect_submit",
+    "effect_release",
+    "spawn",
 ]
+"""`effect_release` only ever comes from the gateway (a third-party call it ran inline)."""
 INPUT_KINDS: Final[frozenset[str]] = frozenset({"read", "predicate_read", "msg_deliver"})
 OUTPUT_KINDS: Final[frozenset[str]] = frozenset({"write", "msg_send", "effect_submit", "spawn"})
 
@@ -134,6 +148,7 @@ class ResultView:
     derived_from: tuple[str, ...]
     result: Mapping[str, Any]
     result_hash: str
+    signals: tuple[Signal, ...] = ()
     outputs: tuple[ToolEvent, ...] = field(init=False)
 
     def __post_init__(self) -> None:
