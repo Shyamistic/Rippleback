@@ -1,0 +1,1360 @@
+\documentclass[11pt]{article}
+
+% Rippleback: formal model and proofs.
+% Plain article class; the ICML style package is applied later (plan section 8).
+% Uses only base AMS packages so it compiles on a stock TeX installation
+% (no hyperref, no bibtex: the bibliography is a manual thebibliography).
+
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{amsthm}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{proposition}{Proposition}
+\newtheorem{lemma}{Lemma}
+\newtheorem{corollary}{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}
+\newtheorem{assumption}{Assumption}
+\theoremstyle{remark}
+\newtheorem{remark}{Remark}
+
+\newcommand{\clo}{\mathcal{C}}      % closure operator
+\newcommand{\Obj}{\mathcal{O}}      % object universe
+\newcommand{\seq}{\mathrm{seq}}
+\newcommand{\val}{\mathrm{val}}
+\newcommand{\inp}{\mathrm{in}}
+\newcommand{\outp}{\mathrm{out}}
+\newcommand{\real}{\textsf{R}}
+\newcommand{\cf}{\textsf{CF}}
+\newcommand{\Nbad}{N_{\mathrm{bad}}}
+
+\title{Rippleback: a formal model of gateway-mediated damage and repair,\\
+with soundness, minimality, containment, repair-faithfulness,\\
+irreversible-loss and risk-control theorems}
+\author{Team Ship of Theseus \\ (work item T01, formal model for the ICML 2027 submission)}
+\date{Draft of 27 November 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Rippleback is a gateway that mediates every input and output of a network of
+black-box agents, records them in an append-only log, and, given a set of
+faulty root objects, computes the \emph{damage set}: everything the roots could
+have influenced. This document gives the formal system model, states the five
+theorems and two propositions the design relies on, and proves them or, where
+the design or the frozen contract states them too strongly, gives a
+counterexample and the corrected statement. The central honest correction is
+that a log-only closure cannot be sound against \emph{every} agent behaviour
+consistent with the log: a fault that suppresses an output, or changes which
+rows exist, is invisible to a backward reading of the log
+(Proposition~\ref{prop:necessity}). We therefore state soundness and minimality
+(Theorem~\ref{thm:sound}) over the class of counterfactuals that preserve the
+read-and-existence footprint of untainted tasks (Assumption~\ref{as:footprint}),
+and recover the general case by a repair-time closure extension
+(Theorem~\ref{thm:repair}, rule~R5) in the manner of Retro's selective
+re-execution. We prove containment at the single commit point
+(Theorem~\ref{thm:fence}), repair faithfulness under non-deterministic redo by
+importing the splicing bound of execution-state unlearning
+(Theorem~\ref{thm:repair}), an irreversible-loss bound sized from the detection
+latency distribution with a distribution-free calibration guarantee
+(Theorem~\ref{thm:loss}), and risk-controlled pruning via conformal risk control
+(Theorem~\ref{thm:prune}). Each lemma names the executable property test that
+checks it. Section~\ref{sec:novelty} states exactly how each result differs from
+the closest prior work. The corrections this document asks of the frozen
+contract \texttt{contracts/closure\_spec.md} are collected in
+Section~\ref{sec:contract}.
+\end{abstract}
+
+\tableofcontents
+
+\section{Scope and reading order}
+
+Rippleback splits a problem that the literature usually conflates. Detection
+(which objects are faulty) is heuristic and out of scope here. \emph{Repair,
+given a root set, is the theorem.} All statements below take the root set $X$ as
+given; Assumption~\ref{as:roots} (root coverage) is stated, never proved.
+
+The model (Section~\ref{sec:model}) and the closure (Section~\ref{sec:closure})
+are a formalisation of the frozen specification
+\texttt{contracts/closure\_spec.md} and the event grammar
+\texttt{contracts/events.schema.json}. Where this document and that contract
+disagree, Section~\ref{sec:contract} lists the disagreement; the closure engine
+(work item W06) and the independent verifier (W10) are being built from the
+contract at the same time, so every disagreement is a thing to settle before
+those land. Nothing here reads or depends on Rippleback source code.
+
+\section{The system model}\label{sec:model}
+
+\subsection{Log, objects and references}
+
+\begin{definition}[Log]
+A \emph{run} produces a log $L=(e_1,\dots,e_n)$, a finite sequence of events in
+strictly increasing position $\seq(e_1)<\dots<\seq(e_n)$. The gateway is the
+only writer and the only point through which an agent reads or writes
+(Assumption~\ref{as:med}); $\seq$ is the single global linearisation order.
+\end{definition}
+
+Each event has a kind, an owning task (for agent-produced events), and a
+payload. We use the kinds of \texttt{events.schema.json}. The ones that carry
+information for the closure are the \emph{inputs}
+$\{\texttt{read},\texttt{predicate\_read},\texttt{msg\_deliver},\texttt{tool\_result},\texttt{task\_start}\}$
+and the \emph{outputs}
+$\{\texttt{write},\texttt{msg\_send},\texttt{effect\_submit},\texttt{spawn}\}$.
+All other kinds (\texttt{tool\_call}, \texttt{task\_end}, \texttt{alert},
+\texttt{fence}, \texttt{repair\_step}, \texttt{bypass\_attempt},
+\texttt{effect\_release}, \texttt{effect\_compensate}, \texttt{config\_change})
+are neither inputs nor outputs, with one carve-out:
+\texttt{config\_change} \emph{defines} a configuration object that can be a root.
+
+\begin{definition}[Objects]
+The object universe $\Obj$ is the set of references of the grammar
+$\langle\text{kind}\rangle\!:\!\langle\text{id}\rangle$ with kind in
+$\{\textsf{version},\textsf{document},\textsf{message},\textsf{effect},\textsf{task},\textsf{config},\textsf{queue\_item}\}$.
+An output event \emph{produces} exactly one object: a \texttt{write} produces its
+\textsf{version}, a \texttt{msg\_send} its \textsf{message}, an
+\texttt{effect\_submit} its \textsf{effect}, a \texttt{spawn} its child
+\textsf{task}. A \texttt{task\_start} for task $T$ with configuration $c$ records
+that object $\textsf{task}\!:\!T$ has the input $\textsf{config}\!:\!c$ at that
+event's position.
+\end{definition}
+
+\subsection{Records, versions, and mutability}
+
+A \emph{record} has a key and a totally ordered sequence of \emph{versions};
+each \texttt{write} with operation \textsf{create}, \textsf{update} or
+\textsf{delete} appends a version. A \textsf{delete} appends a tombstone
+version; a record is \emph{present} at position $p$ iff its latest version at
+$p$ is not a tombstone. Each table fixes a set of \emph{immutable} fields whose
+value is set at \textsf{create} and never changed by an \textsf{update}
+(in the finance domain, \texttt{invoice.invoice\_number},
+\texttt{invoice.vendor\_id}, \texttt{vendor.vendor\_id},
+\texttt{purchase\_order.po\_number}, \texttt{goods\_receipt.gr\_number}); all
+other fields are \emph{mutable}. A version $v$ of a record inherits the fields
+not written by its producing event from $v$'s base version
+(\texttt{base\_version}); \textsf{create} has no base.
+
+\subsection{Tasks as black-box functions}
+
+\begin{definition}[Task]
+A \emph{task} $T$ is one unit of agent work with one context. $\inp(T)$ is its
+set of input events and $\outp(T)$ its set of output events. For an output event
+$o\in\outp(T)$ write $\inp_{<o}(T)=\{i\in\inp(T):\seq(i)<\seq(o)\}$ for the
+inputs delivered before $o$.
+\end{definition}
+
+\begin{assumption}[Black-box, input-determined outputs with private noise]
+\label{as:blackbox}
+There is an unknown measurable function $f_T$ and a noise variable $\omega_T$,
+independent across tasks, such that each output event $o\in\outp(T)$ has value
+\[
+  \val(o) \;=\; f_T^{\,o}\!\bigl(\{\val(i): i\in\inp_{<o}(T)\};\ \omega_T\bigr).
+\]
+``The value of an output'' includes \emph{whether the output occurs at all} and
+\emph{which object identity it produces}: $f_T$ may map an input tuple to the
+empty output. The agent is a black box: $f_T$ is unknown and arbitrary subject
+only to being consistent with the log (Definition~\ref{def:consistent}).
+\end{definition}
+
+\begin{definition}[Consistency with the log]\label{def:consistent}
+A family $\{f_T,\omega_T\}$ is \emph{consistent with $L$} if, run forward under
+the scheduling of $L$, it reproduces $L$ exactly: every logged output takes its
+logged value on its logged inputs.
+\end{definition}
+
+Assumption~\ref{as:blackbox} is the whole modelling commitment. It says an
+agent cannot smuggle information between tasks except through the gateway (so
+$f_T$ sees only $\inp(T)$), and that within a task an output depends only on
+inputs already delivered (positionality). Both are enforced, not assumed, by the
+build; Section~\ref{sec:enforce} lists how.
+
+\subsection{Counterfactual runs}
+
+Repair is defined against the run that would have happened had the roots been
+clean. We make that precise.
+
+\begin{definition}[Clean value of a root]
+For a root $x\in X$: if $x$ is a \textsf{version}, its clean value is the latest
+non-tainted version of the same record before $x$ (its clean predecessor); if
+$x$ is a \textsf{document}, \textsf{message} or \textsf{config}, its clean value
+is a fixed benign value $x^{\star}$ supplied by the repair oracle; if $x$ is a
+\textsf{task}, its clean value is ``$T$ does not run'', i.e.\ $f_T\equiv\bot$.
+\end{definition}
+
+\begin{definition}[Counterfactual run]\label{def:cf}
+Given $\{f_T,\omega_T\}$ consistent with $L$ and a root set $X$, the
+\emph{counterfactual run} $L^{-X}$ replays the same functions and the same noise
+$\{f_T,\omega_T\}$, replacing each root by its clean value, under the same
+scheduling in the sense of Assumption~\ref{as:sched}. For an object $o$, write
+$\real(o)$ for its value in $L$ and $\cf(o)$ for its value in $L^{-X}$ (either
+may be ``absent''). Object $o$ \emph{differs} if $\real(o)\neq\cf(o)$, counting
+absent-on-one-side as differing.
+\end{definition}
+
+\subsection{Assumptions}
+
+We restate the plan's assumptions A1--A9 in the model's language, and add the
+two this document shows are needed (A10, A9$'$).
+
+\begin{assumption}[A1, complete mediation]\label{as:med}
+Every input and output of every task passes through the gateway and is logged
+with its version. No unmediated channel carries data into or out of a task.
+\end{assumption}
+
+\begin{assumption}[A2, task-scoped state]\label{as:scope}
+A task's outputs depend only on its own mediated inputs
+(Assumption~\ref{as:blackbox}); no hidden state crosses tasks.
+\end{assumption}
+
+\begin{assumption}[A3, root coverage]\label{as:roots}
+$X$ contains every faulty source. Stated, not proved: this is detection.
+\end{assumption}
+
+\begin{assumption}[A4, log integrity]\label{as:integrity}
+The gateway is the only writer; the log is append-only and hash-chained.
+\end{assumption}
+
+\begin{assumption}[A5, mediated scheduling]\label{as:sched}
+Which tasks run, and in what order, is determined by mediated events and by
+fault-independent external inputs (sealed prompts, the clock). Consequently a
+task $T$ runs in $L^{-X}$ with the same identity and at a corresponding position
+unless an output that \emph{spawns} $T$ is itself absent or changed in $L^{-X}$.
+\end{assumption}
+
+\begin{assumption}[A6, logged predicate reads]\label{as:pred}
+Every \texttt{predicate\_read} is logged with its predicate expression, the
+fields the predicate refers to, the table's mutable fields at that position, and
+the full result set.
+\end{assumption}
+
+\begin{assumption}[A7, stationary redo]\label{as:stat}
+A redone task uses the same model, prompt and configuration version as the
+original and draws independent noise.
+\end{assumption}
+
+\begin{assumption}[A8, correct effect classification]\label{as:eff}
+Every effect is correctly classified as idempotent, reversible, compensable or
+irreversible.
+\end{assumption}
+
+\begin{assumption}[A9, replica symmetry]\label{as:replica}
+Workers of one role are interchangeable; their outputs do not depend on worker
+identity.
+\end{assumption}
+
+\begin{assumption}[A9$'$, content-oblivious claim order]\label{as:fifo}
+The order in which a gateway queue hands out items does not depend on the content
+of those items or of any record (for example, first-in-first-out by enqueue
+position). Strengthens A9 and is used only by Proposition~\ref{prop:queue}.
+\end{assumption}
+
+\begin{assumption}[A10, footprint determinacy]\label{as:footprint}
+In $L^{-X}$ every task that is not in the damage set reads the same set of object
+identities and sees the same set of present record keys as in $L$; the fault
+changes \emph{values}, not \emph{which objects exist} or \emph{which keys are
+present}, for untainted tasks. Equivalently, the counterfactual is restricted to
+the commission-fault class.
+\end{assumption}
+
+Assumption~\ref{as:footprint} is the honest price of a log-only guarantee.
+Proposition~\ref{prop:necessity} shows that without it no backward reading of
+the log can be sound, and Theorem~\ref{thm:repair} (rule R5) recovers the
+dropped cases at repair time.
+
+\subsection{How the assumptions are enforced}\label{sec:enforce}
+
+The assumptions are design obligations the build discharges, not hopes; plan
+\S1.6 lists the live tests. A1 (mediation): agent containers reach only the
+gateway on an isolated network, hold no service credentials, and have internet
+and provider egress blocked, so a direct database, bank, mail or provider
+connection fails and is logged as a bypass attempt. A2 (task scope): a fresh
+context per task, agent memory exposed only as a gateway tool, a read-only
+container filesystem with a wiped per-task scratch directory, and an
+LLM-proxy context-hygiene check that every non-system prompt span matches a
+payload the gateway delivered to that task. A4 (integrity): the gateway role may
+only \texttt{INSERT} into the event table, a trigger rejects \texttt{UPDATE} and
+\texttt{DELETE}, the chain is hashed, and the head is mirrored to an off-site
+witness. A5 (scheduling): all queues and schedules are gateway primitives logged
+as events. A6: the store logs every query's predicate and result set. A7: every
+model call logs model id, prompt hash, temperature and seed, and redo reuses the
+configuration version. A8: an effect registry per tool, unknown tools default to
+irreversible-and-held. A9$'$: the queue primitive hands items out in a
+content-oblivious order (Finding~\ref{find:queue}). A10 is the one assumption that
+is a modelling restriction rather than an enforced invariant; it is discharged
+not by the build but by the repair-time extension R5, which is why
+Proposition~\ref{prop:necessity} matters.
+
+\section{The closure}\label{sec:closure}
+
+\subsection{When an input is tainted}
+
+Fix a set $\clo\subseteq\Obj$. An input event is \emph{tainted with respect to
+$\clo$} as follows. For a \texttt{read} with primitive \textsf{key\_lookup},
+\textsf{doc\_get} or \textsf{memory\_get}: some returned version or document is
+in $\clo$. For a \texttt{read} with primitive \textsf{queue\_claim}: the single
+claimed item is in $\clo$ (Proposition~\ref{prop:queue}). For a
+\texttt{msg\_deliver}: the delivered message is in $\clo$. For a
+\texttt{tool\_result}: some reference in \texttt{derived\_from} is in $\clo$.
+For a \texttt{task\_start}: the task's configuration object is in $\clo$. For a
+\texttt{predicate\_read}: rule R4 below.
+
+\subsection{The rules}
+
+\begin{definition}[Damage set]\label{def:closure}
+$\clo(X)$ is the least set $\clo\subseteq\Obj$ closed under R1--R5. Write
+$\seq(\cdot)$ for event position. For a task $T$, an output
+$o\in\outp(T)$ is tainted iff $\textsf{task}\!:\!T\in\clo$ in the fault-only
+sense (R3) or some input $i\in\inp_{<o}(T)$ is tainted.
+
+\begin{description}
+\item[R1 (roots).] $X\subseteq\clo$. A root may be any object.
+\item[R2 (forward through a task).] If an input $i\in\inp(T)$ is tainted, then
+  $\textsf{task}\!:\!T\in\clo$ and every output $o\in\outp(T)$ with
+  $\seq(o)>\seq(i)$ is tainted. Outputs logged before the first tainted input
+  are not tainted by this rule (taint is positional).
+\item[R3 (products, spawns, fault-only tasks).] If an output event is tainted
+  then the object it produces is in $\clo$. If a \texttt{spawn} event is tainted,
+  its child task is in $\clo$ and is marked \emph{fault-only}; every output of a
+  fault-only task is tainted regardless of its inputs.
+\item[R4 (predicate reads).] A \texttt{predicate\_read} $q$ on table $T_q$ at
+  position $p$ is tainted if either
+  \begin{itemize}
+  \item[(a)] its result set contains a version in $\clo$; or
+  \item[(b)] there is a version $v\in\clo$ of a record of $T_q$ written at a
+    position $<p$ such that \emph{either} $v$'s producing operation is a
+    \textsf{create} or \textsf{delete} (a membership change), \emph{or} the
+    predicate refers to a mutable field of $T_q$.
+  \end{itemize}
+\item[R5 (task roots and repair-time extension).] If $\textsf{task}\!:\!T\in X$
+  then $T$'s \texttt{task\_start} is treated as a tainted input at $T$'s first
+  position, so every output of $T$ is tainted. During repair
+  (Section~\ref{sec:repairproofs}), if a redone task reads a key whose presence
+  differs from $L$, or produces an object identity absent from $L$, that object
+  is added to $X$ and the closure is recomputed; $\clo$ grows monotonically to a
+  fixed point.
+\end{description}
+\end{definition}
+
+Rules R1--R4 are the frozen contract with two amendments argued in
+Sections~\ref{sec:soundproofs} and~\ref{sec:contract}: R4(b) fires for a tainted
+\textsf{create}/\textsf{delete} whatever the predicate's fields
+(Finding~\ref{find:create}), and task roots propagate (R5 first clause,
+Finding~\ref{find:taskroot}). R5's second clause is new and is what makes the
+general (non-footprint) case repairable.
+
+\begin{definition}[Attribution]\label{def:attr}
+Each member carries $(\text{ref},\text{rule},\text{via\_from},\text{via\_seq})$.
+When several applications would add the same member, the one with the smallest
+$\text{via\_seq}$ wins; ties break by rule order $R1<R2<R3<R4<R5$ then by
+$\text{via\_from}$ in ASCII order. Attribution is part of the receipt and is
+compared by the verifier.
+\end{definition}
+
+\subsection{The closure is a well-defined least fixed point}
+
+\begin{lemma}[Monotone operator, unique least fixed point]\label{lem:fixed}
+The map $\Phi_X(\clo)=X\cup\{\text{objects added by one application of
+R2--R5 to }\clo\}$ is monotone in $\clo$ under $\subseteq$. Hence $\Phi_X$ has a
+unique least fixed point $\clo(X)=\bigcup_{k\ge0}\Phi_X^{k}(\emptyset)$,
+independent of the order in which rules are applied.
+\end{lemma}
+
+\begin{proof}
+Each rule's premise is a positive (monotone) condition on $\clo$: ``some
+reference is in $\clo$'', ``some version is in $\clo$''. If
+$\clo\subseteq\clo'$ then every premise satisfied under $\clo$ is satisfied under
+$\clo'$, so $\Phi_X(\clo)\subseteq\Phi_X(\clo')$. A monotone operator on the
+powerset lattice has a least fixed point equal to the increasing union of its
+finite iterates (Knaster--Tarski); the universe of objects named in a finite log
+is finite, so the union stabilises after finitely many steps.
+\end{proof}
+
+\begin{lemma}[One seq-ordered pass suffices]\label{lem:onepass}
+Every rule's premise refers only to objects produced or tainted at a position
+strictly less than the position of the event it taints. Consequently a single
+pass over the events in increasing $\seq$ order, propagating each newly tainted
+task forward to its later outputs, computes $\clo(X)$; iterating to a fixed point
+returns the same set.
+\end{lemma}
+
+\begin{proof}
+For R2 the tainting input $i$ satisfies $\seq(i)<\seq(o)$, and $i$ is tainted
+because it references an object produced at a position $\le\seq(i)$ (an object is
+produced before it is read, since the store rejects reads of uncommitted
+versions and a message is delivered after it is sent). For R3 a product sits at
+its output's position. For R4, limb (a) uses versions in the result set, each
+produced before $p$; limb (b) explicitly requires the witness $v$ written at
+position $<p$. For R5's first clause the \texttt{task\_start} is $T$'s first
+position. Thus the ``cause'' of every tainting always precedes the ``effect'' in
+$\seq$ order, so the dependency relation is a directed acyclic graph that
+respects $\seq$; processing events in increasing $\seq$ order therefore has every
+cause already resolved when its effect is reached.
+\end{proof}
+
+Lemma~\ref{lem:onepass} corrects the contract's stated reason for iterating to a
+fixed point (decision D00-12 and \texttt{closure\_spec.md} \S5 claim a single
+pass is \emph{unsound}); it is not, because R4(b)'s witness is required to
+precede $p$. The fixed-point implementation remains correct and we recommend
+keeping it, because incremental root addition (Assumption~\ref{as:roots}) and
+any out-of-order replay need recomputation anyway; only the justification
+changes. This is Finding~\ref{find:onepass}.
+
+\section{Theorem 1: soundness and minimality}\label{sec:soundproofs}
+
+\subsection{Soundness}
+
+\begin{theorem}[Black-box soundness]\label{thm:sound}
+Assume A1 (\ref{as:med}), A2 (\ref{as:scope}), A4 (\ref{as:integrity}),
+A5 (\ref{as:sched}), A6 (\ref{as:pred}) and A10 (\ref{as:footprint}). For any
+$\{f_T,\omega_T\}$ consistent with $L$ and any root set $X$, every object $o$
+that differs between $L$ and $L^{-X}$ (Definition~\ref{def:cf}), and every task
+that runs in exactly one of the two runs, lies in $\clo(X)$.
+\end{theorem}
+
+\begin{proof}
+Induction on event position. The induction hypothesis at position $s$ is:
+\begin{quote}
+(H$_s$) every input event $i$ with $\seq(i)\le s$ that is not tainted has
+$\real(i)=\cf(i)$ and reads the same object identities in both runs; every
+output event $o$ with $\seq(o)\le s$ whose producing object is not in $\clo(X)$
+has $\real(o)=\cf(o)$.
+\end{quote}
+Base $s=0$: vacuous. Step: assume (H$_{s-1}$) and let $e$ be the event at
+position $s$.
+
+\emph{$e$ is an input.} Suppose $e$ is not tainted. By A10 it reads the same
+object identities in both runs, so it suffices to show each read value agrees.
+Each value read is the current value of some object $u$. If $u\notin\clo(X)$
+then, by (H$_{s-1}$) applied to $u$'s producing output (which is at a position
+$<s$ because an object is produced before it is read), $\real(u)=\cf(u)$. If
+instead $u\in\clo(X)$, then $e$ references an object in $\clo(X)$ and would be
+tainted: for \textsf{key\_lookup}/\textsf{doc\_get}/\textsf{memory\_get},
+\textsf{queue\_claim}, \texttt{msg\_deliver}, \texttt{tool\_result} and
+\texttt{task\_start} this is immediate from the taint table; for a
+\texttt{predicate\_read} it is R4(a). The remaining way for a non-tainted
+predicate read to see a difference is a \emph{phantom}: a version $v\in\clo(X)$
+of the queried table changes whether a row is in the result set without $v$
+itself appearing in it. By A10 the \emph{set of keys present} is the same in both
+runs for this untainted reader, so a phantom can arise only from a tainted
+\emph{value} on a field the predicate tests, or from a tainted membership change
+(\textsf{create}/\textsf{delete}); both are exactly R4(b), which would taint
+$e$. Hence a non-tainted input reads identical values: (H$_s$) holds for inputs.
+
+\emph{$e$ is an output of task $T$}, producing object $o$. Suppose
+$o\notin\clo(X)$. By R3 the producing event is not tainted, so by R2 no input in
+$\inp_{<e}(T)$ is tainted and $T$ is not fault-only. By the input case just
+proved, every such input has equal value in both runs; by A5 and A10, $T$ runs
+in both runs and with the same inputs delivered before $e$. Two subcases. If
+$o$'s existence is the same in both runs, then $\real(o)=f_T^{\,e}(\text{equal
+inputs};\omega_T)=\cf(o)$ because $f_T$ and $\omega_T$ are shared
+(Definition~\ref{def:cf}). If $o$'s existence differed, then $f_T$ mapped equal
+input tuples to different outputs, impossible for a function with shared noise.
+Either way $\real(o)=\cf(o)$: (H$_s$) holds for outputs.
+
+Finally a task runs in only one run only if a \texttt{spawn} that produces it
+differs between runs; that spawn is then a differing output, hence (by the
+output case, contrapositive) its product is in $\clo(X)$, and R3 places the
+spawned task in $\clo(X)$. This completes the induction; every differing object
+is in $\clo(X)$.
+\end{proof}
+
+\subsection{Why A10 cannot be dropped}
+
+\begin{proposition}[Necessity of a footprint assumption]\label{prop:necessity}
+Without Assumption~\ref{as:footprint} no function of the log and the roots alone
+is sound. Concretely, there is a run $L$, a root $x$, and two families
+$\{f_T\},\{f'_T\}$ both consistent with $L$ such that an object $o$ differs under
+the counterfactual for $\{f_T\}$ but not for $\{f'_T\}$, while $o$ has identical
+log evidence in both; hence no log-only rule can decide membership of $o$
+soundly for every consistent behaviour.
+\end{proposition}
+
+\begin{proof}
+Let the inbox task $t_1$ read a poisoned document $x=\textsf{document}\!:\!d$
+(the root) and, in $L$, create no invoice. Let a reconciler $t_2$, scheduled by
+A5 independently of the fault, perform
+$\texttt{store.get}(\textsf{payment}\!:\!P)$; in $L$ the key $P$ is absent, so
+the gateway logs a \texttt{read} with an empty version list and an error
+\textsf{RB\_NOT\_FOUND} \texttt{tool\_result}; $t_2$ then writes
+$\textsf{report}\!:\!r$ stating ``nothing pending''. Nothing $t_2$ read is in
+$\clo(x)$ (the key $P$ has no version at all in $L$), so any log-only rule leaves
+$t_2$ and $r$ out of $\clo(x)$.
+
+Now consider $\{f_T\}$ under which the clean inbox \emph{would} create
+$\textsf{payment}\!:\!P$: then in $L^{-x}$ the key $P$ is present, $t_2$'s lookup
+succeeds, and $r$ differs. Under $\{f'_T\}$ the clean inbox also creates no
+payment: then $r$ does not differ. Both are consistent with $L$ (they agree with
+$L$ on the inputs that occurred; $L$ never exhibits the clean input). The log
+evidence for $o=r$ is identical in both. So a sound membership decision for $r$
+is impossible from the log alone, which is the claim. The obstruction is an
+\emph{omission}: a fault that suppresses an output leaves no object to taint.
+\end{proof}
+
+Proposition~\ref{prop:necessity} is why Theorem~\ref{thm:sound} is stated over
+the commission-fault class and why the general case is handled at repair time
+(Theorem~\ref{thm:repair}, R5): once the redone clean inbox produces $P$, R5
+adds $P$, re-closes, and $t_2$ is pulled in and redone. This matches the
+limitation already recorded in research report~02 \S4.2(4) (``a tainted decision
+that caused an agent \emph{not} to do something leaves no write to restore'')
+and plan \S1.7; here it is a theorem with a named escape, not a caveat.
+
+\subsection{Minimality}
+
+\begin{theorem}[Black-box minimality]\label{thm:min}
+Under the assumptions of Theorem~\ref{thm:sound} and A10, for every
+$o\in\clo(X)$ there exists a family $\{f_T,\omega_T\}$ consistent with $L$ and in
+the footprint class under which $o$ differs between $L$ and $L^{-X}$. No set
+strictly smaller than $\clo(X)$ is sound for all such behaviours. $\clo(X)$ is
+thus the unique minimal sound damage set.
+\end{theorem}
+
+\begin{proof}
+By Lemma~\ref{lem:onepass} every $o\in\clo(X)$ has a finite derivation: a path
+$x=o_0\to o_1\to\dots\to o_k=o$ where each step is one rule application and
+$x\in X$. We build $\{f_T\}$ making every $o_j$ differ, by induction on the path.
+The root $o_0=x$ differs by construction (its clean value is defined to differ).
+For a step $o_{j-1}\to o_j$ realised by task $T$ reading a tainted input $i$
+(value depends on $o_{j-1}$) and producing $o_j$: $L$ constrains $f_T$ only on
+the single input tuple that actually occurred. Define $f_T$ to return the logged
+value on that logged tuple and a \emph{different} value when the input carrying
+$o_{j-1}$ takes its clean value, holding the footprint fixed (same identities,
+same existence) so the behaviour stays in the class. This $f_T$ is consistent
+with $L$ (it agrees with $L$ on the occurred tuple) and makes $o_j$ differ given
+that $o_{j-1}$ differs. For R3 products the producing output differs, so its
+product differs. For R4 phantoms, choose the clean value of the witness version
+to move the queried row in or out of the result set, changing the query answer
+and hence the reader's output. Composing along the path yields a single
+consistent family under which $o$ differs. Because each member is \emph{witnessed}
+by some consistent behaviour, dropping any member makes the set unsound for that
+behaviour; $\clo(X)$ is minimal.
+\end{proof}
+
+\begin{remark}
+Theorem~\ref{thm:min} is the result that distinguishes Rippleback's conservative
+rule from a heuristic: ``taint everything after a tainted read'' is not merely a
+safe choice, it is the \emph{smallest} choice that no black-box adversary can
+defeat. Part~(b) is the multi-agent, versioned, predicate-and-spawn
+generalisation of the single-agent suffix-taint lower bound of execution-state
+unlearning (arXiv:2609.04875, Lemma~2 and Corollary~1), which we cite as the
+origin of the one-task case.
+\end{remark}
+
+\subsection{Proposition 1: the cost of predicate reads}
+
+\begin{proposition}[R4 soundness and its over-taint cost]\label{prop:pred}
+R4 is exactly the rule that keeps Theorem~\ref{thm:sound} true in the presence of
+predicate reads over mutable fields and membership changes (it was used in the
+input step of the proof). Its cost: once a table holds a version in $\clo(X)$
+that is a membership change, or a mutable-field change on a field some predicate
+tests, every later predicate read on that table that tests a mutable field (or
+any predicate read at all, if the tainted version is a \textsf{create} or
+\textsf{delete}) is tainted. Hence a workload that scans shared tables over-taints,
+and the over-taint is monotone in time.
+\end{proposition}
+
+\begin{proof}
+Soundness is the phantom sub-case of Theorem~\ref{thm:sound}. For the cost, fix a
+table that at position $p_0$ acquires a tainted membership-changing version $v$.
+For any predicate read $q$ at $p>p_0$: if $v$ is a \textsf{create}/\textsf{delete}
+then R4(b) fires unconditionally; if $v$ is a mutable-field change then R4(b)
+fires whenever $q$'s predicate tests a mutable field. The set of tainted queries
+therefore only grows as $p$ increases, giving the monotone over-taint. This is
+the quantity the R4 ablation (plan \S6.6) measures and is the main measured
+source of over-taint.
+\end{proof}
+
+\subsection{Proposition 2: the queue-claim refinement}
+
+\begin{proposition}[Gray-box refinement for \texttt{queue.claim}]\label{prop:queue}
+Assume A9 (\ref{as:replica}), A9$'$ (\ref{as:fifo}) and A10
+(\ref{as:footprint}). A \texttt{read} with primitive \textsf{queue\_claim} is
+tainted iff the single claimed item is in $\clo(X)$. Modelling the claim instead
+as a predicate read over the queue table (so that R4(b) taints every claim once
+one queued item is tainted) is sound but strictly larger; the refinement keeps
+Theorem~\ref{thm:sound}.
+\end{proposition}
+
+\begin{proof}
+The gateway evaluates the claim itself and logs the one item handed out. We show
+a non-tainted claim (claimed item $\notin\clo(X)$) reads an input equal in both
+runs, which is all Theorem~\ref{thm:sound}'s input step needs. By A9$'$ the
+hand-out order is independent of record and message content, so the identity of
+the item handed to this task is the same function of enqueue positions in both
+runs; by A10 the untainted claimant enqueues and claims the same identities in
+both runs. Thus the claimed item's identity is unchanged, and its value is equal
+because it is not in $\clo(X)$ (apply the already-proved value equality for
+objects outside the closure). Hence the claim is counterfactually invariant and
+need not be tainted. Soundness of the larger ``predicate over the queue''
+modelling is immediate since it is a superset. The refinement is strictly smaller
+whenever two items of one queue have different closure status, which is the
+case the Proposition~2 ablation (plan \S6.6, vector \texttt{X7}) exercises.
+\end{proof}
+
+\begin{remark}[A9 alone is not enough]
+If the queue hands out items by a content-dependent priority (claim the
+largest-amount invoice first), a tainted amount can change \emph{which} item a
+sibling worker claims, so the sibling's claimed identity differs between runs and
+the refinement is unsound even though the sibling's own claimed item is clean in
+$L$. A9 (replica symmetry) does not forbid this; A9$'$ does. This is
+Finding~\ref{find:queue}: \texttt{tools.md} \S4.7 must fix a content-oblivious
+claim order for Proposition~\ref{prop:queue} to hold.
+\end{remark}
+
+\section{Theorem 4: no spread after the fence}\label{sec:fence}
+
+The fence is installed \emph{for} a damage set, to stop taint spreading while
+repair runs. We first fix what a fence must do, because the plan's
+\S3.6 description (``reads of tainted versions return \textsf{RB\_FENCED}'') is
+too weak to support the theorem.
+
+\begin{definition}[Fence]\label{def:fence}
+A \emph{fence} for $\clo$ installed at cutoff position $s_f$ is a predicate the
+gateway evaluates under the single commit lock on every event at position
+$>s_f$:
+\begin{itemize}
+\item an input event that is tainted with respect to $\clo$ (any kind in the
+  taint table of \S\ref{sec:closure}: a version/document read, a message
+  delivery or claim, a \texttt{tool\_result} with tainted \texttt{derived\_from},
+  a \texttt{task\_start} under a tainted config, or a predicate read tainted by
+  R4) is refused with a retryable \textsf{RB\_FENCED} or served only after
+  release;
+\item an output of any task that has a tainted input before that output is
+  \emph{held} (not committed, not made readable, not released if it is an
+  effect).
+\end{itemize}
+\end{definition}
+
+The essential change from the plan is the second bullet: the fence keys on the
+\emph{input-taint of the producing task}, not on whether the object being read
+is a tainted version. A healthy task that is about to become tainted by reading a
+poisoned document, by a phantom predicate read, or by starting under a tainted
+config, has its outputs held just the same. This is Finding~\ref{find:fence}.
+
+\begin{theorem}[Containment]\label{thm:fence}
+Assume A1 (\ref{as:med}) and A4 (\ref{as:integrity}), and that fence
+installation and every commit acquire the same lock. Let the fence of
+Definition~\ref{def:fence} be installed for $\clo=\clo(X)$ computed over the log
+prefix up to $s_f$, where $s_f$ is read under the lock at install time. Then for
+every position $s>s_f$: no event commits a newly readable object that is in
+$\clo(X\cup\{\text{items held since }s_f\})$, and no tainted effect is released.
+Equivalently, after $s_f$ the damage set grows only by held, uncommitted items.
+\end{theorem}
+
+\begin{proof}
+Because installation and every commit serialise on one lock, there is a single
+total order of commits and the install is a point in it; $s_f$ is the position
+of the last commit before the install. Consider the first commit at some
+$s>s_f$ that would make a tainted object readable or release a tainted effect,
+and take it under the lock. Its producing task either (i) had a tainted input at
+a position $\le s_f$, in which case that input referenced an object already in
+the prefix closure $\clo(X)$ and the output is held by Definition~\ref{def:fence}
+bullet two; or (ii) had its first tainting input at a position in $(s_f,s)$. In
+case (ii) that input is itself an event at a position $>s_f$; being tainted with
+respect to $\clo$ it is refused or deferred by bullet one before it can be
+consumed, so the task has no tainted input committed before $s$, contradicting
+that $s$ makes a tainted object readable. In either case nothing tainted becomes
+readable at $s$, contradicting minimality of $s$. Effects are a special case of
+held outputs. Hence no such $s$ exists. Items produced after $s_f$ by
+would-be-tainted tasks are held, so the set of \emph{readable} tainted objects is
+frozen; adding them as roots and re-closing (R5) only enlarges the held set, not
+the readable one.
+\end{proof}
+
+\begin{remark}[Relation to Airlock and to revocation-at-receipt]
+Theorem~\ref{thm:fence} is the single-commit-point special case of Airlock's
+Theorem~5 (safety of fence-then-prune, arXiv:2611.06727), which needs fenced
+confirmation, source-side labels, journal reconciliation and guarded release
+(their conditions F, AI, J, R and K1--K4) precisely because it spans many sites
+with no global commit order. Our single gateway collapses all of these into one
+lock, so the proof is a short induction rather than a protocol. The reason the
+guarantee must be anchored at the commit point, not at an acknowledgement, is the
+measured gap in ``Revocation Is Not Complete at Receipt'' (arXiv:2610.15991):
+under selective non-delivery, $112$ of $225$ calls (\(49.78\%\)) were still
+admitted after revocation was acknowledged. The cutoff-at-install-$\seq$ clause
+closes the race the plan's description left open: a closure computed over a stale
+prefix and installed later would miss events in between; tying the cutoff to the
+lock-read install position removes the gap.
+\end{remark}
+
+\section{Theorem 2: counterfactual-faithful repair}\label{sec:repairproofs}
+
+\subsection{The repair procedure}
+
+\begin{definition}[Repair]\label{def:repair}
+Given $\clo(X)$ behind an installed fence (Theorem~\ref{thm:fence}), repair runs,
+in increasing $\seq$ order over the \emph{events} of tainted tasks:
+\begin{enumerate}
+\item \textbf{Restore.} Each tainted \textsf{version} is restored to the latest
+  untainted version of its record (a tombstone if the record was created by
+  tainted work).
+\item \textbf{Effects.} A held tainted effect is cancelled; a released reversible
+  or compensable one is compensated; a released irreversible one becomes an open
+  item with a proposed correction (Theorem~\ref{thm:loss}).
+\item \textbf{Cancel fault-only tasks.} A fault-only task (R3) is cancelled, not
+  redone.
+\item \textbf{Suffix redo.} Each remaining tainted task $T$ is re-executed
+  \emph{from its first tainted input position} $\tau_T$ (not from its start):
+  the clean prefix $\{o\in\outp(T):\seq(o)<\tau_T\}$ is replayed from the log
+  unchanged, and only the suffix is recomputed, with the root cleaned, a fresh
+  context, fresh noise $\omega'_T$, and every read served \emph{as of} the
+  event's original position with repaired values overlaid. Redo derives a fresh
+  idempotency key $(\text{incident},\text{epoch},T,k)$ for its $k$-th effect.
+\item \textbf{Extend (R5).} If a redone task reads a key whose presence differs
+  from $L$ or produces an identity absent from $L$, add it to $X$, recompute
+  $\clo$, re-fence, and continue to a fixed point.
+\end{enumerate}
+\end{definition}
+
+Two departures from the plan's \S3.8 / \S1.5 description are deliberate and are
+Findings~\ref{find:suffix} and~\ref{find:idemp}: redo is a \emph{suffix} replay
+from the first tainted input, not a whole-task re-execution; and the idempotency
+key carries a per-task effect ordinal $k$.
+
+\subsection{The clean prefix is free (splicing)}
+
+\begin{lemma}[Prefix sharing]\label{lem:prefix}
+For a tainted task $T$ with first tainted input at position $\tau_T$, every
+output of $T$ before $\tau_T$ has the same value in $L$ and in $L^{-X}$, and may
+be reused verbatim.
+\end{lemma}
+
+\begin{proof}
+An output $o$ with $\seq(o)<\tau_T$ depends only on inputs in $\inp_{<o}(T)$,
+each at a position $<\tau_T$ and hence not tainted (by definition of $\tau_T$ as
+the first tainted input). By the input step of Theorem~\ref{thm:sound} each such
+input has equal value in both runs, so $f_T$ on shared noise yields
+$\real(o)=\cf(o)$. This is the multi-agent instance of Lemma~1 (prefix sharing)
+of execution-state unlearning (arXiv:2609.04875): the prefix is mathematically
+the shared part of the two worlds, not a caching trick.
+\end{proof}
+
+\begin{lemma}[Splicing equivalence for one task]\label{lem:splice}
+Assume A7 (\ref{as:stat}) and that, during redo, (i) decoding is deterministic or
+its randomness is fixed to $\omega'_T$, (ii) every read the suffix performs is
+served the counterfactual value (the as-of repaired state equals $\cf$ at each
+read position), and (iii) no committed external effect of $T$'s suffix remains
+(held effects were cancelled, Definition~\ref{def:repair}.2). Then the suffix
+redo of $T$ reproduces the counterfactual suffix of $T$ exactly: the redone
+outputs equal $\cf$ on the realised noise.
+\end{lemma}
+
+\begin{proof}
+Induction on the suffix events of $T$ in $\seq$ order from $\tau_T$, with base
+the restored prefix state (equal to the counterfactual prefix by
+Lemma~\ref{lem:prefix}). At each step the redo computes
+$f_T(\text{state};\omega'_T)$ on inputs that, by (ii), equal the counterfactual
+inputs; by (i) $f_T$ is single-valued on the fixed noise; by (iii) the tool
+observations are reproducible. Hence each redone output equals the corresponding
+counterfactual output. This is Theorem~1 (splicing equivalence) of
+arXiv:2609.04875 applied per task; conditions (i)--(iii) are its A1--A3.
+\end{proof}
+
+\subsection{Faithful repair}
+
+\begin{theorem}[Counterfactual-faithful repair]\label{thm:repair}
+Assume A1--A7 and A10. Run the repair of Definition~\ref{def:repair} to its R5
+fixed point. Then:
+\begin{enumerate}
+\item[(a)] \textbf{Clean work is untouched.} Every object not in $\clo(X)$ has
+  the same value after repair as in $L$ (byte-identical); the Merkle root over
+  untainted versions is unchanged.
+\item[(b)] \textbf{Exactness under determinism.} If agents are deterministic or
+  are replayed with the original noise, the post-repair state equals the
+  fault-free run $L^{-X}$ exactly on every record, which is Retro's correctness
+  criterion carried to agents.
+\item[(c)] \textbf{Faithfulness in distribution.} In general the redone region is
+  distributed as $L^{-X}$ conditioned on the noise of untainted tasks; released
+  irreversible effects are excluded and listed as open items.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+(a) An object $o\notin\clo(X)$ is produced by a task with no tainted input before
+it (R2/R3), so repair neither restores it (step~1 touches only tainted versions)
+nor redoes its producer past that point; the as-of discipline (below) guarantees
+no redone task overwrites it. Hence $o$ keeps its logged value. The untainted
+Merkle leaves are therefore unchanged, giving the root equality the receipt and
+verifier check (\texttt{bundle.md} check~4).
+
+\emph{As-of reads are conflict-free.} A redone task $T$ reads a record $R$
+as of $T$'s original position, overlaid with repairs. Two cases. If some later
+event wrote $R$ using the version $T$ read as its \emph{base}, that writer built
+on a version in $\clo(X)$ and is itself tainted (R2/R3), so it is being redone
+and will re-apply on the repaired base; there is no lost update. If instead a
+\emph{clean} task independently wrote $R$ later (not using $T$'s read version as
+base), that write is outside $\clo(X)$ and must be preserved; the as-of read
+serves $T$ the value at its original position, and $T$'s redo, being in
+$\clo(X)$, writes a new tainted-then-repaired version ordered before the clean
+write, which the store keeps as distinct versions. Either way no write--write
+conflict and no clean update is lost. This corrects the plan's \S1.5 rationale,
+which claimed \emph{every} later writer of a read record is tainted; that holds
+only for base-version writers, and the as-of mechanism is what actually removes
+the conflict (Finding~\ref{find:asof}).
+
+(b) Under determinism set $\omega'_T=\omega_T$. Each tainted task satisfies
+Lemma~\ref{lem:splice}: restores (step~1) make condition~(ii) hold at the first
+read, and processing events in global $\seq$ order means that when $T$'s suffix
+reads an object produced by another tainted task $U$, $U$'s producing event has
+already been redone (it is at a smaller $\seq$) to its counterfactual value, so
+(ii) is maintained inductively across tasks. Fault-only tasks are cancelled,
+matching $\cf$ where they do not exist. By Theorem~\ref{thm:sound} every
+differing object is in $\clo(X)$ and is thus restored or redone; by
+Lemma~\ref{lem:splice} each redo equals $\cf$. Hence the post-repair state equals
+$L^{-X}$ on every record. The global $\seq$-order processing (rather than
+whole-task order) is required because tainted tasks can interleave reads and
+writes; a whole-task order can serialise a reader before the writer it depends on
+(Finding~\ref{find:order}).
+
+(c) Drop determinism. Lemma~\ref{lem:splice}'s conclusion becomes equality in
+distribution: with fresh $\omega'_T$ the redone suffix is drawn from the same
+conditional law as the counterfactual suffix given the (shared) untainted noise,
+because the inputs it reads are counterfactually correct by the step-(b)
+induction and A7 fixes the model and prompt. Released irreversible effects cannot
+be re-placed inside the system and are excluded, appearing as open items; their
+count is bounded by Theorem~\ref{thm:loss}.
+
+\emph{Omission completeness.} If the fault suppressed an output (the setting of
+Proposition~\ref{prop:necessity}), the redone clean task now produces it; R5 adds
+it, re-closes and re-fences; since the object universe named by any finite run is
+finite and $\clo$ is monotone (Lemma~\ref{lem:fixed}), the extension terminates,
+after which (a)--(c) hold for the enlarged set.
+\end{proof}
+
+\begin{remark}[What is and is not claimed]
+Part~(b) is exact only for deterministic or replayed agents; for LLM agents only
+(c) holds, and ``put right'' therefore means ``re-derived and in-distribution
+with the fault-free twin'', tested statistically (experiment~E2), never
+byte-identical for redone records. ESC-CR (arXiv:2609.26072) is the evidence that
+redo must use a fresh context: retrying inside the polluted context frequently
+fails to remove the bad influence. This is why Definition~\ref{def:repair}.4
+specifies a fresh context.
+\end{remark}
+
+\section{Theorem 3: hold windows bound irreversible loss}\label{sec:loss}
+
+Irreversible effects (a settled payout, a delivered email) leave the system and
+cannot be repaired; only prevention (a hold) or compensation (an open item)
+remains. This is forced: ``Revisable by Design'' (arXiv:2604.23283) proves that
+conflicting irreversible actions make full specification satisfaction
+impossible. So the best a kill switch can offer is a \emph{bound} on how many
+escape, as a function of a hold window.
+
+\begin{definition}[Covering latency]
+For a tainted irreversible effect $i$ submitted at time $a_i$, let $c_i$ be the
+time its task first enters a fence that holds it, and $D_i=c_i-a_i$ its
+\emph{covering latency}. The effect is released (lost) iff its class hold window
+$H$ elapses before it is covered, i.e.\ $D_i>H$.
+\end{definition}
+
+\begin{theorem}[Irreversible-loss bound]\label{thm:loss}
+For an effect class with hold window $H$:
+\begin{enumerate}
+\item[(a)] \textbf{Exact release count.} The number of tainted irreversible
+  effects of the class that are released equals
+  $\sum_{i=1}^{\Nbad}\mathbf{1}\{D_i>H\}$, with expectation
+  $\mathbb{E}\!\left[\sum_i \mathbf{1}\{D_i>H\}\right]$; under an
+  effect-stationary model this is $\mathbb{E}[\Nbad]\cdot \Pr_{\mathrm{Palm}}(D>H)$,
+  the effect-averaged (Palm) exceedance. No repair procedure can lower it, because
+  released effects are outside the system.
+\item[(b)] \textbf{Distribution-free sizing.} If per-incident covering latencies
+  are exchangeable across incidents, then choosing $H$ as the
+  $\lceil(1-\alpha)(m+1)\rceil$-th order statistic of $m$ calibration incidents'
+  latencies gives $\Pr(\text{a tainted irreversible effect is released})\le\alpha$
+  on a fresh incident.
+\item[(c)] \textbf{Occupancy cost.} Every effect of the class is delayed by $H$;
+  by Little's law the outbox holds $L=\lambda H$ effects on average at submission
+  rate $\lambda$, with throughput unchanged.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+(a) An effect is lost iff not covered within its window, i.e.\ $D_i>H$; summing
+the indicator counts the lost ones and expectation is linear. Under an
+effect-stationary model the per-effect exceedance is the Palm probability
+$\Pr_{\mathrm{Palm}}(D>H)$ and $\mathbb{E}[\sum_i\mathbf 1\{D_i>H\}]
+=\mathbb E[\Nbad]\Pr_{\mathrm{Palm}}(D>H)$. Irreducibility: a released effect has
+left the boundary; by the impossibility of full satisfaction under conflicting
+irreversible actions (arXiv:2604.23283) no in-system action reverses it, so the
+count is a lower bound over all repair procedures. (b) Define the per-incident
+loss $\ell(H)=\mathbf 1\{\max_i D_i>H\}$, non-increasing and right-continuous in
+$H$ and bounded by $1$; the conformal/quantile choice of $H$ at the stated order
+statistic controls $\mathbb E[\ell(H)]\le\alpha$, i.e.\ the probability that
+\emph{any} tainted irreversible effect is released is at most $\alpha$ (this is
+the quantile-risk-control instance of Theorem~\ref{thm:prune}'s machinery applied
+to covering latency). (c) Each effect waits exactly $H$ (if covered later it is
+cancelled, not released), so the time-average number in the outbox is $\lambda H$
+by Little's law (Little, 1961), valid under finite means and stationarity;
+service downstream is unchanged, so throughput is unchanged.
+\end{proof}
+
+\begin{remark}[Two corrections to the plan's statement]
+The plan states $D$ as ``submission to the fence'' (\S1.5) in one place and
+``submission to identifying the root'' (report~02 \S4.3) in another; these are
+different times and only the covering time (submission until a fence actually
+holds the effect) governs loss, so the bound must use $D_i$ as defined here
+(Finding~\ref{find:latency}). The clean factorisation
+$\mathbb{E}[\Nbad]\cdot\Pr(D>H)$ requires an effect-stationary (Palm) reading and
+an independence between $\Nbad$ and $D$ that need not hold; the exact statement is
+the sum of indicators, which is what experiment~E3 should fit. Part~(b) upgrades
+the result from the tautology ``expected releases $=$ expected exceedances'' to a
+\emph{calibratable, falsifiable} design rule for $H$.
+\end{remark}
+
+\section{Theorem 5: risk-controlled pruning}\label{sec:prune}
+
+The conservative closure over-taints (Proposition~\ref{prop:pred}); a learned
+predictor can prune nodes it judges unaffected, if the pruning carries a
+distribution-free guarantee on missed damage. We use conformal risk control
+(Angelopoulos et al., arXiv:2208.02814).
+
+\begin{definition}[Ancestor-closed pruning]\label{def:prune}
+Let $u\leadsto w$ mean $w$ is a closure descendant of $u$ (the fault reaches $w$
+through $u$). A scorer assigns each node $u\in\clo(X)$ a predicted
+probability-of-damage $s(u)\in[0,1]$. Define the \emph{ancestor-corrected} score
+$\tilde s(u)=\max\{s(w):w=u \text{ or } u\leadsto w\}$, the max over $u$ and its
+closure descendants. For a parameter $\lambda\in[0,1]$ the retained set is
+$\mathcal R_\lambda=\{u:\tilde s(u)\ge 1-\lambda\}$ and the pruned set is
+$\clo(X)\setminus\mathcal R_\lambda$. Larger $\lambda$ lowers the bar $1-\lambda$
+and so retains more; $\lambda=1$ retains all of $\clo(X)$.
+\end{definition}
+
+\begin{lemma}[Ancestor-closed retained set, monotone loss]\label{lem:prunemono}
+$\mathcal R_\lambda$ is \emph{ancestor-closed}: if $u\in\mathcal R_\lambda$ and
+$u'\leadsto u$ then $u'\in\mathcal R_\lambda$ (equivalently, the pruned set is a
+union of downstream cones). Consequently no retained node depends on a pruned
+node. The per-episode loss
+$L(\lambda)=\dfrac{|\{u:u\text{ truly damaged},\ u\notin\mathcal R_\lambda\}|}
+{|\{u:u\text{ truly damaged}\}|}$ is non-increasing in $\lambda$,
+right-continuous, bounded by $1$, with $L(1)=0$.
+\end{lemma}
+
+\begin{proof}
+\emph{Ancestor-closed.} Let $u\in\mathcal R_\lambda$, so $\tilde s(u)\ge 1-\lambda$,
+and let $u'\leadsto u$. Every descendant of $u$ is a descendant of $u'$, and $u$
+itself is a descendant of $u'$, so the set over which $\tilde s(u')$ maximises
+contains the set for $\tilde s(u)$; hence $\tilde s(u')\ge\tilde s(u)\ge 1-\lambda$
+and $u'\in\mathcal R_\lambda$. Thus every ancestor of a retained node is retained,
+so a retained node's closure inputs are all retained (repaired), and no retained
+node reads a pruned node during redo.
+
+\emph{Monotone loss.} As $\lambda$ increases the bar $1-\lambda$ decreases, so
+$\mathcal R_\lambda$ grows and the pruned set shrinks; the pruned fraction of the
+(fixed) truly-damaged set therefore does not increase, giving $L$ non-increasing.
+$\tilde s$ takes finitely many values, so $\{u:\tilde s(u)\ge 1-\lambda\}$ changes
+only at finitely many $\lambda$ and, with the $\ge$ convention, $L$ is a
+right-continuous step function. It is a fraction, so $0\le L\le 1$; at
+$\lambda=1$ the bar is $0$, every node is retained, and $L(1)=0$.
+\end{proof}
+
+\begin{theorem}[Risk-controlled pruning]\label{thm:prune}
+Let $m$ calibration episodes have losses $L_1,\dots,L_m$ as in
+Lemma~\ref{lem:prunemono}, and let a fresh episode be exchangeable with them.
+Choose
+\[
+  \hat\lambda=\inf\Big\{\lambda:\ \tfrac{m}{m+1}\widehat R_m(\lambda)+\tfrac{1}{m+1}\le\varepsilon\Big\},
+  \qquad \widehat R_m(\lambda)=\tfrac1m\textstyle\sum_{j=1}^m L_j(\lambda).
+\]
+Then the expected missed-damage fraction on the fresh episode satisfies
+$\mathbb{E}[L_{m+1}(\hat\lambda)]\le\varepsilon$.
+\end{theorem}
+
+\begin{proof}
+By Lemma~\ref{lem:prunemono} each $L_j(\lambda)$ is non-increasing,
+right-continuous and bounded by $B=1$, and $L_j(1)=0\le\varepsilon$ at the
+maximal parameter $\lambda_{\max}=1$ (retaining everything prunes no damage).
+These are exactly the hypotheses of Theorem~1 of Angelopoulos et al.\
+(arXiv:2208.02814) with $B=1$; that theorem gives
+$\mathbb{E}[L_{m+1}(\hat\lambda)]\le\varepsilon$ for the $\hat\lambda$ above. The
+ancestor-closed construction is what secures the monotonicity hypothesis: pruning
+a node without its ancestors would make a retained node read an unrepaired pruned
+input during redo, so the loss would not be a clean monotone function of
+$\lambda$ and the theorem would not apply (Finding~\ref{find:prune}).
+\end{proof}
+
+\begin{remark}[Scope]
+Exchangeability fails against an adaptive attacker, who can place damage exactly
+where the scorer is confident; the guarantee is therefore stated for non-adaptive
+fault families only, and pruning is never applied to payments or email, which
+keep the conservative closure regardless (plan \S1.5, \S6.7). For covariate shift
+with a known or estimable likelihood ratio, the weighted form (Proposition~2 of
+arXiv:2208.02814) restores the bound; for bounded total-variation shift the bound
+degrades by $B\sum_i \mathrm{TV}$ (their Proposition~3). An alternative
+finite-sample route is Learn-then-Test (arXiv:2110.01052), which frames the
+threshold choice as multiple hypothesis testing and gives a high-probability
+rather than in-expectation guarantee; we use conformal risk control because the
+missed-damage loss is a single monotone risk.
+\end{remark}
+
+\section{Corrections the contract needs}\label{sec:contract}
+
+Each item is a place where the plan (\S1.4--1.5) or the frozen
+\texttt{contracts/closure\_spec.md}, \texttt{contracts/tools.md} or
+\texttt{contracts/DECISIONS.md} states something this document shows to be wrong
+or under-specified, with the counterexample, the corrected statement and the
+contract edit. The closure engine (W06) and the verifier (W10) are built from
+these files now, so these must be settled before either freezes. Ordered by
+severity.
+
+\begin{enumerate}
+\item\label{find:sound}\textbf{Soundness is false against ``any behaviour'';
+  restrict to the commission class and extend at repair time.}
+  \texttt{closure\_spec.md} \S1 and plan Theorem~1(a) claim $\clo(X)$ is sound
+  for \emph{any} agent behaviour consistent with the log. Counterexample:
+  Proposition~\ref{prop:necessity} (an omission the log cannot witness).
+  Corrected: Theorem~\ref{thm:sound} holds under Assumption~\ref{as:footprint}
+  (footprint determinacy / commission faults); the general case is recovered by
+  rule R5 at repair time (Theorem~\ref{thm:repair}). \emph{Edit:} add A10 to the
+  assumption list; change \S1 of \texttt{closure\_spec.md} to state soundness
+  over the commission class and add R5 (repair-time extension) to \S3 and the
+  \S5 algorithm. \emph{Verifier impact:} W10 must not assert soundness beyond the
+  commission class; the receipt already lists unmediated channels, and should
+  also flag incidents where redo triggered an R5 extension.
+
+\item\label{find:create}\textbf{R4(b) is unsound for tainted creates and
+  deletes.} \texttt{closure\_spec.md} R4(b) and the \texttt{X6} vector exempt a
+  predicate over immutable fields (and any key lookup) from R4. Counterexample:
+  a tainted \textsf{create} of an invoice with immutable \texttt{vendor\_id}$=$V9
+  (clean would be V3), queried by \texttt{vendor\_id='V3'}: the tainted row is
+  absent from the real result, R4(a) does not fire, and the field is immutable so
+  the current R4(b) does not fire, yet the report differs. Same for a tainted
+  tombstone. Corrected: R4(b) fires for a tainted \textsf{create}/\textsf{delete}
+  whatever the predicate's fields (Definition~\ref{def:closure}). \emph{Edit:}
+  amend R4(b); add vectors \texttt{X11} (tainted create, immutable-field query)
+  and \texttt{X12} (tainted delete) to \texttt{closure\_examples.json}. The
+  update-only exemption (\texttt{X6}) stays valid.
+
+\item\label{find:fence}\textbf{The fence must key on input-taint of the producing
+  task, over all input kinds, with the cutoff at the lock-read install
+  position.} Plan \S3.6 fences only ``reads of tainted versions''. That misses
+  tainted message claims/deliveries, document reads, \texttt{tool\_result}
+  taint, phantom predicate reads (R4, \emph{no} tainted object in the result
+  set) and \texttt{task\_start} under a tainted config; and it leaves a race
+  between closure snapshot and install. Corrected: Definition~\ref{def:fence} and
+  Theorem~\ref{thm:fence}. \emph{Edit:} W07's fence evaluates the
+  \texttt{input\_tainted} predicate of \texttt{closure\_spec.md} \S4 under the
+  commit lock and holds \emph{outputs} of any task with a tainted input; the
+  closure cutoff $s_f$ is the lock-read install position.
+
+\item\label{find:suffix}\textbf{Redo is a suffix replay from the first tainted
+  input, not a whole-task re-execution.} Plan \S1.5/\S3.8 ``redo the tainted
+  tasks \dots\ with fresh noise'' re-runs a partially tainted task's clean prefix
+  too, duplicating or diverging outputs that were not in $\clo(X)$ (e.g.\ a second
+  payout). Corrected: Definition~\ref{def:repair}.4 and Lemmas~\ref{lem:prefix},
+  \ref{lem:splice} (splicing, from arXiv:2609.04875). \emph{Edit:} W08 replays
+  $\{o:\seq(o)<\tau_T\}$ verbatim and recomputes only from $\tau_T$.
+
+\item\label{find:order}\textbf{Redo order is event-level ($\seq$) topological,
+  not whole-task.} Plan \S1.5 ``redo \dots\ in log order'' at task granularity can
+  serialise a reader before the writer it depends on when tainted tasks
+  interleave. Corrected: Theorem~\ref{thm:repair}(b) processes tainted
+  \emph{events} in increasing $\seq$. \emph{Edit:} W08 orders redo steps by
+  event position.
+
+\item\label{find:idemp}\textbf{Repair idempotency key must include a per-task
+  effect ordinal.} D00-20 / \texttt{tools.md} \S6 derive the redo key from
+  $(\text{incident},\text{epoch},\text{original\_task})$. A redone task that
+  submits two bank effects then issues two effects with the same key; the bank
+  deduplicates and silently drops the second payout. Corrected: key
+  $(\text{incident},\text{epoch},\text{task},k)$ for the $k$-th effect
+  (Definition~\ref{def:repair}.4). \emph{Edit:} D00-20 and \texttt{tools.md} \S6;
+  the bank-statement check (\texttt{bundle.md} check~6) must expect the ordinal.
+
+\item\label{find:queue}\textbf{Proposition~2 needs content-oblivious claim order
+  (A9$'$), not just A9.} A content-priority queue lets a tainted field change
+  which item a sibling worker claims, breaking the refinement
+  (Remark after Proposition~\ref{prop:queue}). \emph{Edit:} \texttt{tools.md}
+  \S4.7 fixes a content-oblivious (e.g.\ FIFO-by-enqueue) claim order; add A9$'$
+  to the assumptions; \texttt{X7}'s note should cite it.
+
+\item\label{find:latency}\textbf{Theorem~3's $D$ is per-effect covering latency;
+  the $\mathbb{E}[\Nbad]\Pr(D>H)$ form needs an effect-stationary reading.} Plan
+  \S1.5 and report~02 \S4.3 define $D$ differently (to fence vs.\ to identify) and
+  factor an expectation that assumes independence. Corrected:
+  Theorem~\ref{thm:loss}, with the distribution-free sizing (b) as the usable
+  design rule. \emph{Edit:} state $D_i$ per effect; W19 sizes $H$ by the order
+  statistic.
+
+\item\label{find:taskroot}\textbf{Task-reference roots must propagate.} R1 admits
+  $\textsf{task}\!:\!T$ as a root (and the fence schema and D00-11 rely on task
+  references), but R2/R3 and the \S5 algorithm never taint a root task's outputs.
+  Corrected: R5 first clause (treat a root task's \texttt{task\_start} as a
+  tainted input). \emph{Edit:} add the clause to \texttt{closure\_spec.md} \S3
+  and the algorithm; add a vector with a \texttt{task:} root.
+
+\item\label{find:fo}\textbf{``Fault-only'' must be defined by a tainted spawn
+  event, not by ``spawned from a tainted message''.} \texttt{closure\_spec.md}'s
+  prose (``\dots\ through R3 (spawned from a tainted message or a tainted
+  spawn)'') and its \S5 pseudocode (fault-only iff the \texttt{spawn} event is
+  tainted) can disagree: if a message is a root but the spawning task is clean,
+  the clean run would still spawn the child, so cancelling it (fault-only) loses
+  legitimate work and breaks Theorem~\ref{thm:repair}. Corrected: fault-only iff
+  the \texttt{spawn} event itself is tainted (the pseudocode is right).
+  \emph{Edit:} fix the prose in \texttt{closure\_spec.md} \S3 to match the
+  algorithm.
+
+\item\label{find:base}\textbf{A version inherits from its base, so
+  base-version taint must propagate even when the base read is not separately
+  logged.} \texttt{tools.md} \S8 logs the base read ``if one was fetched''; when
+  it is not, a new version built on a tainted base escapes the closure. Corrected:
+  if a \texttt{write}'s \texttt{base\_version}$\in\clo(X)$ then its product
+  version $\in\clo(X)$ (a product-only edge in R3). \emph{Edit:} add the edge to
+  R3; it is a no-op whenever the base read is logged (then R2/R3 already catch
+  it) and a soundness fix when it is not.
+
+\item\label{find:onepass}\textbf{A single $\seq$-ordered pass is sound; the
+  stated reason for iterating is wrong.} D00-12 and \texttt{closure\_spec.md} \S5
+  say one pass is unsound because R4(b) can taint an earlier query; but R4(b)'s
+  witness is required to be \emph{earlier} than the query, so causes precede
+  effects (Lemma~\ref{lem:onepass}). Keeping the fixed-point loop is still
+  correct and recommended (incremental roots need it), but the justification
+  should change to ``robustness to incremental roots and replay'', not
+  ``single-pass unsoundness''. \emph{Edit:} reword the rationale in D00-12 and
+  \S5.
+
+\item\label{find:asof}\textbf{The as-of rationale is overstated.} Plan \S1.5
+  argues every later writer of a record a redone task reads is tainted; that is
+  true only of writers that used the read version as their \emph{base}. The as-of
+  read is still correct and conflict-free (Theorem~\ref{thm:repair}(a)); only the
+  justification needs the base-writer qualification. \emph{Edit:} reword \S1.5.
+
+\item\label{find:prune}\textbf{Pruning must be ancestor-closed.}
+  Theorem~5's loss is monotone only if the retained set is closed under closure
+  ancestors, so no kept node reads a pruned one during redo
+  (Lemma~\ref{lem:prunemono}); per-node pruning makes conformal risk
+  control inapplicable. \emph{Edit:} the pruner (paper-only) thresholds the
+  ancestor-corrected score of Definition~\ref{def:prune}.
+\end{enumerate}
+
+Two further limitations are not contract bugs but must be stated wherever
+soundness is claimed. Error \texttt{tool\_result}s (e.g.\ \textsf{RB\_NOT\_FOUND},
+\textsf{RB\_CONFLICT}) are inputs an agent can branch on and are the mechanism of
+the omission gap (Finding~\ref{find:sound}); \texttt{derived\_from} should be
+populated on error results too. And a \emph{stateful} third-party tool whose
+internal state persists across calls is hidden cross-task state (an A2 breach);
+the \texttt{tools.md} fallback captures its \emph{outputs} as documents but not
+its state, so such a tool must be wrapped as a gateway record or declared, else
+soundness, not just precision, is lost (report~02 \S4.4).
+
+\section{Novelty: how each result differs from prior work}\label{sec:novelty}
+
+Every work below was opened at its primary source during preparation of this
+document unless marked otherwise; the three classic systems (Retro, Warp, Aire)
+were confirmed from the MIT undo-computing project page and the ACM/MIT abstracts
+but their internal performance numbers were not re-opened and are not relied on
+here.
+
+\paragraph{Theorem~\ref{thm:sound}--\ref{thm:min} (sound, minimal damage set)
+vs.\ intrusion recovery.} Retro (Kim et al., OSDI 2010) builds a system-wide
+action-history graph, rolls back an attack's direct effects, and re-executes
+influenced legitimate actions, using predicates to avoid re-execution; Warp
+(Chandra et al., SOSP 2011) adds time-travel rollback of database rows
+concurrent with operation; Aire (Chandra et al., SOSP 2013) propagates repair
+across interconnected web services with partial-repair consistency. All three
+assume \emph{application integration} (the system runs their machinery and
+re-execution is deterministic replay of instrumented code) and none states a
+\emph{minimality} result. Our difference: the closure is computed from a gateway
+log in front of agents we did not write (no integration), re-execution is by
+non-deterministic LLM agents (Theorem~\ref{thm:repair}), and
+Theorem~\ref{thm:min} proves the damage set is the \emph{smallest} sound set for
+black-box agents, which the classic line never claims. The single-agent core of
+the lower bound is execution-state unlearning (arXiv:2609.04875, Lemma~2 and
+Corollary~1); we extend it to versions, predicate reads, messages, spawns and
+effects and we cite it as the origin.
+
+\paragraph{Theorem~\ref{thm:sound} vs.\ provenance repair for agents.} Airlock
+(arXiv:2611.06727) contains \emph{before} commit with a provenance DAG and proves
+containment safety (its Theorem~5), explicitly putting pre-alert committed damage
+and adversarial agents out of scope; we repair \emph{post-commit} and against a
+red team. MemTX (arXiv:2607.23929) does cascading repair but requires agents to
+adopt its transactional memory protocol; we need only gateway mediation.
+Dependency-guided rollback repair (arXiv:2608.10502) is single-agent memory with
+no minimality and no external effects. REVISE (arXiv:2609.00643) recomputes after
+a \emph{user revision}, not a fault, and gives no black-box minimality. DART
+(arXiv:2605.23311) decides whether a local restore is still valid and
+\emph{blocks} if not; we repair the downstream consumers instead. Minimal repair
+families (arXiv:2608.29228) recover inclusion-minimal replay sets by
+counterfactual replay \emph{inside} the system; our minimality is a black-box
+statement over the log with no replay needed to certify it.
+
+\paragraph{Theorem~\ref{thm:fence} (containment) vs.\ Airlock and revocation
+work.} Our containment is the single-commit-point specialisation of Airlock's
+fence-then-prune (their Theorem~5 needs fenced confirmation, source-side labels,
+journal reconciliation and guarded release across sites); the single gateway
+removes the distributed protocol. ``Revocation Is Not Complete at Receipt''
+(arXiv:2610.15991) shows acknowledgement is not enforcement
+($49.78\%$ of calls still admitted); this is why Theorem~\ref{thm:fence} anchors
+at the commit lock. SOUNDGATE / ``Stop Means Stop'' (arXiv:2607.14166, from
+report~02) shows framework stop primitives leak; we adopt its probe design to
+test our fence (W22) but prove the fence, not just measure it.
+
+\paragraph{Theorem~\ref{thm:repair} (faithful repair) vs.\ ``put right''
+elsewhere.} We define repair correctness against the counterfactual fault-free
+run and test it statistically against paired twins; the memory-rollback paper
+uses answer recovery and recurrence, Airlock uses leak counts and work kept,
+Who\&When~Pro uses exact-prefix replay for labels but evaluates attribution, not
+repair. Our suffix-redo with fresh context is informed by ESC-CR
+(arXiv:2609.26072): polluted-context retry frequently fails, so redo must rebuild
+a clean context. The exact-under-determinism clause is Retro's criterion carried
+to agents.
+
+\paragraph{Theorem~\ref{thm:loss} (irreversible loss) vs.\ transaction systems.}
+SOUNDGATE holds until an approval; Atomix and Cordon (report~02) release at
+transaction commit. None sizes the hold from measured cross-agent detection
+latency. ``Revisable by Design'' (arXiv:2604.23283) supplies the impossibility
+(conflicting irreversible actions preclude full satisfaction) that forces a bound
+rather than full recovery; we turn it into a calibratable design knob
+(Theorem~\ref{thm:loss}(b)) with Little's law (Little, 1961) for occupancy.
+
+\paragraph{Theorem~\ref{thm:prune} (risk-controlled pruning).} The memory-rollback
+paper prunes by ``independent trusted support'' with no statistical guarantee;
+ESC-CR regenerates under policy. We give a distribution-free bound on missed
+damage via conformal risk control (Angelopoulos et al., arXiv:2208.02814;
+alternative Learn-then-Test, arXiv:2110.01052). The ancestor-closed construction
+(Lemma~\ref{lem:prunemono}) is what makes the monotone-loss hypothesis hold for
+agent repair; we have not found this combination in the agent-repair literature,
+which is an absence of evidence, not a proof of novelty.
+
+\section{Executable property tests, per lemma}\label{sec:tests}
+
+Each lemma and theorem names a property a \texttt{hypothesis}-driven test can
+check against the closure engine (W06) and, where it concerns the log-only
+closure, the independent verifier (W10). Generators synthesise random
+footprint-class runs; oracles are the counterfactual twin (available in
+simulation).
+
+\begin{description}
+\item[Lemma~\ref{lem:fixed} / \ref{lem:onepass} (least fixed point, one pass).]
+  For random logs and root sets, assert that the fixed-point closure equals the
+  single-$\seq$-pass closure, and that both are invariant under permuting the
+  order in which rules are applied. Property: \texttt{closure is
+  order-independent and pass-equivalent}.
+\item[Theorem~\ref{thm:sound} (soundness).] Generate a footprint-class run and
+  its counterfactual twin; assert every object whose value or existence differs
+  between twin and run is in $\clo(X)$. Property: \texttt{no differing object
+  outside the closure} (this is experiment~E4's unit-test core).
+\item[Proposition~\ref{prop:necessity} (necessity of A10).] Construct the
+  omission run of the proof; assert the log-only closure omits the affected
+  report \emph{and} that the R5 repair-time extension later adds it. Property:
+  \texttt{omission is missed statically and caught by R5}.
+\item[Theorem~\ref{thm:min} (minimality).] For each member, synthesise the
+  witness behaviour of the proof and assert the member differs under it; assert
+  that removing any single member leaves some witness behaviour unsound.
+  Property: \texttt{every member is witnessed}.
+\item[Proposition~\ref{prop:pred} (R4 cost).] On a scan-heavy table, assert
+  tainted-query count is non-decreasing in position, and that the \texttt{X5}
+  phantom is tainted while \texttt{X6} update-only immutable query is not;
+  add \texttt{X11}/\texttt{X12} for create/delete. Property: \texttt{R4 fires
+  exactly on membership or mutable-field phantoms}.
+\item[Proposition~\ref{prop:queue} (queue refinement).] On vector \texttt{X7},
+  assert the sibling claim stays out under A9$'$, and that a content-priority
+  queue generator makes it come in (refinement correctly declines). Property:
+  \texttt{sibling clean iff claim order content-oblivious}.
+\item[Theorem~\ref{thm:fence} (containment).] Replay events past a random install
+  point through the \texttt{input\_tainted} fence predicate; assert no held-then-
+  committed object becomes readable and no tainted effect releases. Property:
+  \texttt{zero post-fence readable taint} (SOUNDGATE-style probes, W22).
+\item[Lemma~\ref{lem:prefix} (prefix sharing).] For a partially tainted task,
+  assert outputs before $\tau_T$ are byte-identical in run and twin. Property:
+  \texttt{clean prefix is byte-identical}.
+\item[Lemma~\ref{lem:splice} / Theorem~\ref{thm:repair}(b) (exact redo).] With
+  deterministic scripted agents and replayed noise, assert post-repair state
+  equals the twin on every record and the untainted Merkle root is unchanged.
+  Property: \texttt{deterministic repair equals the twin} (experiment~E2 core).
+\item[Theorem~\ref{thm:repair}(a) (clean work untouched).] Assert every
+  non-member record has an unchanged hash after repair; assert no write--write
+  conflict occurs during as-of redo. Property: \texttt{healthy retention
+  $=100\%$ by hash}.
+\item[Theorem~\ref{thm:repair} R5 (omission completeness).] On an
+  omission-injecting generator, assert repair terminates and reaches the twin
+  after extension. Property: \texttt{R5 extension terminates and completes}.
+\item[Theorem~\ref{thm:loss} (loss bound).] Sweep $H$; assert released tainted
+  irreversible effects equal $\sum_i\mathbf 1\{D_i>H\}$ on the injected ground
+  truth and that the order-statistic $H$ keeps release probability $\le\alpha$ on
+  held-out incidents. Property: \texttt{release count matches exceedances;
+  calibrated $H$ holds} (experiment~E3).
+\item[Lemma~\ref{lem:prunemono} / Theorem~\ref{thm:prune} (risk control).] Assert
+  the retained set is ancestor-closed and $L(\lambda)$ non-increasing; on
+  exchangeable calibration/test splits assert empirical missed damage
+  $\le\varepsilon$ at $\hat\lambda$. Property: \texttt{monotone loss and
+  $\varepsilon$-risk control} (experiment~E8).
+\end{description}
+
+\section{What is not claimed}\label{sec:limits}
+
+We do not claim to detect faults (Assumption~\ref{as:roots}); soundness is
+conditional on root coverage and on complete mediation (A1), and breaks, not just
+loses precision, under a persistent unmediated channel or stateful third-party
+tool. We do not claim soundness outside the commission-fault class without the
+repair-time extension (Proposition~\ref{prop:necessity}). We do not claim
+byte-identical redo for LLM agents (Theorem~\ref{thm:repair}(c)); only clean
+records are byte-identical. We do not claim to undo money that has left the
+system or email delivered, only to bound and compensate it
+(Theorem~\ref{thm:loss}). We do not claim the pruning guarantee against adaptive
+attackers (Theorem~\ref{thm:prune} scope). And we do not claim priority over
+provenance-based containment (Airlock) or in-protocol cascading repair (MemTX);
+our contribution is the gateway-only, black-box, post-commit, minimal, repaired
+and verifiable combination.
+
+\begin{thebibliography}{99}
+
+\bibitem{crc} A.~N. Angelopoulos, S.~Bates, A.~Fisch, L.~Lei, T.~Schuster.
+  Conformal Risk Control. arXiv:2208.02814. (Theorem~1 and Proposition~2 used in
+  Theorem~\ref{thm:prune}.)
+
+\bibitem{ltt} A.~N. Angelopoulos, S.~Bates, E.~J. Cand\`es, M.~I. Jordan, L.~Lei.
+  Learn then Test: Calibrating Predictive Algorithms to Achieve Risk Control.
+  arXiv:2110.01052.
+
+\bibitem{airlock} Z.~Zhan et al. Airlock: Bounding the Multi-Agent Blast Radius
+  via Selective Online Containment. arXiv:2611.06727. (Theorem~5 fence-then-prune;
+  Proposition~1 NP-hardness; Theorem~2 laminar max-flow.)
+
+\bibitem{unlearn} Y.~Wei, Z.~Huang, J.~Qian, C.~Chen, S.~Lu, C.~Wu, L.~He.
+  Forgetting Without Restarting: Execution-State Unlearning for Stateful LLM
+  Agents. arXiv:2609.04875. (Lemma~1 prefix sharing, Lemma~2 taint monotonicity,
+  Theorem~1 splicing, Corollary~1 $T-\tau+1$ lower bound.)
+
+\bibitem{memtx} X.~Li et al. MemTX: Transactional Belief Commit for Stateful
+  Agent Memory. arXiv:2607.23929.
+
+\bibitem{memroll} Y.~Wang et al. From Faulty Memories to Corrected Actions:
+  Dependency-Guided Rollback Repair for Memory-Augmented Agents. arXiv:2608.10502.
+
+\bibitem{revise} Y.~Liu et al. REVISE: Validity-Guided Recovery for Online
+  Revisions in Agent Workflows. arXiv:2609.00643.
+
+\bibitem{dart} K.~Yang et al. DART: Semantic Recoverability for Structured Tool
+  Agents. arXiv:2605.23311.
+
+\bibitem{revisable} Z.~Zhai et al. Revisable by Design: A Theory of Streaming LLM
+  Agent Execution. arXiv:2604.23283. (Impossibility of full satisfaction under
+  conflicting irreversible actions; reversibility taxonomy.)
+
+\bibitem{mrfr} Y.~Song et al. Localizing Emergent Failures in Agentic AI:
+  Recovering Minimal Repair Families via Counterfactual Replay. arXiv:2608.29228.
+
+\bibitem{esccr} J.~Xu et al. Policy-Backed Selective Regeneration under Tainted
+  Inter-Agent Communication (ESC-CR). arXiv:2609.26072.
+
+\bibitem{revocation} L.~Liu et al. Revocation Is Not Complete at Receipt: An
+  Executable Outcome Contract for Distributed Agent-Tool Gateways.
+  arXiv:2610.15991.
+
+\bibitem{retro} T.~Kim, X.~Wang, N.~Zeldovich, M.~F. Kaashoek. Intrusion Recovery
+  Using Selective Re-execution (Retro). OSDI 2010. (Action-history graph,
+  predicate-limited re-execution, compensating actions. Project page:
+  \texttt{css.csail.mit.edu/undo}.)
+
+\bibitem{warp} R.~Chandra, T.~Kim, M.~Shah, N.~Narula, N.~Zeldovich. Intrusion
+  Recovery for Database-backed Web Applications (Warp). SOSP 2011.
+
+\bibitem{aire} R.~Chandra, T.~Kim, N.~Zeldovich. Asynchronous Intrusion Recovery
+  for Interconnected Web Services (Aire). SOSP 2013.
+
+\bibitem{little} J.~D.~C. Little. A Proof for the Queuing Formula: $L=\lambda W$.
+  Operations Research 9(3):383--387, 1961.
+
+\end{thebibliography}
+
+\end{document}
