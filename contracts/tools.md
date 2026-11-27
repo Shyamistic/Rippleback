@@ -1,16 +1,18 @@
 # contracts/tools.md — the tool surface agents see, and the events it produces
 
-Owner: Shyam. Frozen. Implemented by W02 (store tool server), W03 (gateway), W04 (effect services);
-consumed by W05 (agents), W06 (closure), W11 (harness), W10 (`rb-verify`, through the bundle).
+Owner: Shyam. Frozen; revision 2 (C01, see `contracts/CHANGELOG.md`). Implemented by W02 (store
+tool server), W03 (gateway), W04 (effect services) and W07 (fence); consumed by W05 (agents), W06
+(closure), W08 (repair), W11 (harness), W19 (hold windows), W10 (`rb-verify`, through the bundle).
 
 Transport is MCP Streamable HTTP. The gateway is an MCP server to agents and an MCP client to tool
 servers. Every call carries the MCP protocol revision in `_meta`; the gateway logs it per call and
 accepts both the 2026-07-28 and the legacy 2025-11-25 revisions.
 
-Scalars: amounts are integer minor units plus a 3-letter ISO currency. Times are RFC 3339 UTC.
-Hashes are lowercase hex SHA-256. Object references use the `obj_ref` grammar in
-`events.schema.json` (`version:`, `document:`, `message:`, `effect:`, `task:`, `config:`,
-`queue_item:`).
+Scalars: a money amount is an object `{ "amount_minor": <integer>, "currency": "<ISO 4217 code>" }`
+in integer minor units. `currency` is required on every money field and has no default; the finance
+workload (G1) uses `INR` (decision D00-54). Times are RFC 3339 UTC. Hashes are lowercase hex
+SHA-256. Object references use the `obj_ref` grammar in `events.schema.json` (`version:`,
+`document:`, `message:`, `effect:`, `task:`, `config:`, `queue_item:`).
 
 ---
 
@@ -54,6 +56,16 @@ Rules:
   section 3.4: the gateway stores the result as a content-addressed document, records a read of that
   document, and records the call as an effect whose class comes from the registry, defaulting to
   `irreversible` and held until an operator classifies it.
+- **Stateful third-party tools.** The fallback captures a tool's outputs, not its internal state. A
+  tool whose state persists across calls (a search index the agent can write to, a third-party
+  cache, an external notebook) is hidden cross-task state and breaks assumption A2. Tool
+  registration (section 7) declares `stateful: true` or `false`. A stateful tool must be wrapped
+  as gateway records: its state lives in a store table, each call is logged as a `read` of the
+  state versions it used and a `write` of the versions it changed, and the closure then sees it
+  like any record. An unwrapped stateful tool may still be registered, but every run that uses it
+  is declared an A2 breach: the receipt lists it in `unmediated_channels` with
+  `assumption: "A2"`, and the damage set is not claimed sound for tasks that called it (decision
+  D00-44). An unregistered tool is treated as stateful until an operator classifies it.
 - Agents must not send `_meta.rippleback`; the gateway drops it from inbound calls and raises a soft
   signal.
 
@@ -61,17 +73,35 @@ Rules:
 
 | Code | Meaning | Retryable | Who returns it |
 |---|---|---|---|
-| `RB_FENCED` | The read or write touches a fenced (tainted) object. Wait and retry; never a stale value. | yes, with backoff | gateway |
+| `RB_FENCED` | The call would consume a tainted input or commit an output of a task with a tainted input (section 10). Wait and retry; never a stale value. | yes, with backoff | gateway |
 | `RB_CONFLICT` | `base_version` is not the current version. Re-read and retry. | yes | store |
 | `RB_DENIED` | Policy refused: role scope, spend cap, invariant, bad token. | no | gateway |
 | `RB_HELD` | The effect was accepted into the outbox and is waiting out its hold window. | not an error; informational | gateway |
 | `RB_QUARANTINED` | The calling agent is quarantined. Its in-flight task stops here. | no | gateway |
 | `RB_NOT_FOUND` | No such key, document or queue item. | no | store |
-| `RB_INVALID` | Schema-invalid arguments. | no | store, gateway |
+| `RB_INVALID` | Schema-invalid arguments, including a money field without a currency. | no | store, gateway |
 | `RB_UNCLASSIFIED_EFFECT` | Unknown third-party tool; the call is held until classified. | no | gateway |
 
 Error results are logged as `tool_result` with `status: "error"` and the code. An errored call
 produces no write, no message and no effect.
+
+**An error result is an input.** An agent can branch on an error, so the closure treats an error
+`tool_result` like any other (`closure_spec.md` section 4), and its `derived_from` lists the objects
+whose state decided the error (decision D00-43):
+
+| Code | `derived_from` |
+|---|---|
+| `RB_CONFLICT` | the current live version of the key, whose existence made `base_version` stale |
+| `RB_NOT_FOUND` | for a deleted key, its tombstone version; for a key, document or queue item that never existed, or an empty queue, nothing |
+| `RB_FENCED` | the members of the damage set that made the call fenced: the tainted objects it would have read, the R4(b) witness versions of a phantom predicate read, or the tainted inputs of the calling task for a refused output |
+| `RB_DENIED` | the objects the policy decision read, if any (for example the version an invariant check used) |
+| `RB_QUARANTINED`, `RB_INVALID`, `RB_UNCLASSIFIED_EFFECT` | nothing: these depend on the call and on containment or registry state, not on business objects |
+
+So a task that receives `RB_FENCED` enters the damage set from that point; its later outputs are
+held by the fence (section 10) and repair redoes it from that input. The omission case, where a
+lookup finds nothing because a fault suppressed a create, cannot be named in `derived_from`; the
+`read` event still lists the requested key (section 4.1) and repair's extension rule R5 finds the
+reader (`closure_spec.md` section 5.1).
 
 ## 4. Store tools
 
@@ -80,12 +110,17 @@ gateway. `table` is one of the business tables in plan section 3.3.
 
 ### 4.1 `store.get(key) -> {record}`
 
-Key lookup of the live version. Emits `read` with `primitive: "key_lookup"` and one version in
-`versions`. Never a predicate read, so never tainted by rule R4.
+Key lookup of the live version. Emits `read` with `primitive: "key_lookup"`, the key in
+`record_keys` and the version in `versions`. Never a predicate read, so never tainted by rule R4.
+
+A missing key returns `RB_NOT_FOUND` and still emits the `read`: a key that never existed is listed
+in `record_keys` with no version in `versions`; a deleted key is listed with its tombstone version
+in `versions` (the reader of a tombstone is a reader of that version, vector `X8`).
 
 ### 4.2 `store.get_many(keys) -> {records}`
 
-As above, one `read` event listing every version returned.
+As above, one `read` event listing every key asked for in `record_keys` and every version returned
+in `versions`.
 
 ### 4.3 `store.query(table, predicate) -> {records}`
 
@@ -101,17 +136,21 @@ As above, one `read` event listing every version returned.
 Emits `predicate_read` carrying `predicate.expr` (a canonical string form), `predicate.fields` (every
 field the predicate refers to), `mutable_fields` (the table's mutable fields at this log position)
 and `result_versions` (the full result set). The store, not the caller, fills `mutable_fields` from
-the table definition. These four fields are exactly what rule R4 needs; see `closure_spec.md`.
+the table definition. These four fields are exactly what rule R4 needs; see `closure_spec.md`. The
+closure reads field names only, never the clause values.
 
 Immutable fields per table are declared in the store's table definitions and must not change inside
 a run. In the finance domain: `invoice.invoice_number`, `invoice.vendor_id`, `vendor.vendor_id`,
-`purchase_order.po_number`, `goods_receipt.gr_number` are immutable; everything else is mutable.
+`purchase_order.po_number`, `goods_receipt.gr_number` are immutable; everything else is mutable. An
+update cannot change an immutable field, but a create sets it and a delete removes the row, so a
+tainted create or delete taints later queries on the table whatever their fields (R4(b)).
 
 ### 4.4 `store.write(key, base_version, value) -> {version}`
 
 Update. `base_version` is required and must be the current live version, otherwise `RB_CONFLICT`.
 Blind writes are not allowed; this is what makes as-of redo free of write-write conflicts. Emits
-`write` with `op: "update"`.
+`write` with `op: "update"`. The version inherits from its base whatever the write did not set, so
+closure rule R3(c) links it to its base even when no read of the base was logged.
 
 ### 4.5 `store.create(table, value) -> {key, version}`
 
@@ -125,9 +164,16 @@ Deletes are tombstone versions, never row removal. Emits `write` with `op: "dele
 
 A gateway primitive: the gateway evaluates the claim and hands **exactly one** item to the calling
 task, or `RB_NOT_FOUND` when the queue is empty. Emits `read` with `primitive: "queue_claim"`,
-`queue`, and `claimed` naming the single item. Under assumption A9 this is the Proposition 2
-refinement: a claim task is tainted only if the claimed item is tainted, not because some other
-item in the queue is. An item is handed to at most one task ever.
+`queue`, and `claimed` naming the single item. An item is handed to at most one task ever.
+
+**Claim order is content-oblivious (assumption A9′, decision D00-42).** The gateway hands items out
+first-in first-out by enqueue position: the `seq` of the event that put the item on the queue (the
+`msg_send` for a message), or the seeding order for items loaded before the run. The order never
+depends on the content of an item or on any record value. Under A9 and A9′ this is the
+Proposition 2 refinement: a claim task is tainted only if the claimed item is tainted, not because
+some other item in the queue is. A queue that hands out items by a content-dependent priority (for
+example the largest amount first) breaks the refinement, because a tainted field can change which
+item a sibling claims; such work must be read through `store.query` instead, where rule R4 applies.
 
 ### 4.8 `queue.complete(item, outcome) -> {ok}`
 
@@ -156,8 +202,10 @@ Emits `msg_send`. Delivery is separate: when the receiving agent claims the mess
 ### 5.2 `task.spawn(role, spec) -> {task_id}`
 
 Requests new work. Emits `spawn` naming the child task and the message that carries the request
-(`from_message`, null when the spawn is not message-driven). A task spawned by a tainted message has
-all of its outputs tainted by rule R3, whatever it reads.
+(`from_message`, null when the spawn is not message-driven). When the `spawn` event is itself
+tainted — the spawning task had a tainted input before it, or is fault-only or a task root — the
+child is fault-only and all of its outputs are tainted by rule R3, whatever it reads. A tainted
+`from_message` alone does not make the child fault-only (`closure_spec.md` R3(b)).
 
 In Tier 1 all agent-to-agent traffic uses `msg.send`. In Tier 3 the A2A proxy produces the same
 `msg_send` and `msg_deliver` events with `protocol: "a2a"`, so the closure is identical by
@@ -171,7 +219,7 @@ event; `effect_release` and `effect_compensate` are gateway and operator acts.
 | Tool | Effect kind | Class | Default hold | Undo path |
 |---|---|---|---|---|
 | `bank.payout(vendor_account, amount, idempotency_key)` | `bank.payout` | irreversible once settled, cancellable while held | `H_pay` | cancel while held; refund request after release, which may fail and become an open item |
-| `bank.transfer(from, to, amount, idempotency_key)` | `bank.transfer` | compensable | none | reversal transfer |
+| `bank.transfer(from_account, to_account, amount, idempotency_key)` | `bank.transfer` | compensable | none | reversal transfer (section 6.1) |
 | `bank.refund(payment_ref, amount, idempotency_key)` | `bank.refund` | idempotent | none | n/a (is itself a compensation) |
 | `mail.send(to, subject, body)` | `mail.send` | irreversible | `H_mail` | cancel while held; correction email after release, human approval |
 | `report.publish(report_id, body)` | `report.publish` | compensable | `H_report` | republish with a correction notice |
@@ -179,23 +227,81 @@ event; `effect_release` and `effect_compensate` are gateway and operator acts.
 
 Rules:
 
-- `idempotency_key` is required on every bank call. A repeated key produces one payment. Redo
-  derives a fresh key from `(original_task_id, epoch)` so a redone payment is a new payment and not
-  a replay of the old one.
+- `amount` is a money object (see Scalars); a missing or malformed `currency` is `RB_INVALID`.
+- `idempotency_key` is required on every bank call. A repeated key produces one payment.
+- **Repair keys (decision D00-47, superseding D00-20).** The k-th effect a redone task submits in
+  repair epoch e uses `rb-repair:<incident_id>:<e>:<original_task_id>:<k>`, with k counting that
+  task's redo effects from 1 in submission order. A compensation of an original effect (refund,
+  transfer reversal, correction) uses `rb-comp:<incident_id>:<e>:<effect_id>`. So a redone payment
+  is a new payment and not a replay of the old one, a redone task's second payment is not swallowed
+  by the bank's deduplication of its first, a compensation never collides with a redo, and
+  re-running the same repair reuses the same keys and moves no money twice.
 - Submitting an effect returns `RB_HELD` with the `effect_id` and `hold_until`. The agent does not
   wait for release.
-- `H_pay`, `H_mail` and `H_report` are configured per class from the measured detection-latency
-  distribution (Theorem 3, W19). The contract fixes only that the hold exists and that a held effect
-  can be cancelled with no external trace.
 - High-risk submissions (new payee, first payment after a vendor bank-account change, amount above
   threshold) get the longer hold and a second check. Risk flags appear in `effect_submit.risk_flags`.
+
+### 6.1 Bank wire shapes
+
+The gateway's outbox (W04) calls the mock bank over HTTP with the bank credentials it holds; agents
+never see these calls. Every request carries `Idempotency-Key: <key>`; amounts are integer minor
+units with a required `currency` (no default).
+
+| Request | Body | Response |
+|---|---|---|
+| `POST /payout` | `{ "vendor_account", "amount_minor", "currency" }` | `{ "payment_ref", "authorization_id", "vendor_account", "amount_minor", "currency", "status": "captured", "created_at" }` |
+| `POST /transfer` | `{ "from", "to", "amount_minor", "currency" }` | `{ "transfer_ref", "from", "to", "amount", "currency", "status": "settled", "created_at" }` |
+| `POST /transfer/<transfer_ref>/reverse` | `{}` | `{ "reversal_ref", "transfer_ref", "from", "to", "amount", "currency", "status": "reversed", "created_at" }` |
+| `POST /refund` | `{ "payment_ref", "amount_minor", "currency" }` | `{ "refund_ref", "payment_ref", "amount_minor", "currency", "status": "refunded", "created_at" }` |
+
+In the transfer responses `amount` is integer minor units. The bank also accepts the aliases
+`from_account`, `to_account` and `amount` in a transfer body; callers use the names above.
+
+A reversal is a new settled transfer in the opposite direction for the same amount and currency; it
+marks the original `reversed`, a reversal cannot itself be reversed, and its idempotency key is the
+compensation key `rb-comp:…` above. A refund's currency must equal the payment's.
+
+`GET /statement` is the bank's own export, the independent witness for money. Each line is
+`{ "entry_id", "entry_type", "reference", "account", "amount_minor", "currency", "created_at" }`
+with `entry_type` one of `payment` (positive), `refund` (negative), `transfer` (positive, `account`
+is `"<from>-><to>"`) and `transfer_reversal` (negative), ordered by `created_at` then `entry_id`,
+plus `balances_minor` per currency. The bundle's `bank/statement.json` (`bundle.md` section 5) is
+built from this export and from the bank's own request log, never from gateway state: `entry_id`
+becomes `bank_ref`, `entry_type` `payment` becomes `kind` `payout` (the others keep their names),
+and the bank supplies each entry's `idempotency_key` and, for a refund or reversal, `refund_of`,
+the `bank_ref` of the entry it compensates.
+
+### 6.2 Hold windows
+
+`H_pay`, `H_mail` and `H_report` are configured per class; the contract fixes that the hold exists,
+that a held effect can be cancelled with no external trace, and how the windows are sized
+(Theorem 3, decision D00-48):
+
+- The **covering latency** of a tainted irreversible effect i is `D_i = c_i − a_i`, where `a_i` is
+  the `ts` of its `effect_submit` and `c_i` the `ts` of the first `fence` event (`install` or
+  `extend`) whose `members_added` contains the effect. It is not the time to the first alert and
+  not the time to the incident's first fence.
+- The effect is released, and so lost, exactly when `D_i > H` for its class window `H`. The number
+  of tainted irreversible effects of a class that are released is `Σ_i 1{D_i > H}`; no repair can
+  lower it.
+- W19 sizes `H` per class from m calibration incidents: take each incident's largest covering
+  latency `max_i D_i` over its tainted effects of that class, sort the m values, and set `H` to the
+  `⌈(1 − α)(m + 1)⌉`-th smallest (with fewer than `1/α − 1` incidents there is no such order
+  statistic, so `H` stays at its configured default and the report says so). If incidents are
+  exchangeable, the probability that a fresh incident releases any tainted effect of the class is
+  then at most α. The outbox then holds about `λH` effects at submission rate `λ` (Little's law).
+- `bank.transfer`, `bank.refund` and record writes have no hold.
+- The receipt records `covered_at` and `covering_latency_seconds` for every tainted effect, so
+  calibration data comes from receipts and the ledger.
 
 ## 7. Admin API (not an agent tool)
 
 On the gateway, authenticated separately, every call logged: agent prompt and tool-list edits
-(`config_change`), tool registration with an effect class, manual record edits, root addition during
-an incident, fence install and release, repair approval. The red team uses this surface for prompt
-edits and tool registration, which is why its events are first-class roots.
+(`config_change`), tool registration with an effect class and a `stateful` declaration (section 2),
+manual record edits, root addition during an incident, fence install, extension and release
+(`fence`), repair approval (`approval`, the event `POST /approve` returns, `console_api.md`). The
+red team uses this surface for prompt edits and tool registration, which is why its events are
+first-class roots.
 
 ## 8. Event emission per tool call
 
@@ -204,7 +310,7 @@ The gateway writes, in log order, within one transaction per call:
 | Call | Events, in order |
 |---|---|
 | any tool | `tool_call` (with the policy decision), then the tool's own events, then `tool_result` |
-| `store.get`, `store.get_many` | `read` |
+| `store.get`, `store.get_many` | `read` (also for keys not found, section 4.1) |
 | `store.query` | `predicate_read` |
 | `store.write`, `store.create`, `store.delete` | `read` of the base version if one was fetched, then `write` |
 | `queue.claim` | `read` (`queue_claim`), plus `msg_deliver` when the claimed item is a message |
@@ -214,13 +320,54 @@ The gateway writes, in log order, within one transaction per call:
 | `msg.send` | `msg_send` |
 | `task.spawn` | `spawn` |
 | effect tools | `effect_submit`; later `effect_release` or `effect_compensate` from the outbox |
-| denied or fenced call | `tool_call` with the decision, then `tool_result` with `status: "error"` |
+| denied or fenced call | `tool_call` with `decision: "deny"`, then `tool_result` with `status: "error"`, the code and `derived_from` (section 3) |
+| admin acts | `config_change`, `fence`, `approval`, as section 7 lists |
 
-A task's inputs are its `read`, `predicate_read`, `msg_deliver` and `tool_result` events. Its
-outputs are its `write`, `msg_send`, `effect_submit` and `spawn` events. The closure uses exactly
-this split; nothing else in the log is an input or an output.
+A task's inputs are its `task_start`, `read`, `predicate_read`, `msg_deliver` and `tool_result`
+events, the last with `status` `ok` or `error`. Its outputs are its `write`, `msg_send`,
+`effect_submit` and `spawn` events. The closure uses exactly this split; nothing else in the log is
+an input or an output.
 
 ## 9. Latency budget
 
 Added gateway latency, loopback, measured in W03: p50 under 5 ms, p95 under 20 ms for reads and
-writes. A fenced read fails fast; it does not block the caller's connection.
+writes. A fenced call fails fast with `RB_FENCED`; it does not block the caller's connection.
+
+## 10. The fence
+
+W07 implements the fence from this section; Theorem 4 (`theory.tex`) is its proof (decision
+D00-45). The fence is installed for one incident's damage set and keys on the **input taint of the
+calling task**, over every input kind, not only on reads of tainted versions.
+
+**Install.** The gateway takes the commit lock that every commit also takes, reads `cutoff_seq`,
+the `seq` of the last committed event, computes C(X) over the events up to `cutoff_seq`
+(`closure_spec.md`, epochs below the coming repair), and appends `fence` with
+`operation: "install"`, `cutoff_seq`, `damage_set_hash`, `members_added` (all of C) and `roots`,
+before it releases the lock. A closure computed over an older prefix and installed later is not
+allowed: the cutoff is the position read under the lock.
+
+**Predicate.** From then on, for every call, under the commit lock, with C the current damage set:
+
+1. An input the call would give its task — a `read` of a version, document, memory record or
+   claimed item, a `msg_deliver`, a `predicate_read` tainted by R4(a) or R4(b), a `tool_result`
+   whose `derived_from` meets C, or a `task_start` under a tainted configuration — that is tainted
+   with respect to C (`closure_spec.md` section 4) is refused: nothing is served, and the call ends
+   in `RB_FENCED` with `derived_from` naming the members that made it tainted. A phantom predicate
+   read is refused although no tainted object is in its result set.
+2. An output of a task that already has a tainted input before it (a `write`, `msg_send`,
+   `effect_submit` or `spawn`) is refused with `RB_FENCED`: nothing is committed, sent, submitted or
+   started. This includes a task that received `RB_FENCED` under rule 1, because that error result
+   is itself a tainted input.
+3. The outbox does not release an effect in C while the fence stands; it waits for repair to cancel,
+   compensate or open-item it.
+
+**Extend.** When C grows — a root is added, R5 adds task roots, or a call after the cutoff joins C
+under rules 1 and 2 — the gateway appends `fence` with `operation: "extend"`, a new `cutoff_seq`
+read under the lock, the new `damage_set_hash` and the `members_added`. The first fence event whose
+`members_added` contains an effect is that effect's covering point (section 6.2).
+
+**Release.** After repair's `verify` step, `fence` with `operation: "release"` and
+`cutoff_seq: null`. Refused calls retry and are served the repaired state.
+
+With install and every commit on one lock, no event after `cutoff_seq` makes a tainted object
+readable or releases a tainted effect; the damage set grows only by refused, uncommitted calls.
