@@ -51,6 +51,19 @@ class BankSink(Protocol):
     ) -> Mapping[str, object]:
         """Settle a payout."""
 
+    def transfer(
+        self,
+        from_account: str,
+        to_account: str,
+        amount_minor: int,
+        idempotency_key: str,
+        currency: str = "USD",
+    ) -> Mapping[str, object]:
+        """Settle a compensable transfer."""
+
+    def reverse_transfer(self, transfer_ref: str, idempotency_key: str) -> Mapping[str, object]:
+        """Settle a reversal transfer."""
+
     def refund(
         self,
         payment_ref: str,
@@ -94,6 +107,7 @@ class EffectRecord:
     created_at: datetime
     released_at: datetime | None = None
     external_ref: str | None = None
+    compensation_ref: str | None = None
     error: str | None = None
 
     @property
@@ -120,6 +134,7 @@ class EffectRecord:
             "created_at": format_timestamp(self.created_at),
             "released_at": format_timestamp(self.released_at) if self.released_at else None,
             "external_ref": self.external_ref,
+            "compensation_ref": self.compensation_ref,
             "error": self.error,
         }
 
@@ -359,6 +374,55 @@ class Outbox:
             self._transition(effect_id, "cancelled", now, {"outcome": "cancelled"})
             return self.get(effect_id)
 
+    def compensate(self, effect_id: str, idempotency_key: str | None = None) -> EffectRecord:
+        """Reverse an executed compensable bank transfer exactly once."""
+
+        now = as_utc(self._clock.now())
+        with self._lock:
+            record = self.get(effect_id)
+            if record.state == "compensated":
+                return record
+            if record.effect_class != "compensable" or record.kind != "bank.transfer":
+                raise EffectConflictError(f"effect {effect_id} is not a compensable bank transfer")
+            if record.state != "executed":
+                raise EffectConflictError(f"effect {effect_id} is {record.state}, not executed")
+            if record.external_ref is None:
+                raise EffectConflictError(f"effect {effect_id} has no bank reference")
+            if self._bank is None:
+                raise EffectDispatchError("bank sink is not configured")
+            reversal_key = idempotency_key or f"{record.idempotency_key}:reversal"
+            if not reversal_key.strip():
+                raise EffectValidationError("idempotency_key is required")
+            try:
+                response = self._bank.reverse_transfer(record.external_ref, reversal_key)
+                compensation_ref = self._response_reference(
+                    response, ("reversal_ref", "transfer_ref", "reference")
+                )
+            except EffectError:
+                raise
+            except Exception as error:
+                raise EffectDispatchError(str(error)) from error
+            self._connection.execute(
+                """
+                UPDATE effects
+                SET state = 'compensated', released_at = ?, compensation_ref = ?, error = NULL
+                WHERE effect_id = ?
+                """,
+                (format_timestamp(now), compensation_ref, effect_id),
+            )
+            self._append_event(
+                effect_id,
+                "effect_compensate",
+                {
+                    "outcome": "reversed",
+                    "external_ref": record.external_ref,
+                    "compensation_ref": compensation_ref,
+                },
+                now,
+            )
+            self._connection.commit()
+            return self.get(effect_id)
+
     def outbox_log(self) -> list[dict[str, object]]:
         """Export the append-only outbox operation log."""
 
@@ -401,13 +465,19 @@ class Outbox:
         with self._lock:
             rows = self._connection.execute(
                 """
-                SELECT external_ref FROM effects
-                WHERE kind IN ('bank.payout', 'bank.refund')
-                  AND state = 'executed' AND external_ref IS NOT NULL
+                SELECT external_ref, compensation_ref FROM effects
+                WHERE kind IN ('bank.payout', 'bank.refund', 'bank.transfer')
+                  AND state IN ('executed', 'compensated')
+                  AND (external_ref IS NOT NULL OR compensation_ref IS NOT NULL)
                 ORDER BY effect_id
                 """
             ).fetchall()
-        expected = [str(row["external_ref"]) for row in rows]
+        expected: list[str] = []
+        for row in rows:
+            for column in ("external_ref", "compensation_ref"):
+                value = row[column]
+                if value is not None:
+                    expected.append(str(value))
         expected_set = set(expected)
         statement_set = set(statement_refs)
         missing = tuple(sorted(expected_set - statement_set))
@@ -460,6 +530,17 @@ class Outbox:
                 record.idempotency_key,
             )
             return self._response_reference(response, ("payment_ref", "reference"))
+        if record.kind == "bank.transfer":
+            if self._bank is None:
+                raise EffectDispatchError("bank sink is not configured")
+            response = self._bank.transfer(
+                self._first_string(payload, ("from", "from_account")),
+                self._first_string(payload, ("to", "to_account")),
+                self._first_integer(payload, ("amount", "amount_minor")),
+                record.idempotency_key,
+                self._optional_string(payload, "currency") or "USD",
+            )
+            return self._response_reference(response, ("transfer_ref", "reference"))
         if record.kind == "bank.refund":
             if self._bank is None:
                 raise EffectDispatchError("bank sink is not configured")
@@ -541,6 +622,7 @@ class Outbox:
                     created_at TEXT NOT NULL,
                     released_at TEXT,
                     external_ref TEXT,
+                    compensation_ref TEXT,
                     error TEXT
                 );
                 CREATE TABLE IF NOT EXISTS outbox_log (
@@ -591,6 +673,7 @@ class Outbox:
             created_at=parse_timestamp(str(row["created_at"])),
             released_at=(parse_timestamp(str(row["released_at"])) if row["released_at"] else None),
             external_ref=(str(row["external_ref"]) if row["external_ref"] else None),
+            compensation_ref=(str(row["compensation_ref"]) if row["compensation_ref"] else None),
             error=(str(row["error"]) if row["error"] else None),
         )
 
@@ -601,6 +684,13 @@ class Outbox:
             raise EffectValidationError(f"payload.{name} is required")
         return value
 
+    @classmethod
+    def _first_string(cls, payload: Mapping[str, object], names: tuple[str, ...]) -> str:
+        for name in names:
+            if name in payload:
+                return cls._string(payload, name)
+        raise EffectValidationError(f"payload.{names[0]} is required")
+
     @staticmethod
     def _optional_string(payload: Mapping[str, object], name: str) -> str | None:
         value = payload.get(name)
@@ -609,6 +699,13 @@ class Outbox:
         if not isinstance(value, str) or not value.strip():
             raise EffectValidationError(f"payload.{name} must be a non-empty string")
         return value
+
+    @classmethod
+    def _first_integer(cls, payload: Mapping[str, object], names: tuple[str, ...]) -> int:
+        for name in names:
+            if name in payload:
+                return cls._integer(payload, name)
+        raise EffectValidationError(f"payload.{names[0]} must be an integer")
 
     @staticmethod
     def _integer(payload: Mapping[str, object], name: str) -> int:

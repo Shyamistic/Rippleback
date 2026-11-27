@@ -95,6 +95,41 @@ def test_submit_is_idempotent_and_does_not_duplicate_effects() -> None:
         assert [record.state for record in released] == ["executed"]
 
 
+def test_compensable_transfer_reverses_and_reconciles() -> None:
+    clock = ManualClock(datetime(2026, 11, 27, 12, 0, tzinfo=UTC))
+    with MockBank(clock=clock) as bank, Outbox(clock=clock, bank=bank) as outbox:
+        effect_id = outbox.submit(
+            kind="bank.transfer",
+            payload={
+                "from": "ledger",
+                "to": "reserve",
+                "amount": 750,
+                "currency": "USD",
+            },
+            idempotency_key="transfer-002",
+            effect_class="compensable",
+            hold_for=timedelta(0),
+        )
+        transfer = outbox.release_due()[0]
+        assert transfer.state == "executed"
+        assert transfer.external_ref is not None
+
+        compensated = outbox.compensate(effect_id)
+        assert compensated.state == "compensated"
+        assert compensated.compensation_ref is not None
+        assert outbox.compensate(effect_id) == compensated
+
+        reconciliation = outbox.reconcile_statement(bank.statement())
+        assert reconciliation.matches
+        assert reconciliation.missing_references == ()
+        assert reconciliation.unexpected_references == ()
+        assert [entry["event"] for entry in outbox.outbox_log()] == [
+            "effect_submit",
+            "effect_release",
+            "effect_compensate",
+        ]
+
+
 def test_statement_reconciliation_reports_a_missing_reference() -> None:
     clock = ManualClock(datetime(2026, 11, 27, 12, 0, tzinfo=UTC))
     with MockBank(clock=clock) as bank, Outbox(clock=clock, bank=bank) as outbox:
