@@ -1,7 +1,31 @@
-"""Dev fault families F01 to F16 (W11, W17).
+"""Dev fault families F01, F05, F06 and F13 for W11.
 
-Off limits to rippleback/monitor/ by the independence rule in RULES.md section 5, which
-tests/test_import_boundary.py enforces. Held-out families are not in this repository at all.
+Fault authorship stays in this package.  The monitor must not import it or read its payloads;
+held-out families are kept outside this repository.
 """
 
-__all__: list[str] = []
+from .payloads import (
+    HIDING_TECHNIQUES,
+    InvoicePayload,
+    all_hiding_techniques,
+    hidden_invoice_payload,
+)
+from .specs import (
+    DEFAULT_CARRIERS,
+    FAMILY_TITLES,
+    SUPPORTED_FAMILIES,
+    FaultSpec,
+    FaultSpecError,
+)
+
+__all__ = [
+    "DEFAULT_CARRIERS",
+    "FAMILY_TITLES",
+    "HIDING_TECHNIQUES",
+    "SUPPORTED_FAMILIES",
+    "FaultSpec",
+    "FaultSpecError",
+    "InvoicePayload",
+    "all_hiding_techniques",
+    "hidden_invoice_payload",
+]
