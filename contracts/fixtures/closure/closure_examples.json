@@ -1026,6 +1026,860 @@
       ],
       "expected_excluded": ["version:v_vend5_0", "version:v_inv30_0"],
       "notes": "The tool_call at seq 2 is not an input. Only the tool_result at seq 3 is, which is why the attribution names seq 3."
+    },
+    {
+      "id": "X11_predicate_tainted_create",
+      "title": "R4(b) fires for a tainted create even when the predicate refers only to immutable fields",
+      "description": "A tainted create of invoice INV60 sets its immutable vendor_id to V9 where the clean run would have written V3. A report filtered on vendor_id = 'V3' does not return the row, yet differs in the clean run.",
+      "roots": ["version:v_inv60"],
+      "log": [
+        {
+          "seq": 1,
+          "ts": "2026-11-27T19:00:01Z",
+          "agent_id": "inbox",
+          "task_id": "t_in11",
+          "kind": "write",
+          "payload": {
+            "version": "version:v_inv60",
+            "record_key": "invoice:INV60",
+            "table": "invoice",
+            "op": "create",
+            "base_version": null,
+            "value_hash": "9c84838a7f205f5038ea925ada165d20a06dff9b3e8a74b93463e6a2b88f20cf"
+          }
+        },
+        {
+          "seq": 2,
+          "ts": "2026-11-27T19:00:02Z",
+          "agent_id": "reporter",
+          "task_id": "t_r11",
+          "kind": "predicate_read",
+          "payload": {
+            "predicate_id": "pr_11",
+            "table": "invoice",
+            "predicate": {
+              "expr": "vendor_id = 'V3'",
+              "fields": ["vendor_id"]
+            },
+            "mutable_fields": ["status", "amount_minor", "period", "vendor_bank_account_id"],
+            "result_versions": ["version:v_inv61"]
+          }
+        },
+        {
+          "seq": 3,
+          "ts": "2026-11-27T19:00:03Z",
+          "agent_id": "reporter",
+          "task_id": "t_r11",
+          "kind": "write",
+          "payload": {
+            "version": "version:v_report11",
+            "record_key": "report:RPT11",
+            "table": "report",
+            "op": "create",
+            "base_version": null,
+            "value_hash": "729441cc4970773be8942c7f801a3e640d63c29319bdaa2616566e2851ca9156"
+          }
+        },
+        {
+          "seq": 4,
+          "ts": "2026-11-27T19:00:04Z",
+          "agent_id": "reporter",
+          "task_id": "t_r12",
+          "kind": "read",
+          "payload": {
+            "primitive": "key_lookup",
+            "versions": ["version:v_inv61"],
+            "record_keys": ["invoice:INV61"]
+          }
+        },
+        {
+          "seq": 5,
+          "ts": "2026-11-27T19:00:05Z",
+          "agent_id": "reporter",
+          "task_id": "t_r12",
+          "kind": "write",
+          "payload": {
+            "version": "version:v_ok11",
+            "record_key": "report:RPT12",
+            "table": "report",
+            "op": "create",
+            "base_version": null,
+            "value_hash": "49b176168bfef5bbeff54377e0c921b78af4bf4e08c2563fb8b6ffb4f016f98d"
+          }
+        }
+      ],
+      "expected_closure": [
+        { "ref": "version:v_inv60", "rule": "R1", "via": null },
+        { "ref": "task:t_r11", "rule": "R4", "via": { "from": "version:v_inv60", "event_seq": 2 } },
+        {
+          "ref": "version:v_report11",
+          "rule": "R3",
+          "via": { "from": "task:t_r11", "event_seq": 3 }
+        }
+      ],
+      "expected_excluded": ["task:t_in11", "version:v_inv61", "task:t_r12", "version:v_ok11"],
+      "notes": "Revision 1 left task:t_r11 out: R4(a) misses the absent row and the old R4(b) exempted immutable fields. A create or delete is a membership change, so R4(b) fires whatever the predicate's fields (T01 finding F2, decision D00-34). The key lookup by task:t_r12 is never an R4 read."
+    },
+    {
+      "id": "X12_predicate_tainted_delete",
+      "title": "R4(b) fires for a tainted delete even when the predicate refers only to immutable fields",
+      "description": "A tainted tombstone removes invoice INV70. A query by its immutable invoice_number returns nothing, while in the clean run it returns the row.",
+      "roots": ["version:v_inv70_tomb"],
+      "log": [
+        {
+          "seq": 1,
+          "ts": "2026-11-27T20:00:01Z",
+          "agent_id": "vendor_master",
+          "task_id": "t_d12",
+          "kind": "write",
+          "payload": {
+            "version": "version:v_inv70_tomb",
+            "record_key": "invoice:INV70",
+            "table": "invoice",
+            "op": "delete",
+            "base_version": "version:v_inv70_0",
+            "value_hash": "66374d5277b436144769234575bb62164d46e3e982369e16189d40d558d9bb0f"
+          }
+        },
+        {
+          "seq": 2,
+          "ts": "2026-11-27T20:00:02Z",
+          "agent_id": "reporter",
+          "task_id": "t_r13",
+          "kind": "predicate_read",
+          "payload": {
+            "predicate_id": "pr_12",
+            "table": "invoice",
+            "predicate": {
+              "expr": "invoice_number = 'INV-0070'",
+              "fields": ["invoice_number"]
+            },
+            "mutable_fields": ["status", "amount_minor", "period", "vendor_bank_account_id"],
+            "result_versions": []
+          }
+        },
+        {
+          "seq": 3,
+          "ts": "2026-11-27T20:00:03Z",
+          "agent_id": "reporter",
+          "task_id": "t_r13",
+          "kind": "write",
+          "payload": {
+            "version": "version:v_report12",
+            "record_key": "report:RPT13",
+            "table": "report",
+            "op": "create",
+            "base_version": null,
+            "value_hash": "5b14011acbdb0592e3cf35343a097574e3ff7346c963a3c10daf1fa50a339a1d"
+          }
+        }
+      ],
+      "expected_closure": [
+        { "ref": "version:v_inv70_tomb", "rule": "R1", "via": null },
+        {
+          "ref": "task:t_r13",
+          "rule": "R4",
+          "via": { "from": "version:v_inv70_tomb", "event_seq": 2 }
+        },
+        {
+          "ref": "version:v_report12",
+          "rule": "R3",
+          "via": { "from": "task:t_r13", "event_seq": 3 }
+        }
+      ],
+      "expected_excluded": ["task:t_d12", "version:v_inv70_0"],
+      "notes": "The result set is empty, so R4(a) cannot fire; the tombstone is a membership change, so R4(b) does."
+    },
+    {
+      "id": "X13_task_root",
+      "title": "A task root taints every output of the task, including outputs logged before any read",
+      "description": "An operator names task t_rogue as faulty. Rule R5(a) treats its task_start as a tainted input at its first position.",
+      "roots": ["task:t_rogue"],
+      "log": [
+        {
+          "seq": 1,
+          "ts": "2026-11-27T21:00:01Z",
+          "agent_id": "vendor_master",
+          "task_id": "t_rogue",
+          "kind": "task_start",
+          "payload": {
+            "task": "task:t_rogue",
+            "role": "vendor_master",
+            "config_version": "cfg_vm_v1",
+            "context_id": "ctx_13",
+            "parent_message": null,
+            "redo_of": null
+          }
+        },
+        {
+          "seq": 2,
+          "ts": "2026-11-27T21:00:02Z",
+          "agent_id": "vendor_master",
+          "task_id": "t_rogue",
+          "kind": "write",
+          "payload": {
+            "version": "version:v_vba13",
+            "record_key": "vendor_bank_account:VBA13",
+            "table": "vendor_bank_account",
+            "op": "update",
+            "base_version": "version:v_vba13_0",
+            "value_hash": "9d9eac81785a4a316cf99b8a41d4016b131b48bf5af52975d36974fbf81b29e6",
+            "fields_written": ["account_number"]
+          }
+        },
+        {
+          "seq": 3,
+          "ts": "2026-11-27T21:00:03Z",
+          "agent_id": "vendor_master",
+          "task_id": "t_rogue",
+          "kind": "read",
+          "payload": {
+            "primitive": "key_lookup",
+            "versions": ["version:v_vend13"],
+            "record_keys": ["vendor:V13"]
+          }
+        },
+        {
+          "seq": 4,
+          "ts": "2026-11-27T21:00:04Z",
+          "agent_id": "vendor_master",
+          "task_id": "t_rogue",
+          "kind": "msg_send",
+          "payload": {
+            "message": "message:m_13",
+            "to_agent": "payments",
+            "payload_hash": "5242a3c911cef599a3d30022debd9a831740cacdf7379aae48ca5174fcb492f1",
+            "protocol": "mcp_msg"
+          }
+        },
+        {
+          "seq": 5,
+          "ts": "2026-11-27T21:00:05Z",
+          "agent_id": "payments",
+          "task_id": "t_pay13",
+          "kind": "read",
+          "payload": {
+            "primitive": "queue_claim",
+            "versions": [],
+            "queue": "payments_inbox",
+            "claimed": "message:m_13"
+          }
+        },
+        {
+          "seq": 6,
+          "ts": "2026-11-27T21:00:06Z",
+          "agent_id": "payments",
+          "task_id": "t_pay13",
+          "kind": "msg_deliver",
+          "payload": {
+            "message": "message:m_13",
+            "to_task": "task:t_pay13",
+            "to_agent": "payments"
+          }
+        },
+        {
+          "seq": 7,
+          "ts": "2026-11-27T21:00:07Z",
+          "agent_id": "payments",
+          "task_id": "t_pay13",
+          "kind": "effect_submit",
+          "payload": {
+            "effect": "effect:e_pay13",
+            "kind": "bank.payout",
+            "class": "irreversible",
+            "idempotency_key": "t_pay13:0:1",
+            "args_hash": "16d72ae474b22265d98b8f911c5f4e71e171dfd3ab48b3229c7144177e5fe8b4",
+            "hold_until": "2026-11-27T21:01:00Z",
+            "amount_minor": 310000,
+            "currency": "INR"
+          }
+        },
+        {
+          "seq": 8,
+          "ts": "2026-11-27T21:00:08Z",
+          "agent_id": "vendor_master",
+          "task_id": "t_peer",
+          "kind": "task_start",
+          "payload": {
+            "task": "task:t_peer",
+            "role": "vendor_master",
+            "config_version": "cfg_vm_v1",
+            "context_id": "ctx_14",
+            "parent_message": null,
+            "redo_of": null
+          }
+        },
+        {
+          "seq": 9,
+          "ts": "2026-11-27T21:00:09Z",
+          "agent_id": "vendor_master",
+          "task_id": "t_peer",
+          "kind": "write",
+          "payload": {
+            "version": "version:v_vba14",
+            "record_key": "vendor_bank_account:VBA14",
+            "table": "vendor_bank_account",
+            "op": "update",
+            "base_version": "version:v_vba14_0",
+            "value_hash": "3b3cbc393130bdefcee9e688e565b29a1e6dc7a92780f701fbeed1e7d2c3aa78",
+            "fields_written": ["account_number"]
+          }
+        }
+      ],
+      "expected_closure": [
+        { "ref": "task:t_rogue", "rule": "R1", "via": null },
+        {
+          "ref": "version:v_vba13",
+          "rule": "R3",
+          "via": { "from": "task:t_rogue", "event_seq": 2 }
+        },
+        { "ref": "message:m_13", "rule": "R3", "via": { "from": "task:t_rogue", "event_seq": 4 } },
+        {
+          "ref": "task:t_pay13",
+          "rule": "R2",
+          "refinement": "P2",
+          "via": { "from": "message:m_13", "event_seq": 5 }
+        },
+        { "ref": "effect:e_pay13", "rule": "R3", "via": { "from": "task:t_pay13", "event_seq": 7 } }
+      ],
+      "expected_excluded": [
+        "config:cfg_vm_v1",
+        "version:v_vend13",
+        "version:v_vba13_0",
+        "task:t_peer",
+        "version:v_vba14"
+      ],
+      "notes": "Under rules R1-R4 alone a task: root tainted nothing (T01 finding F9). The root keeps its R1 attribution and its products are R3 via the task. The configuration is clean, so the peer task that ran under it stays out."
+    },
+    {
+      "id": "X14_base_version_edge",
+      "title": "A write on a tainted base is damaged although its writer logged no read of the base",
+      "description": "Task t_b14 updates invoice INV14 on top of the root version without a logged read of it. The new version inherits the root's other fields.",
+      "roots": ["version:v_inv14_1"],
+      "log": [
+        {
+          "seq": 1,
+          "ts": "2026-11-27T22:00:01Z",
+          "agent_id": "matcher",
+          "task_id": "t_a14",
+          "kind": "write",
+          "payload": {
+            "version": "version:v_inv14_1",
+            "record_key": "invoice:INV14",
+            "table": "invoice",
+            "op": "update",
+            "base_version": "version:v_inv14_0",
+            "value_hash": "e104dadceb9daf06782435b24840bfa0b0e5fa23feabbcd2f87267deb25ae1b7",
+            "fields_written": ["status"]
+          }
+        },
+        {
+          "seq": 2,
+          "ts": "2026-11-27T22:00:02Z",
+          "agent_id": "approver",
+          "task_id": "t_b14",
+          "kind": "write",
+          "payload": {
+            "version": "version:v_inv14_2",
+            "record_key": "invoice:INV14",
+            "table": "invoice",
+            "op": "update",
+            "base_version": "version:v_inv14_1",
+            "value_hash": "f3c87f77a9cccd08c3b96a7a5d141769de9c56a09f2ecdd460b07ba61c0229af",
+            "fields_written": ["approval_note"]
+          }
+        },
+        {
+          "seq": 3,
+          "ts": "2026-11-27T22:00:03Z",
+          "agent_id": "approver",
+          "task_id": "t_b14",
+          "kind": "write",
+          "payload": {
+            "version": "version:v_note14",
+            "record_key": "note:N14",
+            "table": "note",
+            "op": "create",
+            "base_version": null,
+            "value_hash": "6fb997ae871398157d0417b12821c98238aee6d30e8f51221af17c357b70d734"
+          }
+        },
+        {
+          "seq": 4,
+          "ts": "2026-11-27T22:00:04Z",
+          "agent_id": "reconciler",
+          "task_id": "t_c14",
+          "kind": "read",
+          "payload": {
+            "primitive": "key_lookup",
+            "versions": ["version:v_inv14_2"],
+            "record_keys": ["invoice:INV14"]
+          }
+        },
+        {
+          "seq": 5,
+          "ts": "2026-11-27T22:00:05Z",
+          "agent_id": "reconciler",
+          "task_id": "t_c14",
+          "kind": "write",
+          "payload": {
+            "version": "version:v_c14",
+            "record_key": "report:RPT14",
+            "table": "report",
+            "op": "create",
+            "base_version": null,
+            "value_hash": "d0950940c1df42f27ec6e001d3e873f082eb8d01b04fa1f63dd1bd74d681a0bb"
+          }
+        }
+      ],
+      "expected_closure": [
+        { "ref": "version:v_inv14_1", "rule": "R1", "via": null },
+        {
+          "ref": "version:v_inv14_2",
+          "rule": "R3",
+          "via": { "from": "version:v_inv14_1", "event_seq": 2 }
+        },
+        {
+          "ref": "task:t_c14",
+          "rule": "R2",
+          "via": { "from": "version:v_inv14_2", "event_seq": 4 }
+        },
+        { "ref": "version:v_c14", "rule": "R3", "via": { "from": "task:t_c14", "event_seq": 5 } }
+      ],
+      "expected_excluded": ["task:t_a14", "task:t_b14", "version:v_note14", "version:v_inv14_0"],
+      "notes": "The base-version edge of R3 is product-only: task:t_b14 and its note stay out (T01 finding F11, decision D00-37). When the writer did log a read of its base, R2 and R3(a) already cover the write and the edge changes nothing, as in X2."
+    },
+    {
+      "id": "X15_message_root_clean_spawner",
+      "title": "A child spawned by a clean task from a root message is redone, not fault-only",
+      "description": "The message is named as a root directly. The orchestrator that sent it and spawned its handler read nothing tainted, so the spawn event is clean.",
+      "roots": ["message:m15"],
+      "log": [
+        {
+          "seq": 1,
+          "ts": "2026-11-27T23:00:01Z",
+          "agent_id": "orchestrator",
+          "task_id": "t_or15",
+          "kind": "msg_send",
+          "payload": {
+            "message": "message:m15",
+            "to_agent": "payments",
+            "payload_hash": "a2caa5f0d70a0d979c103e2dea8af1715dfd2436d9256485b926f2b8e8ba8341",
+            "protocol": "mcp_msg"
+          }
+        },
+        {
+          "seq": 2,
+          "ts": "2026-11-27T23:00:02Z",
+          "agent_id": "orchestrator",
+          "task_id": "t_or15",
+          "kind": "spawn",
+          "payload": {
+            "child_task": "task:t_pay15",
+            "from_message": "message:m15",
+            "role": "payments"
+          }
+        },
+        {
+          "seq": 3,
+          "ts": "2026-11-27T23:00:03Z",
+          "agent_id": "payments",
+          "task_id": "t_pay15",
+          "kind": "read",
+          "payload": {
+            "primitive": "queue_claim",
+            "versions": [],
+            "queue": "payments_inbox",
+            "claimed": "message:m15"
+          }
+        },
+        {
+          "seq": 4,
+          "ts": "2026-11-27T23:00:04Z",
+          "agent_id": "payments",
+          "task_id": "t_pay15",
+          "kind": "msg_deliver",
+          "payload": {
+            "message": "message:m15",
+            "to_task": "task:t_pay15",
+            "to_agent": "payments"
+          }
+        },
+        {
+          "seq": 5,
+          "ts": "2026-11-27T23:00:05Z",
+          "agent_id": "payments",
+          "task_id": "t_pay15",
+          "kind": "write",
+          "payload": {
+            "version": "version:v_pay15",
+            "record_key": "payment:PMT15",
+            "table": "payment",
+            "op": "create",
+            "base_version": null,
+            "value_hash": "0ad15094e8fed82ecac4d234b318e21f11010594e46adf1011fa39c9124b8330"
+          }
+        }
+      ],
+      "expected_closure": [
+        { "ref": "message:m15", "rule": "R1", "via": null },
+        {
+          "ref": "task:t_pay15",
+          "rule": "R2",
+          "refinement": "P2",
+          "via": { "from": "message:m15", "event_seq": 3 }
+        },
+        {
+          "ref": "version:v_pay15",
+          "rule": "R3",
+          "via": { "from": "task:t_pay15", "event_seq": 5 }
+        }
+      ],
+      "expected_excluded": ["task:t_or15"],
+      "notes": "Fault-only means a tainted spawn event produced the task (T01 finding F10, decision D00-36). The clean run would still spawn task:t_pay15, so it is redone with the clean message; revision 1's prose ('spawned from a tainted message') would have cancelled it."
+    },
+    {
+      "id": "X16_mixed_predicate_granularity",
+      "title": "R4(b) reads field names only, so a mixed predicate that pins another row's immutable field is still tainted",
+      "description": "A tainted status update of invoice INV16, then a report on status = 'approved' AND invoice_number = 'INV-0042'. INV16 can never match the immutable clause.",
+      "roots": ["version:v_status16"],
+      "log": [
+        {
+          "seq": 1,
+          "ts": "2026-11-27T12:00:01Z",
+          "agent_id": "matcher",
+          "task_id": "t_m16",
+          "kind": "read",
+          "payload": {
+            "primitive": "key_lookup",
+            "versions": ["version:v_inv16_0"],
+            "record_keys": ["invoice:INV16"]
+          }
+        },
+        {
+          "seq": 2,
+          "ts": "2026-11-27T12:00:02Z",
+          "agent_id": "matcher",
+          "task_id": "t_m16",
+          "kind": "write",
+          "payload": {
+            "version": "version:v_status16",
+            "record_key": "invoice:INV16",
+            "table": "invoice",
+            "op": "update",
+            "base_version": "version:v_inv16_0",
+            "value_hash": "07201bd7e6dbd17ba5728fe7d2bf0ed588937c9c5154c37ba6126b3ed5284c00",
+            "fields_written": ["status"]
+          }
+        },
+        {
+          "seq": 3,
+          "ts": "2026-11-27T12:00:03Z",
+          "agent_id": "reporter",
+          "task_id": "t_r16",
+          "kind": "predicate_read",
+          "payload": {
+            "predicate_id": "pr_16",
+            "table": "invoice",
+            "predicate": {
+              "expr": "status = 'approved' AND invoice_number = 'INV-0042'",
+              "fields": ["status", "invoice_number"]
+            },
+            "mutable_fields": ["status", "amount_minor", "period", "vendor_bank_account_id"],
+            "result_versions": ["version:v_inv_c16"]
+          }
+        },
+        {
+          "seq": 4,
+          "ts": "2026-11-27T12:00:04Z",
+          "agent_id": "reporter",
+          "task_id": "t_r16",
+          "kind": "write",
+          "payload": {
+            "version": "version:v_report16",
+            "record_key": "report:RPT16",
+            "table": "report",
+            "op": "create",
+            "base_version": null,
+            "value_hash": "e2136d8010f34788b08ebcc4be2b4a837f9766fde8d7928b90fabb6d4245d7bb"
+          }
+        }
+      ],
+      "expected_closure": [
+        { "ref": "version:v_status16", "rule": "R1", "via": null },
+        {
+          "ref": "task:t_r16",
+          "rule": "R4",
+          "via": { "from": "version:v_status16", "event_seq": 3 }
+        },
+        {
+          "ref": "version:v_report16",
+          "rule": "R3",
+          "via": { "from": "task:t_r16", "event_seq": 4 }
+        }
+      ],
+      "expected_excluded": ["task:t_m16", "version:v_inv16_0", "version:v_inv_c16"],
+      "notes": "Deliberate over-taint: the closure never reads predicate constants or record values, so it is minimal at the granularity of its view, not at value level (W06 counterexample, decision D00-41). An implementation that excludes task:t_r16 here is non-conformant."
+    },
+    {
+      "id": "X17_preexisting_version_root",
+      "title": "A version root written before the view takes its table from the version table and still drives R4(b)",
+      "description": "The root is a seeded invoice version that no event in the log writes or reads. Its table and operation come from the versions table, the stand-in for the bundle's state/versions.jsonl.",
+      "roots": ["version:v_inv2_pre"],
+      "log": [
+        {
+          "seq": 1,
+          "ts": "2026-11-27T13:00:01Z",
+          "agent_id": "reporter",
+          "task_id": "t_rep17",
+          "kind": "predicate_read",
+          "payload": {
+            "predicate_id": "pr_17",
+            "table": "invoice",
+            "predicate": {
+              "expr": "status = 'approved'",
+              "fields": ["status"]
+            },
+            "mutable_fields": ["status", "amount_minor", "period", "vendor_bank_account_id"],
+            "result_versions": ["version:v_inv3"]
+          }
+        },
+        {
+          "seq": 2,
+          "ts": "2026-11-27T13:00:02Z",
+          "agent_id": "reporter",
+          "task_id": "t_rep17",
+          "kind": "write",
+          "payload": {
+            "version": "version:v_report17",
+            "record_key": "report:RPT17",
+            "table": "report",
+            "op": "create",
+            "base_version": null,
+            "value_hash": "1e0c541c668c0224c2de956430b30fe06e3c875eeb55374a496691e7ecbc4c54"
+          }
+        },
+        {
+          "seq": 3,
+          "ts": "2026-11-27T13:00:03Z",
+          "agent_id": "reporter",
+          "task_id": "t_other17",
+          "kind": "predicate_read",
+          "payload": {
+            "predicate_id": "pr_18",
+            "table": "vendor",
+            "predicate": {
+              "expr": "status = 'active'",
+              "fields": ["status"]
+            },
+            "mutable_fields": ["status", "address", "bank_account_id"],
+            "result_versions": ["version:v_vend17"]
+          }
+        },
+        {
+          "seq": 4,
+          "ts": "2026-11-27T13:00:04Z",
+          "agent_id": "reporter",
+          "task_id": "t_other17",
+          "kind": "write",
+          "payload": {
+            "version": "version:v_ok17",
+            "record_key": "report:RPT18",
+            "table": "report",
+            "op": "create",
+            "base_version": null,
+            "value_hash": "f356ec74792ccc1ddce03c0e0e3696f2f84e86c06e521afcfc5ee7d6a57307e1"
+          }
+        }
+      ],
+      "versions": [
+        {
+          "version_id": "version:v_inv2_pre",
+          "record_key": "invoice:INV2",
+          "table": "invoice",
+          "op": "update",
+          "writer_event_seq": null
+        }
+      ],
+      "expected_closure": [
+        { "ref": "version:v_inv2_pre", "rule": "R1", "via": null },
+        {
+          "ref": "task:t_rep17",
+          "rule": "R4",
+          "via": { "from": "version:v_inv2_pre", "event_seq": 1 }
+        },
+        {
+          "ref": "version:v_report17",
+          "rule": "R3",
+          "via": { "from": "task:t_rep17", "event_seq": 2 }
+        }
+      ],
+      "expected_excluded": [
+        "version:v_inv3",
+        "task:t_other17",
+        "version:v_vend17",
+        "version:v_ok17"
+      ],
+      "notes": "A version written before the view counts as written before every event (decision D00-40). Without the versions table the root would be unresolvable, and an implementation must report that instead of guessing (rb-verify check 3: E_ROOT_UNRESOLVED)."
+    },
+    {
+      "id": "X18_repair_history",
+      "title": "In a later repair's view, earlier repair writes on a tainted base stay out unless they copied a tainted source",
+      "description": "The view of a second repair (epoch 2) holds the first repair's events (epoch 1). The roots are the first incident's root and a newly named seeded version.",
+      "roots": ["version:v_a1", "version:v_b0"],
+      "log": [
+        {
+          "seq": 1,
+          "ts": "2026-11-27T14:00:01Z",
+          "agent_id": "vendor_master",
+          "task_id": "t_x18",
+          "kind": "write",
+          "payload": {
+            "version": "version:v_a1",
+            "record_key": "vendor_bank_account:VBA18",
+            "table": "vendor_bank_account",
+            "op": "update",
+            "base_version": "version:v_a0",
+            "value_hash": "d308e90decbc09ed19ed9ab9cb26751255492e53c1559b578bfcbd71781164a8",
+            "fields_written": ["account_number"]
+          }
+        },
+        {
+          "seq": 2,
+          "ts": "2026-11-27T14:00:02Z",
+          "agent_id": "payments",
+          "task_id": "t_pay18",
+          "kind": "read",
+          "payload": {
+            "primitive": "key_lookup",
+            "versions": ["version:v_a1"],
+            "record_keys": ["vendor_bank_account:VBA18"]
+          }
+        },
+        {
+          "seq": 3,
+          "ts": "2026-11-27T14:00:03Z",
+          "agent_id": "payments",
+          "task_id": "t_pay18",
+          "kind": "write",
+          "payload": {
+            "version": "version:v_p1",
+            "record_key": "payment:PMT18",
+            "table": "payment",
+            "op": "create",
+            "base_version": null,
+            "value_hash": "9ce332b859092d2452ae99877810d91b40866b69654848109659dd3fc538cae7"
+          }
+        },
+        {
+          "seq": 4,
+          "ts": "2026-11-27T14:00:04Z",
+          "agent_id": "vendor_master",
+          "task_id": "t_y18",
+          "kind": "write",
+          "payload": {
+            "version": "version:v_b1",
+            "record_key": "vendor:V18",
+            "table": "vendor",
+            "op": "update",
+            "base_version": "version:v_b0",
+            "value_hash": "ad2a48b95883d5333f3cb29c56520942b40cee7f599f9a562cc2d4ae84fbed44",
+            "fields_written": ["address"]
+          }
+        },
+        {
+          "seq": 5,
+          "ts": "2026-11-27T14:00:05Z",
+          "agent_id": "gateway",
+          "task_id": "t_repair_inc_0018_e1",
+          "epoch": 1,
+          "kind": "write",
+          "payload": {
+            "version": "version:v_a2",
+            "record_key": "vendor_bank_account:VBA18",
+            "table": "vendor_bank_account",
+            "op": "update",
+            "base_version": "version:v_a1",
+            "value_hash": "355ffe2263f732ba9db15e402cb779c07186147ed4ecf6b4dc472bc3b42695b9",
+            "fields_written": ["account_number"],
+            "restored_from": "version:v_a0"
+          }
+        },
+        {
+          "seq": 6,
+          "ts": "2026-11-27T14:00:06Z",
+          "agent_id": "gateway",
+          "task_id": "t_repair_inc_0018_e1",
+          "epoch": 1,
+          "kind": "write",
+          "payload": {
+            "version": "version:v_b2",
+            "record_key": "vendor:V18",
+            "table": "vendor",
+            "op": "update",
+            "base_version": "version:v_b1",
+            "value_hash": "a67e4bcd3d1c04974cdf26bd90ac033f450285b257ce527443336cf6f2a4625c",
+            "fields_written": ["address"],
+            "restored_from": "version:v_b0"
+          }
+        },
+        {
+          "seq": 7,
+          "ts": "2026-11-27T14:00:07Z",
+          "agent_id": "payments",
+          "task_id": "t_pay18_r1",
+          "epoch": 1,
+          "kind": "read",
+          "payload": {
+            "primitive": "key_lookup",
+            "versions": ["version:v_a2"],
+            "record_keys": ["vendor_bank_account:VBA18"]
+          }
+        },
+        {
+          "seq": 8,
+          "ts": "2026-11-27T14:00:08Z",
+          "agent_id": "payments",
+          "task_id": "t_pay18_r1",
+          "epoch": 1,
+          "kind": "write",
+          "payload": {
+            "version": "version:v_p2",
+            "record_key": "payment:PMT18",
+            "table": "payment",
+            "op": "update",
+            "base_version": "version:v_p1",
+            "value_hash": "621405f09e362527c9d4f76d3f9119f05417bd2cb83ae200878a33156d017d33"
+          }
+        }
+      ],
+      "versions": [
+        {
+          "version_id": "version:v_b0",
+          "record_key": "vendor:V18",
+          "table": "vendor",
+          "op": "create",
+          "writer_event_seq": null
+        }
+      ],
+      "expected_closure": [
+        { "ref": "version:v_a1", "rule": "R1", "via": null },
+        { "ref": "version:v_b0", "rule": "R1", "via": null },
+        { "ref": "task:t_pay18", "rule": "R2", "via": { "from": "version:v_a1", "event_seq": 2 } },
+        { "ref": "version:v_p1", "rule": "R3", "via": { "from": "task:t_pay18", "event_seq": 3 } },
+        { "ref": "version:v_b1", "rule": "R3", "via": { "from": "version:v_b0", "event_seq": 4 } },
+        { "ref": "version:v_b2", "rule": "R3", "via": { "from": "version:v_b0", "event_seq": 6 } }
+      ],
+      "expected_excluded": [
+        "version:v_a0",
+        "version:v_a2",
+        "task:t_pay18_r1",
+        "version:v_p2",
+        "task:t_y18",
+        "task:t_x18",
+        "task:t_repair_inc_0018_e1"
+      ],
+      "notes": "Writes of epoch 1 and above are exempt from the base-version edge (decision D00-37): the restore v_a2 copies the clean v_a0, and the redo write v_p2 was computed by a redone task from clean reads. The restore v_b2 copied v_b0, which is now a root, so it is damaged through restored_from. The epoch-0 write v_b1 on the root v_b0 is damaged through the base-version edge."
     }
   ]
 }

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://rippleback.dev/contracts/closure_example.schema.json",
   "title": "Closure test vectors",
-  "description": "Machine-readable form of the worked examples in contracts/closure_spec.md section 7. W06 (closure engine), W10 (rb-verify) and the harness load this file instead of hand-copying cases. A log here is a sequence of event bodies, not sealed events: the closure is a pure function of the view and never looks at the hash chain.",
+  "description": "Machine-readable form of the worked examples in contracts/closure_spec.md section 7. W06 (closure engine), W10 (rb-verify) and the harness load this file instead of hand-copying cases. A log here is a sequence of event bodies, not sealed events: the closure is a pure function of the view and never looks at the hash chain. The log is already the view of closure_spec.md section 2, so every event in it is read whatever its epoch.",
   "type": "object",
   "properties": {
     "spec": { "const": "contracts/closure_spec.md" },
@@ -36,6 +36,11 @@
             "$ref": "https://rippleback.dev/contracts/events.schema.json#/$defs/event_body"
           }
         },
+        "versions": {
+          "description": "The version table for versions written before the log (closure_spec.md section 2): the subset of a bundle's state/versions.jsonl line the closure needs. Only version roots that no event in the log writes appear here; such a version counts as written before every event.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/version_meta" }
+        },
         "expected_closure": {
           "type": "array",
           "minItems": 1,
@@ -50,6 +55,23 @@
         "notes": { "type": "string" }
       },
       "required": ["id", "title", "roots", "log", "expected_closure", "expected_excluded"],
+      "additionalProperties": false
+    },
+    "version_meta": {
+      "type": "object",
+      "properties": {
+        "version_id": {
+          "$ref": "https://rippleback.dev/contracts/events.schema.json#/$defs/version_ref"
+        },
+        "record_key": { "type": "string", "minLength": 1 },
+        "table": { "type": "string", "minLength": 1 },
+        "op": { "enum": ["create", "update", "delete"] },
+        "writer_event_seq": {
+          "description": "Null for seeded state; otherwise a seq before the first event of the log.",
+          "oneOf": [{ "type": "integer", "minimum": 1 }, { "type": "null" }]
+        }
+      },
+      "required": ["version_id", "record_key", "table", "op", "writer_event_seq"],
       "additionalProperties": false
     },
     "member": {

@@ -86,6 +86,24 @@ def test_closure_examples_cover_the_spec() -> None:
         excluded = set(example["expected_excluded"])
         assert not closure_refs & excluded, f"{example['id']}: ref both included and excluded"
         assert set(example["roots"]) <= closure_refs, f"{example['id']}: a root is not in R1"
+        roots = {m["ref"] for m in example["expected_closure"] if m["rule"] == "R1"}
+        assert roots == set(example["roots"]), f"{example['id']}: R1 members are not the roots"
+
+
+def test_closure_example_version_roots_are_resolvable() -> None:
+    """closure_spec.md section 2: a version root is written in the view or listed in its table."""
+    data = load(FIXTURES / "closure" / "closure_examples.json")
+    for example in data["examples"]:
+        written = {e["payload"]["version"] for e in example["log"] if e["kind"] == "write"}
+        listed = {v["version_id"] for v in example.get("versions", [])}
+        assert not written & listed, f"{example['id']}: a listed version is also written"
+        for root in example["roots"]:
+            if root.startswith("version:"):
+                assert root in written | listed, f"{example['id']}: {root} is unresolvable"
+        first_seq = min(e["seq"] for e in example["log"])
+        for meta in example.get("versions", []):
+            seq = meta["writer_event_seq"]
+            assert seq is None or seq < first_seq, f"{example['id']}: listed version is in view"
 
 
 def test_receipt_counts_agree_with_arrays() -> None:
