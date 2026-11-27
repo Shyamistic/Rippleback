@@ -16,10 +16,11 @@ from rippleback.closure.events import (
 )
 from rippleback.closure.memview import BundleError, InMemoryLedgerView, ViewError
 from rippleback.closure.refs import InvalidRefError, ObjRef
-from rippleback.closure.view import EffectInfo, LedgerView, TaskInfo, VersionInfo
+from rippleback.closure.view import ClosureView, EffectInfo, LedgerView, TaskInfo, VersionInfo
 
 __all__: list[str] = [
     "BundleError",
+    "ClosureView",
     "DamageSet",
     "EffectInfo",
     "InMemoryLedgerView",

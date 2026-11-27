@@ -71,6 +71,7 @@ class InMemoryLedgerView:
         self._direct: dict[ObjRef, list[TaskInput]] = {}
         self._phantom_seqs: dict[str, list[int]] = {}
         self._phantom: dict[str, list[TaskInput]] = {}
+        self._site: dict[ObjRef, tuple[str, int]] = {}
         self._writes: dict[ObjRef, list[VersionInfo]] = {}
         self._by_key: dict[str, list[VersionInfo]] = {}
         self._output_seqs: dict[str, list[int]] = {}
@@ -122,19 +123,32 @@ class InMemoryLedgerView:
     def events_in_seq_order(self) -> Sequence[LedgerEvent]:
         return self._events
 
+    def direct_inputs(self, ref: ObjRef) -> Sequence[TaskInput]:
+        return tuple(self._direct.get(ref, ()))
+
+    def version_site(self, ref: ObjRef) -> tuple[str, int] | None:
+        return self._site.get(ref)
+
+    def phantom_predicate_reads(self, table: str) -> tuple[Sequence[int], Sequence[TaskInput]]:
+        return tuple(self._phantom_seqs.get(table, ())), tuple(self._phantom.get(table, ()))
+
     def inputs_touching(self, ref: ObjRef) -> Sequence[TaskInput]:
+        """Direct readers of `ref` and, if `ref` is a version written in the view, the R4(b)
+        phantom predicate reads of its table logged after it. `closure()` uses the staged methods
+        above instead; this is kept for the strategy.md `LedgerView` interface and ad-hoc callers.
+        """
         direct = self._direct.get(ref, [])
-        writes = self._writes.get(ref)
-        if not writes:
+        site = self._site.get(ref)
+        if site is None:
             return tuple(direct)
+        table, write_seq = site
+        seqs = self._phantom_seqs.get(table)
+        if seqs is None:
+            return tuple(direct)
+        readers = self._phantom[table][bisect_right(seqs, write_seq) :]
         merged = {inp.seq: inp for inp in direct}
-        for version in writes:
-            seqs = self._phantom_seqs.get(version.table)
-            if seqs is None:
-                continue
-            readers = self._phantom[version.table]
-            for inp in readers[bisect_right(seqs, version.write_seq) :]:
-                merged.setdefault(inp.seq, inp)
+        for inp in readers:
+            merged.setdefault(inp.seq, inp)
         return tuple(merged[seq] for seq in sorted(merged))
 
     def outputs_after(self, task_id: str, seq: int) -> Sequence[TaskOutput]:
@@ -221,6 +235,7 @@ class InMemoryLedgerView:
             )
             self._writes.setdefault(out.product, []).append(version)
             self._by_key.setdefault(out.record_key, []).append(version)
+            self._site[out.product] = (out.table, out.seq)
         elif out.kind == "effect_submit":
             self._effects.setdefault(out.task_id, []).append(_effect(event, out))
         elif out.kind == "spawn":

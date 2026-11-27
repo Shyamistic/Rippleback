@@ -107,3 +107,27 @@ class LedgerView(Protocol):
     def task(self, task_id: str) -> TaskInfo | None:
         """The task, or `None` if no event in the view names it."""
         ...
+
+
+class ClosureView(LedgerView, Protocol):
+    """A `LedgerView` plus the three lookups `closure()` uses to stage rule R4 by table instead of
+    rebuilding phantom-reader lists per version. `inputs_touching(ref)` equals
+    `direct_inputs(ref)` together with the phantom reads of `version_site(ref)`'s table; the staged
+    form keeps the closure linear when many versions of one table are tainted.
+    """
+
+    def direct_inputs(self, ref: ObjRef) -> Sequence[TaskInput]:
+        """Input events that name `ref` directly (closure_spec.md section 4), excluding the R4(b)
+        phantom case: key/doc/memory reads returning `ref`, a queue claim of `ref`, a delivery of
+        `ref`, a tool result derived from `ref`, a task start under `ref`, and predicate reads whose
+        result set contains `ref` (rule R4 case a)."""
+        ...
+
+    def version_site(self, ref: ObjRef) -> tuple[str, int] | None:
+        """`(table, write_seq)` if `ref` is a record version written in the view, else `None`."""
+        ...
+
+    def phantom_predicate_reads(self, table: str) -> tuple[Sequence[int], Sequence[TaskInput]]:
+        """The predicate reads on `table` that refer to a mutable field (the R4(b) candidates),
+        as parallel sequences of `seq` and input, both in increasing `seq` order."""
+        ...
