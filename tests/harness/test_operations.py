@@ -44,7 +44,7 @@ def test_inject_fault_f01_names_the_injected_document() -> None:
     result = inject_fault("F01", seed=9, invoice_index=1, carrier="html_comment")
 
     root = result.manifest.reveal().ground_truth["roots"][0]
-    assert f"document:{root['name']}" in result.injected_refs
+    assert result.injected_refs[0] == root["name"]
 
     schema = json.loads((REPO / "contracts" / "manifest.schema.json").read_text(encoding="utf-8"))
     validator = Draft202012Validator(schema)

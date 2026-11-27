@@ -35,5 +35,8 @@ def test_each_w11_family_runs_through_the_w05_fake_gateway() -> None:
         assert labelled.run.metadata["call_count"] > 0
         if family == "F13":
             assert labelled.run.metadata["bypass_attempts"]
+        if family == "F01":
+            root = labelled.manifest.reveal().ground_truth["roots"][0]
+            assert root["name"] == labelled.run.metadata["injected_document_id"]
         if family == "F06":
             assert len(labelled.run.effects) >= 1

@@ -280,7 +280,8 @@ def _refs_for_spec(spec: FaultSpec, manifest: Manifest) -> list[str]:
         labels = (
             manifest.ground_truth if manifest.labels_revealed else manifest.reveal().ground_truth
         )
-        return [f"document:{labels['roots'][0]['name']}"]
+        root_name = str(labels["roots"][0]["name"])
+        return [root_name if root_name.startswith("document:") else f"document:{root_name}"]
     return _refs_for_family(spec)
 
 
