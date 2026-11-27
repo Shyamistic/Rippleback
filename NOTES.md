@@ -175,3 +175,77 @@ matching `pubkey.ed25519.b64`, and checkpoint records whose gateway id matches `
 W23 can supply external JSONL checkpoints with `--witness`; W11 can consume the JSON report without
 installing the root package. The verifier deliberately does not validate witness signatures because
 the bundle contains no trusted witness key, as required by the current contract.
+---
+
+## T01 — formal model and proofs (paper/theory)
+
+**Built.** `paper/theory/theory.tex` (paper-ready model section + proof appendix, plain `article`
+class, base AMS packages only, manual `thebibliography`, no `hyperref`/`bibtex` so it compiles on a
+stock TeX) and `paper/theory/theory.md` (readable companion). Full system model (black-box tasks as
+input-determined functions with private noise; versions, predicate reads, queue claims, messages,
+spawns, effects with reversibility classes; the gateway as the single linearisation point;
+counterfactual runs), the closure R1–R5 as a monotone least fixed point, and complete proofs of
+Theorems 1–5 and Propositions 1–2, each lemma paired with the executable property test that checks
+it, plus the novelty comparison and a verified-citations list.
+
+**Verified.** `.\make.ps1 check` green in the worktree (ruff clean, 18 files formatted,
+`mypy --strict` clean on 12 files, 14 tests). The docs add no Python, so the suite is unchanged;
+the `.tex` was checked by hand (I did not install TeX, per the task): environments balance 70/70,
+all 50 `\ref`s resolve to a `\label`, display-math delimiters balance 2/2, no raw text-mode
+`_ & # %`, every macro is provided by `amsmath`/`amssymb`/`amsthm` or defined in the preamble, no
+double QED. Every citation was opened at its primary source except the three classic systems
+(Retro OSDI'10, Warp SOSP'11, Aire SOSP'13), whose ideas were confirmed from the MIT undo-computing
+project page and ACM/MIT abstracts but whose internal numbers were not re-opened (gts3.org refused,
+ACM 403); those numbers are not relied on. No reference is invented.
+
+**Findings that need a contract change (W06 closure and W10 verifier are building from the same
+spec now — settle these before they freeze). Full list + fixes in `theory.tex` §10 and the T01
+report.**
+
+1. **Soundness is false against "any behaviour" (headline).** `closure_spec.md` §1 / plan Thm 1(a)
+   claim soundness for any consistent agent behaviour; an *omission* fault (the agent does not
+   create a record the clean run would, so a later reader of that absent key is affected but reads
+   nothing tainted) is invisible to a log-only closure. Counterexample and an impossibility proof
+   are in `theory.tex` (Prop. of necessity). Fix: state soundness over the **commission-fault
+   class** (new assumption A10, footprint determinacy) and add **rule R5** (repair-time extension:
+   redo that produces/absents an object re-closes to a fixed point). Needs A10 + R5 in
+   `closure_spec.md` §1/§3/§5; W10 must not assert soundness beyond that class.
+2. **R4(b) unsound for tainted creates/deletes.** The immutable-field / key-lookup exemption is only
+   valid for *updates*. A tainted create with an immutable field, or a tainted tombstone, changes
+   result-set membership and must taint later predicate reads whatever the fields. Fix R4(b); add
+   vectors X11 (tainted create + immutable query) and X12 (tainted delete) to
+   `closure_examples.json`.
+3. **Fence too weak (Thm 4).** Plan §3.6 fences only "reads of tainted versions"; it must hold the
+   **outputs** of any task with a tainted input of *any* kind (message claim/deliver, doc read,
+   `tool_result` `derived_from`, phantom R4 predicate read, `task_start` under tainted config), with
+   the closure cutoff at the lock-read install `seq`. Affects W07.
+4. **Redo = suffix replay from the first tainted input**, not whole-task (else the clean prefix is
+   re-run → duplicate/double effects). Splicing result imported from arXiv:2609.04875. Affects W08.
+5. **Redo order is event-`seq` topological**, not whole-task log order (interleaved tainted tasks
+   otherwise serialise a reader before its writer). Affects W08.
+6. **Repair idempotency key needs a per-task effect ordinal** `(incident, epoch, task, k)`; the
+   D00-20 / `tools.md` §6 key drops a redone task's 2nd bank effect (bank dedup). Affects W08, W09
+   and `bundle.md` check 6.
+7. **Proposition 2 needs content-oblivious claim order (new A9′), not just A9** — a content-priority
+   queue breaks the sibling-clean refinement. Fix `tools.md` §4.7.
+8. **Theorem 3 `D` is per-effect covering latency**; plan §1.5 vs report 02 §4.3 disagree; the usable
+   form is `Σ 1{D_i>H}` with order-statistic sizing of H (distribution-free). Affects W19.
+9. **Task-reference roots don't propagate** under R1–R4 as written (R5 first clause fixes it).
+10. **"Fault-only" = tainted spawn event**, not "spawned from a tainted message"; the prose and
+    pseudocode in `closure_spec.md` disagree and the prose breaks repair faithfulness.
+11. **Base-version inheritance** must taint a product when `base_version ∈ C` even if the base read
+    is not separately logged (`tools.md` §8 logs it only "if fetched").
+12. **One `seq`-ordered pass is sound** (D00-12 / `closure_spec.md` §5 rationale is wrong; result
+    unchanged — keep the loop for incremental roots, change the justification).
+13. **As-of rationale overstated** (plan §1.5): only *base-version* writers are necessarily tainted.
+14. **Pruning must be ancestor-closed** (Thm 5) or conformal risk control's monotone-loss precondition
+    fails. Paper-only.
+
+Plus two limitations to state wherever soundness is claimed: error `tool_result`s are inputs
+(`derived_from` should be populated on errors too), and stateful third-party tools are an A2 breach
+unless wrapped as gateway records.
+
+**What the next items need to know.** W06/W10: items 1, 2, 9, 10, 11, 12 change the closure you
+implement; item 2 adds two test vectors. W07: item 3 changes the fence predicate. W08: items 4, 5,
+6. W19: item 8. None of these are applied here — this item does not edit contracts or code, only
+reports. `theory.md` §4 gives the one property test per lemma for W06/W10 to adopt.
