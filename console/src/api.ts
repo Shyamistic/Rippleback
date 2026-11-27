@@ -251,6 +251,7 @@ export interface ApprovalResponse {
   status: "approved";
   approved_by: string;
   approved_at: string;
+  approval_event: { seq: number; hash: string };
   ledger_head: { seq: number; hash: string };
 }
 

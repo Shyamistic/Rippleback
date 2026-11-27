@@ -39,10 +39,10 @@ from the fixture's ledger/receipt, not from the browser clock.
   "incident_id": "inc_0007",
   "replay_id": "replay_inc_0007_1",
   "from_seq": 1,
-  "to_seq": 16,
+  "to_seq": 17,
   "started_at": "2026-11-27T09:00:00Z",
-  "head_seq": 16,
-  "head_hash": "2bc82fe54c92f95dbf5d6c6d50ab78e3827f8d1c2f6531b568c4331e61c1b6d8"
+  "head_seq": 17,
+  "head_hash": "3b1801449d265dc00702b81e8062eccb9f5d6b9caa788b4cdc03e4b77ca9b7c4"
 }
 ```
 
@@ -64,8 +64,8 @@ event, including its required payload fields and chain fields.
   "incident_id": "inc_0007",
   "replay_id": "replay_inc_0007_1",
   "completed_at": "2026-11-27T09:00:40Z",
-  "head_seq": 16,
-  "head_hash": "2bc82fe54c92f95dbf5d6c6d50ab78e3827f8d1c2f6531b568c4331e61c1b6d8"
+  "head_seq": 17,
+  "head_hash": "3b1801449d265dc00702b81e8062eccb9f5d6b9caa788b4cdc03e4b77ca9b7c4"
 }
 ```
 
@@ -76,15 +76,16 @@ After approval the gateway may broadcast:
   "type": "approval",
   "incident_id": "inc_0007",
   "approved_by": "operator",
-  "approved_at": "2026-11-27T09:00:40Z",
+  "approved_at": "2026-11-27T09:00:28Z",
   "status": "approved",
-  "ledger_seq": 16,
-  "ledger_hash": "2bc82fe54c92f95dbf5d6c6d50ab78e3827f8d1c2f6531b568c4331e61c1b6d8"
+  "ledger_seq": 9,
+  "ledger_hash": "b357c9c92a7b7ce828d031785c0b0b810b285f1314aa49daf7d0cd16d1f6a05f"
 }
 ```
 
-`approved_at` is the timestamp of the ledger point that records the approval or the corresponding
-repair/verification point. A client must not use `Date.now()` to display it.
+`approved_at`, `ledger_seq` and `ledger_hash` are the `ts`, `seq` and `hash` of the sealed
+`approval` event (`events.schema.json`) that records the decision. A client must not use
+`Date.now()` to display it, and must not substitute a repair or verification point for it.
 
 ## 3. REST resources
 
@@ -103,8 +104,8 @@ console.
       "gateway_id": "rb-gw-dev-1",
       "mode": "sim",
       "status": "awaiting_approval",
-      "log_range": { "from_seq": 1, "to_seq": 16 },
-      "chain": { "head_seq": 16, "head_hash": "…", "event_count": 16 },
+      "log_range": { "from_seq": 1, "to_seq": 17 },
+      "chain": { "head_seq": 17, "head_hash": "…", "event_count": 17 },
       "roots": [ { "ref": "version:v_bank1", "named_by": "detector", "named_at_seq": 7, "evidence": [] } ],
       "stopwatch": { "onset": {}, "identified": {}, "fenced": {}, "repaired": {}, "verified": {}, "identify_seconds": 22, "contain_seconds": 23, "repair_seconds": 16 },
       "counts": { "damage_set": 6, "restored": 1, "rederived": 2, "effects_cancelled": 1, "effects_compensated": 0, "tasks_redone": 2, "tasks_cancelled": 0, "open_items": 0, "clean_versions_untouched": 3 }
@@ -134,8 +135,8 @@ schemas. `edges` are the same provenance edges in a display-friendly form.
   "edges": [
     { "from": "version:v_bank1", "to": "task:t_pay1", "rule": "R2", "event_seq": 2 }
   ],
-  "head_seq": 16,
-  "head_hash": "2bc82fe54c92f95dbf5d6c6d50ab78e3827f8d1c2f6531b568c4331e61c1b6d8"
+  "head_seq": 17,
+  "head_hash": "3b1801449d265dc00702b81e8062eccb9f5d6b9caa788b4cdc03e4b77ca9b7c4"
 }
 ```
 
@@ -155,7 +156,7 @@ Returns the repair plan before approval. The arrays use the exact item shapes fr
   "effects": [],
   "tasks": [],
   "open_items": [],
-  "ledger_head": { "seq": 16, "hash": "2bc82fe54c92f95dbf5d6c6d50ab78e3827f8d1c2f6531b568c4331e61c1b6d8" }
+  "ledger_head": { "seq": 17, "hash": "3b1801449d265dc00702b81e8062eccb9f5d6b9caa788b4cdc03e4b77ca9b7c4" }
 }
 ```
 
@@ -176,14 +177,25 @@ Approves the preview. The request body is:
   "incident_id": "inc_0007",
   "status": "approved",
   "approved_by": "operator",
-  "approved_at": "2026-11-27T09:00:40Z",
-  "ledger_head": { "seq": 16, "hash": "2bc82fe54c92f95dbf5d6c6d50ab78e3827f8d1c2f6531b568c4331e61c1b6d8" }
+  "approved_at": "2026-11-27T09:00:28Z",
+  "approval_event": { "seq": 9, "hash": "b357c9c92a7b7ce828d031785c0b0b810b285f1314aa49daf7d0cd16d1f6a05f" },
+  "ledger_head": { "seq": 17, "hash": "3b1801449d265dc00702b81e8062eccb9f5d6b9caa788b4cdc03e4b77ca9b7c4" }
 }
 ```
 
-Approval is idempotent for the same incident. A real gateway appends the approval/repair history
-before returning. The recorded-run fake gates its replayed repair plan and uses the fixture's
-verification event as its ledger time.
+A real gateway appends one `approval` event before returning, with `decision: "granted"`,
+`scope: "plan"`, `target: null`, the request's `approved_by` and the `damage_set_hash` of the plan
+being approved, and executes no step that needs approval before that event is sealed.
+`approved_at` is that event's `ts` and `approval_event` its `seq` and `hash`; `ledger_head` is the
+chain head when the response was built. Approval is idempotent for the same incident and damage
+set: a repeated request returns the first approval event and appends nothing. If the closure grows
+after approval, the plan changes and needs a new approval (a new event with the new
+`damage_set_hash`).
+
+The recorded-run fake cannot append to a sealed fixture. It answers `approved_at` and
+`approval_event` from the fixture's `approval` event (seq 9 in `incident_inc_0007.json`), echoes the
+requested `approved_by`, and gates its replayed repair plan. A recording without an `approval` event
+returns 409 with code `NO_APPROVAL_EVENT`; the fake never substitutes another ledger point.
 
 ### `GET /receipt?incident_id={id}`
 

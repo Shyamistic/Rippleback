@@ -71,7 +71,10 @@ describe("W15 recorded operator console acceptance", () => {
     const approval = (await response.json()) as ApprovalResponse;
     expect(approval.status).toBe("approved");
     expect(approval.approved_by).toBe("judge");
-    expect(approval.approved_at).toBe(run.receipt.stopwatch.verified.ts);
+    const recorded = run.events.find((event) => event.kind === "approval");
+    if (recorded === undefined) throw new Error("the fixture has no approval event");
+    expect(approval.approved_at).toBe(recorded.ts);
+    expect(approval.approval_event).toEqual({ seq: recorded.seq, hash: recorded.hash });
 
     const after = await getJson<PreviewResponse>("/preview?incident_id=inc_0007");
     expect(after.requires_approval).toBe(false);

@@ -106,11 +106,13 @@ export function createRecordedRun(
     approve: (approvedBy: string): ApprovalResponse => {
       const name = approvedBy.trim();
       if (name.length === 0) throw new Error("approved_by is required");
+      const recorded = recordedApproval(events, receipt.incident_id);
       approval ??= {
         incident_id: receipt.incident_id,
         status: "approved",
         approved_by: name,
-        approved_at: receipt.stopwatch.verified.ts,
+        approved_at: recorded.ts,
+        approval_event: { seq: recorded.seq, hash: recorded.hash ?? "" },
         ledger_head: { seq: receipt.chain.head_seq, hash: receipt.chain.head_hash },
       };
       return approval;
@@ -244,12 +246,30 @@ async function handleRequest(request: IncomingMessage, response: ServerResponse,
       sendError(response, 404, "INCIDENT_NOT_FOUND", error.message);
       return;
     }
+    if (error instanceof NoApprovalEventError) {
+      sendError(response, 409, "NO_APPROVAL_EVENT", error.message);
+      return;
+    }
     if (error instanceof Error && error.message === "approved_by is required") {
       sendError(response, 400, "INVALID_APPROVAL", error.message);
       return;
     }
     sendError(response, 500, "SERVER_ERROR", "Recorded-run server failed to handle the request");
   }
+}
+
+export class NoApprovalEventError extends Error {}
+
+function recordedApproval(events: LedgerEvent[], incidentId: string): LedgerEvent {
+  const event = events.find(
+    (candidate) =>
+      candidate.kind === "approval" &&
+      candidate.payload.incident_id === incidentId &&
+      candidate.payload.decision === "granted" &&
+      candidate.payload.scope === "plan",
+  );
+  if (event === undefined) throw new NoApprovalEventError(`the recording of ${incidentId} has no approval event`);
+  return event;
 }
 
 function loadEvents(): LedgerEvent[] {
