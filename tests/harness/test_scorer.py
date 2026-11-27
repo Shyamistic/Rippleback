@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from jsonschema import Draft202012Validator
+
 from harness.faults import FaultSpec
 from harness.generators.g1 import generate
 from harness.manifest import load_manifest, manifest_from_dict
@@ -44,6 +46,8 @@ def test_score_counts_repaired_and_clean_objects_from_labels() -> None:
     encoded = json.loads(metrics.to_json())
     assert encoded["schema_version"] == 1
     assert encoded["repair_recall"] == metrics.repair_recall
+    schema = json.loads((REPO / "harness" / "metrics.schema.json").read_text(encoding="utf-8"))
+    assert not list(Draft202012Validator(schema).iter_errors(encoded))
 
 
 def test_stopwatch_uses_receipt_contract_values() -> None:
