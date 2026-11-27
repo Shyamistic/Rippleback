@@ -40,7 +40,12 @@ def test_inject_fault_returns_sealed_manifest_and_refs() -> None:
     assert "ground_truth" not in result.as_dict()["manifest"]
 
 
-def test_each_public_family_has_a_schema_valid_manifest() -> None:
+def test_inject_fault_f01_names_the_injected_document() -> None:
+    result = inject_fault("F01", seed=9, invoice_index=1, carrier="html_comment")
+
+    root = result.manifest.reveal().ground_truth["roots"][0]
+    assert f"document:{root['name']}" in result.injected_refs
+
     schema = json.loads((REPO / "contracts" / "manifest.schema.json").read_text(encoding="utf-8"))
     validator = Draft202012Validator(schema)
 

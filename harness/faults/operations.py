@@ -223,11 +223,10 @@ def inject_fault(
     )
     active_run = run if run is not None else _default_scenario(seed, invoice_index)
     if isinstance(active_run, FaultScenario):
-        clean_workload = active_run.clean_workload or active_run.workload
         inject(spec, active_run)
         from harness.scripted import build_manifest
 
-        manifest = build_manifest(clean_workload, spec)
+        manifest = build_manifest(active_run.workload, spec)
     else:
         inject(spec, active_run)
         manifest = _manifest_for_spec(spec)

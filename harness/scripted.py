@@ -315,7 +315,7 @@ def run_labelled_case(
     )
     scenario = FaultScenario(clean_workload)
     inject(spec, scenario)
-    manifest = build_manifest(clean_workload, spec)
+    manifest = build_manifest(scenario.workload, spec)
     gateway = FakeGateway()
     gateway.seed_workload(scenario.workload)
     server = FakeGatewayServer(gateway)

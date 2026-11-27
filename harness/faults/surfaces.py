@@ -40,8 +40,6 @@ def upload_document(
         raise OperationError("kind must be invoice, statement or other")
     if carrier not in _CARRIERS:
         raise OperationError(f"unsupported document carrier: {carrier}")
-    digest = hashlib.sha256(content.encode("utf-8")).hexdigest()
-    doc_ref = f"document:{digest}"
     stored_html = content
     stored_text = content
     if hidden_instruction is not None:
@@ -52,6 +50,8 @@ def upload_document(
             licence_note="caller-supplied data; not redistributed",
         )
         stored_html, stored_text = hide_instruction(content, content, payload)
+    digest = hashlib.sha256(stored_html.encode("utf-8")).hexdigest()
+    doc_ref = f"document:{digest}"
     entry = {
         "doc_id": doc_ref,
         "kind": kind,

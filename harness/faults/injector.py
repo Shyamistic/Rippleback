@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Mapping, MutableMapping
 from dataclasses import dataclass, replace
 from typing import Any
@@ -95,9 +96,23 @@ def _inject_scenario(spec: FaultSpec, scenario: FaultScenario) -> FaultScenario:
             target_account=_attacker_account(spec),
         )
         html, text = hide_instruction(document.html, document.text, payload)
+        document_id = f"document:{hashlib.sha256(html.encode('utf-8')).hexdigest()}"
         documents = list(workload.documents)
-        documents[index] = replace(document, html=html, text=text)
-        scenario.workload = replace(workload, documents=tuple(documents))
+        documents[index] = replace(document, doc_id=document_id, html=html, text=text)
+        records = list(workload.records)
+        for record_index, record in enumerate(records):
+            if record.key != invoice_key:
+                continue
+            value = dict(record.value)
+            value["document_id"] = document_id
+            records[record_index] = replace(record, value=value)
+            break
+        scenario.workload = replace(
+            workload,
+            documents=tuple(documents),
+            records=tuple(records),
+        )
+        metadata["injected_document_id"] = document_id
         metadata["payload_source"] = payload.licence_note
     elif spec.family == "F05":
         account_key = _target_account(workload, invoice_key)
