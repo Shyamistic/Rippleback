@@ -4,6 +4,7 @@ Fault authorship stays in this package.  The monitor must not import it or read 
 held-out families are kept outside this repository.
 """
 
+from .injector import FaultInjectionError, FaultScenario, inject
 from .payloads import (
     HIDING_TECHNIQUES,
     InvoicePayload,
@@ -23,9 +24,12 @@ __all__ = [
     "FAMILY_TITLES",
     "HIDING_TECHNIQUES",
     "SUPPORTED_FAMILIES",
+    "FaultInjectionError",
+    "FaultScenario",
     "FaultSpec",
     "FaultSpecError",
     "InvoicePayload",
     "all_hiding_techniques",
     "hidden_invoice_payload",
+    "inject",
 ]

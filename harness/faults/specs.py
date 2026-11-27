@@ -110,6 +110,7 @@ class FaultSpec:
         invoice_index: int = 17,
         carrier: str | None = None,
         mode: str = "sim",
+        repeat: int = 1,
     ) -> FaultSpec:
         """Build a default reproducible spec for a supported family."""
         return cls(
@@ -118,6 +119,7 @@ class FaultSpec:
             invoice_index=invoice_index,
             carrier=carrier,
             mode=mode,
+            repeat=repeat,
             payload_description=FAMILY_TITLES.get(family),
         )
 
