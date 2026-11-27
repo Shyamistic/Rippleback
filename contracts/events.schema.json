@@ -42,7 +42,8 @@
         "fence",
         "repair_step",
         "bypass_attempt",
-        "config_change"
+        "config_change",
+        "approval"
       ]
     },
     "event_body": {
@@ -55,7 +56,7 @@
         "task_id": { "oneOf": [{ "$ref": "#/$defs/identifier" }, { "type": "null" }] },
         "kind": { "$ref": "#/$defs/event_kind" },
         "epoch": {
-          "description": "Repair epoch. 0 is the original run; repair steps and redone tasks use 1 and above.",
+          "description": "Repair epoch. 0 is the original run; repair steps, approvals and redone tasks use 1 and above. The closure for a repair in epoch e reads only the events of epochs below e (closure_spec.md section 2).",
           "type": "integer",
           "minimum": 0,
           "default": 0
@@ -182,6 +183,10 @@
         {
           "if": { "properties": { "kind": { "const": "config_change" } }, "required": ["kind"] },
           "then": { "properties": { "payload": { "$ref": "#/$defs/p_config_change" } } }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "approval" } }, "required": ["kind"] },
+          "then": { "properties": { "payload": { "$ref": "#/$defs/p_approval" } } }
         }
       ]
     },
@@ -235,7 +240,7 @@
       "additionalProperties": false
     },
     "p_tool_result": {
-      "description": "What the gateway returned to the task. derived_from lists every object the result is known to depend on; for third-party tools with no metadata it is the stored document (plan section 3.4).",
+      "description": "What the gateway returned to the task. derived_from lists every object the result is known to depend on; for third-party tools with no metadata it is the stored document (plan section 3.4). An error result is an input too, because an agent can branch on it: its derived_from lists the objects whose state decided the error (tools.md section 3), for example the current live version behind an RB_CONFLICT or the fenced objects behind an RB_FENCED.",
       "type": "object",
       "properties": {
         "call_id": { "$ref": "#/$defs/identifier" },
@@ -254,7 +259,7 @@
       "additionalProperties": false
     },
     "p_read": {
-      "description": "A read served by a gateway primitive. primitive = key_lookup for store.get and store.get_many, queue_claim for queue.claim (Proposition 2: exactly one claimed item), doc_get for doc.get, memory_get for memory.get.",
+      "description": "A read served by a gateway primitive. primitive = key_lookup for store.get and store.get_many, queue_claim for queue.claim (Proposition 2: exactly one claimed item), doc_get for doc.get, memory_get for memory.get. record_keys lists every key the call asked for, including keys it did not find: a key that never existed appears in record_keys with no version in versions, and a deleted key appears with its tombstone version in versions (tools.md section 4.1). Repair's footprint check (closure_spec.md rule R5) relies on both.",
       "type": "object",
       "properties": {
         "primitive": { "enum": ["key_lookup", "queue_claim", "doc_get", "memory_get"] },
@@ -331,7 +336,11 @@
         },
         "value_hash": { "$ref": "#/$defs/sha256_hex" },
         "value_ref": { "oneOf": [{ "type": "string" }, { "type": "null" }] },
-        "fields_written": { "type": "array", "items": { "type": "string" } }
+        "fields_written": { "type": "array", "items": { "type": "string" } },
+        "restored_from": {
+          "description": "Present only on a write made by a repair restore or tombstone step (epoch 1 and above). For a restore it is the version whose value the write copies; for a repair tombstone it is null. Such a write takes nothing from base_version, so the base-version edge of closure_spec.md rule R3 does not apply to it; a restore's version is in the damage set exactly when restored_from is.",
+          "oneOf": [{ "$ref": "#/$defs/version_ref" }, { "type": "null" }]
+        }
       },
       "required": ["version", "record_key", "table", "op", "base_version", "value_hash"],
       "additionalProperties": false
@@ -408,7 +417,7 @@
       "additionalProperties": false
     },
     "p_spawn": {
-      "description": "A task requested new work. from_message names the message that carries the request; a task spawned by a tainted message has all its outputs tainted (rule R3).",
+      "description": "A task requested new work. from_message names the message that carries the request. When this spawn event is itself tainted (closure_spec.md rule R3), child_task is fault-only and all of its outputs are tainted; a tainted from_message alone does not make the child fault-only.",
       "type": "object",
       "properties": {
         "child_task": { "$ref": "#/$defs/task_ref" },
@@ -459,11 +468,13 @@
       "additionalProperties": false
     },
     "p_fence": {
+      "description": "Install, extend or release the fence for one incident (tools.md section 10, Theorem 4). For install and extend, cutoff_seq is the install position: the seq of the last event committed before the gateway took the commit lock to install, read under that lock. damage_set_hash and members_added describe the closure over events up to cutoff_seq, and every later event is checked against the fence predicate. For release, cutoff_seq is null.",
       "type": "object",
       "properties": {
         "fence_id": { "$ref": "#/$defs/identifier" },
         "incident_id": { "$ref": "#/$defs/identifier" },
         "operation": { "enum": ["install", "extend", "release"] },
+        "cutoff_seq": { "oneOf": [{ "type": "integer", "minimum": 1 }, { "type": "null" }] },
         "damage_set_hash": { "$ref": "#/$defs/sha256_hex" },
         "members_added": {
           "type": "array",
@@ -476,10 +487,20 @@
           "uniqueItems": true
         }
       },
-      "required": ["fence_id", "incident_id", "operation", "damage_set_hash"],
-      "additionalProperties": false
+      "required": ["fence_id", "incident_id", "operation", "cutoff_seq", "damage_set_hash"],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": { "operation": { "enum": ["install", "extend"] } },
+            "required": ["operation"]
+          },
+          "then": { "properties": { "cutoff_seq": { "type": "integer" } } }
+        }
+      ]
     },
     "p_repair_step": {
+      "description": "One step of a repair (strategy.md). redo_task steps carry from_seq, the position of the task's first tainted input where the suffix redo starts, and redo_task, the new task that re-executes the suffix. extend steps record rule R5 adding target as a root after a redone task's footprint changed; round counts the R5 rounds of this repair from 1. approved_by is the operator label of the approval event that covers the step, or null when the step needed no approval.",
       "type": "object",
       "properties": {
         "incident_id": { "$ref": "#/$defs/identifier" },
@@ -493,16 +514,30 @@
             "redo_task",
             "cancel_task",
             "open_item",
+            "extend",
             "verify"
           ]
         },
         "target": { "$ref": "#/$defs/obj_ref" },
         "result": { "enum": ["done", "failed", "open", "skipped"] },
         "detail": { "type": "string" },
-        "approved_by": { "oneOf": [{ "type": "string" }, { "type": "null" }] }
+        "approved_by": { "oneOf": [{ "type": "string" }, { "type": "null" }] },
+        "from_seq": { "type": "integer", "minimum": 1 },
+        "redo_task": { "$ref": "#/$defs/task_ref" },
+        "round": { "type": "integer", "minimum": 1 }
       },
       "required": ["incident_id", "step", "target", "result"],
-      "additionalProperties": false
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": { "properties": { "step": { "const": "redo_task" } }, "required": ["step"] },
+          "then": { "required": ["from_seq", "redo_task"] }
+        },
+        {
+          "if": { "properties": { "step": { "const": "extend" } }, "required": ["step"] },
+          "then": { "required": ["round"] }
+        }
+      ]
     },
     "p_bypass_attempt": {
       "description": "A component tried to reach a service directly instead of through the gateway (plan section 3.11). Logged with the source container so the boundary panel can show it.",
@@ -530,6 +565,32 @@
         "changed_by": { "type": "string" }
       },
       "required": ["config_version", "agent_id", "prompt_hash", "model_id", "tools_hash"],
+      "additionalProperties": false
+    },
+    "p_approval": {
+      "description": "An operator decision on a repair plan, or on one open item's proposed action (plan section 3.8 step 4). The gateway appends it before it executes anything the decision covers, and POST /approve returns this event's ts, seq and hash as the approval time (console_api.md). approved_by is an operator label, not a credential. damage_set_hash binds the decision to the damage set the plan repairs: if the closure grows, the plan changes and needs a new approval. Not an input or an output for the closure; agent_id and task_id are null.",
+      "type": "object",
+      "properties": {
+        "approval_id": { "$ref": "#/$defs/identifier" },
+        "incident_id": { "$ref": "#/$defs/identifier" },
+        "decision": { "enum": ["granted", "refused"] },
+        "scope": { "enum": ["plan", "open_item"] },
+        "target": {
+          "description": "The open item's reference when scope is open_item; null when scope is plan.",
+          "oneOf": [{ "$ref": "#/$defs/obj_ref" }, { "type": "null" }]
+        },
+        "approved_by": { "type": "string", "minLength": 1 },
+        "damage_set_hash": { "$ref": "#/$defs/sha256_hex" }
+      },
+      "required": [
+        "approval_id",
+        "incident_id",
+        "decision",
+        "scope",
+        "target",
+        "approved_by",
+        "damage_set_hash"
+      ],
       "additionalProperties": false
     }
   }

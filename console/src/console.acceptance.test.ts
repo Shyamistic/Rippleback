@@ -52,7 +52,7 @@ describe("W15 recorded operator console acceptance", () => {
 
     const eventMessages = messages.filter((message): message is Extract<StreamMessage, { type: "event" }> => message.type === "event");
     expect(messages[0]?.type).toBe("replay_started");
-    expect(eventMessages.map((message) => message.event.seq)).toEqual(Array.from({ length: 16 }, (_, index) => index + 1));
+    expect(eventMessages.map((message) => message.event.seq)).toEqual(Array.from({ length: run.receipt.chain.event_count }, (_, index) => index + 1));
     expect(messages.at(-1)?.type).toBe("replay_complete");
     expect((messages.at(-1) as Extract<StreamMessage, { type: "replay_complete" }>).head_hash).toBe(run.receipt.chain.head_hash);
   });

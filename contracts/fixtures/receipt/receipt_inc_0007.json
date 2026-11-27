@@ -7,19 +7,19 @@
   "mode": "sim",
   "log_range": {
     "from_seq": 1,
-    "to_seq": 16
+    "to_seq": 17
   },
   "chain": {
     "genesis_prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
-    "head_seq": 16,
-    "head_hash": "2bc82fe54c92f95dbf5d6c6d50ab78e3827f8d1c2f6531b568c4331e61c1b6d8",
-    "event_count": 16
+    "head_seq": 17,
+    "head_hash": "3b1801449d265dc00702b81e8062eccb9f5d6b9caa788b4cdc03e4b77ca9b7c4",
+    "event_count": 17
   },
   "witness_checkpoints": [
     {
       "checkpoint_id": "cp_0001",
-      "seq": 16,
-      "head_hash": "2bc82fe54c92f95dbf5d6c6d50ab78e3827f8d1c2f6531b568c4331e61c1b6d8",
+      "seq": 17,
+      "head_hash": "3b1801449d265dc00702b81e8062eccb9f5d6b9caa788b4cdc03e4b77ca9b7c4",
       "observed_at": "2026-11-27T09:01:00Z",
       "witness_public_key": "YdQUm0peQ9OlCRIJaqbU0AxXFuJDWVRE9T7pDpIyhCc=",
       "signature": "QStYnpH2VwZ0OBdl5ZqIQmBPk40iOyHHi8h/B445kHItFM+JlugqijLtRs6V/+OvEJm2dv8tUolGLeqT0y+Rww=="
@@ -114,7 +114,7 @@
       "result_version": "version:v_bank2",
       "hash_before": "68bf35dc61c8399223a907c9a5389bbb7bb3e9565be3a5af414d7c6a08878e62",
       "hash_after": "1e702d6eacf5e8d99830ca213dca5d03689dc84fdff6cc537383af4a75204f14",
-      "repair_event_seq": 9
+      "repair_event_seq": 10
     },
     {
       "record_key": "payment:PMT1",
@@ -124,7 +124,7 @@
       "result_version": "version:v_pmt2",
       "hash_before": "5f2722f0c30528c19dc7511c195bcba22c6a5de1538dea5d3b48b1bcd44c7c16",
       "hash_after": "dd4b393c341fb49dfd72ff0a656dda8a3cd3f5ecbcb0baabe45a2c9e65c10710",
-      "repair_event_seq": 12
+      "repair_event_seq": 13
     },
     {
       "record_key": "ledger_entry:LE1",
@@ -134,7 +134,7 @@
       "result_version": "version:v_led2",
       "hash_before": "1e7de9866accd38b9ca81feb2d8c379c9fc94008119cdec060ebe2d1c9857845",
       "hash_after": "c6bb3982489be3cf0514b5008f879a251d62ccbc383e6a2e40603517aaa9e241",
-      "repair_event_seq": 14
+      "repair_event_seq": 15
     }
   ],
   "effects": [
@@ -150,7 +150,7 @@
       "currency": "INR",
       "external_ref": null,
       "compensating_external_ref": null,
-      "repair_event_seq": 11
+      "repair_event_seq": 12
     }
   ],
   "tasks": [
@@ -206,11 +206,11 @@
       "ts": "2026-11-27T09:00:23Z"
     },
     "repaired": {
-      "seq": 15,
+      "seq": 16,
       "ts": "2026-11-27T09:00:39Z"
     },
     "verified": {
-      "seq": 16,
+      "seq": 17,
       "ts": "2026-11-27T09:00:40Z"
     },
     "identify_seconds": 22.0,

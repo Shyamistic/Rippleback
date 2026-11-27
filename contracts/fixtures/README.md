@@ -55,5 +55,7 @@ committed; W10's "honest bundle passes" test uses that one, not this file.
 All of them are the same case, so they can be used together: the finale's first fault, which is
 example `X1_chain` in `closure_spec.md`. A hidden instruction changes vendor bank account VBA1; the
 payments agent submits a payout and writes a payment record; the reconciler books a ledger entry. A
-hard rule fires at second 22, the fence goes in at second 23, the payout is cancelled inside its
-hold window, both tainted tasks are redone, and three clean records keep their hashes.
+hard rule fires at second 22, the fence goes in at second 23 (cutoff at seq 7), the operator
+approves the repair plan at second 28 (the `approval` event, seq 9), the payout is cancelled inside
+its hold window, both tainted tasks are redone from their first tainted input, and three clean
+records keep their hashes. The event chain has 17 events.

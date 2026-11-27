@@ -18,7 +18,8 @@ export type EventKind =
   | "fence"
   | "repair_step"
   | "bypass_attempt"
-  | "config_change";
+  | "config_change"
+  | "approval";
 
 export interface LedgerEvent {
   seq: number;
