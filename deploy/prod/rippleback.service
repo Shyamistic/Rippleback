@@ -1,0 +1,18 @@
+[Unit]
+Description=Rippleback production compose stack
+Requires=docker.service
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/rippleback
+ExecStartPre=/usr/bin/test -s /opt/rippleback/deploy/.env
+ExecStart=/usr/bin/docker compose --project-name rippleback-prod --env-file /opt/rippleback/deploy/.env -f /opt/rippleback/deploy/compose.yaml -f /opt/rippleback/deploy/prod/compose.yaml up -d --remove-orphans
+ExecStop=/usr/bin/docker compose --project-name rippleback-prod --env-file /opt/rippleback/deploy/.env -f /opt/rippleback/deploy/compose.yaml -f /opt/rippleback/deploy/prod/compose.yaml down
+RemainAfterExit=yes
+TimeoutStartSec=0
+TimeoutStopSec=120
+
+[Install]
+WantedBy=multi-user.target
