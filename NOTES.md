@@ -273,3 +273,29 @@ dependency during a normal Docker build.
 and `MailpitClient`; bank payouts and refunds carry provider references and `Outbox.reconcile_statement`
 compares them with the bank's independent statement. A held `mail.send` is cancelled locally and
 never contacts Mailpit. Use the bank's `/statement` export, not gateway state, for receipt checks.
+
+## W04b — bank transfer completion and live acceptance
+
+**Built.** Added the compensable `bank.transfer` effect to the SQLite bank, HTTP service, client and
+outbox. The contract's `amount` is represented as integer minor units; because `tools.md` omits a
+currency argument and reversal request shape, the implementation defaults currency to USD, accepts
+`currency` explicitly, uses `POST /transfer` and `POST /transfer/<transfer_ref>/reverse`, and records
+that ambiguity here rather than changing `contracts/`. A reversal creates a reverse-direction
+`reversal_<id>` transfer. The statement preserves the existing fields, emits positive `transfer` and
+negative `transfer_reversal` entries, and reconciliation includes both provider references.
+
+**Acceptance.** The bank image was rebuilt with its RFC 8785 runtime dependency. The real
+`axllent/mailpit:latest` image was pulled. The isolated `rb-w04` project created only the
+`rb-w04-*` bank, Mailpit and acceptance containers plus its own network and volume. The acceptance
+ran through the service HTTP ports on `rb-w04_data_net` and printed:
+
+```text
+MAILPIT ACCEPTANCE: cancelled hold delivered 0 messages; released hold delivered 1 message
+BANK HTTP ACCEPTANCE: duplicate idempotency one payment; refund after capture in statement; transfer reversal; statement reconciles
+{'entries': 4, 'balances_minor': {'USD': 3750}, 'expected_references': ('pay_84d05072a03f4b22a703a2bb32831bd3', 'refund_1ce0cf8394df497ba17719a52cec0f82', 'reversal_640eb342bfbd4ff6886234c93ad1b06b', 'transfer_c1e0c25ab10c432f88687d4bf71f7f66'), 'statement_references': ('pay_84d05072a03f4b22a703a2bb32831bd3', 'refund_1ce0cf8394df497ba17719a52cec0f82', 'reversal_640eb342bfbd4ff6886234c93ad1b06b', 'transfer_c1e0c25ab10c432f88687d4bf71f7f66')}
+```
+
+W08 should call `Outbox.compensate()` for an executed `bank.transfer`, keep the original and
+compensation references separate, and use the bank statement as the receipt witness. W19 should
+keep transfer holds at the contract's zero default while sizing the configured payout, mail and
+report holds.

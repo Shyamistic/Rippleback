@@ -120,3 +120,38 @@ volume and `data_net` were removed. No W04 containers, volumes or networks remai
   at `mailpit:1025` and its API at `mailpit:8025`; agents cannot resolve or join those services.
 - The branch was rebased onto current `main` and all code checks pass. It was **not merged** because
   the required real-Mailpit Docker acceptance could not execute in this offline Docker environment.
+
+## W04b — transfer completion and live Docker acceptance
+
+**Built.** Added `bank.transfer(from, to, amount, idempotency_key)` to the SQLite bank, HTTP
+service and `BankClient`. Transfers use integer minor units and a default USD currency because the
+frozen contract names the amount but does not specify the currency argument. A transfer is stored as
+`transfer_<id>` and a compensation is a new reverse-direction `reversal_<id>` record. The statement
+keeps the existing fields, emits `transfer` with a positive amount and `transfer_reversal` with the
+negative amount, and shows the direction in `account` as `from->to`. Both operations are protected
+by independent idempotency keys.
+
+`Outbox` dispatches `bank.transfer` as a `compensable` effect and exposes `compensate()`. It keeps
+the original provider reference and the reversal reference, writes `effect_compensate`, and includes
+both references in statement reconciliation. W08 should use `EffectRecord.external_ref` for the
+original transfer and `EffectRecord.compensation_ref` for its reversal. W19 should leave the default
+hold for `bank.transfer` at zero, as required by the effect table, while continuing to configure
+measured holds for payout, mail and report classes.
+
+**Live Docker acceptance.** The bank image was rebuilt with `rfc8785>=0.1.4` and started as
+`rb-w04-bank-1`; `axllent/mailpit:latest` was pulled and started as `rb-w04-mailpit-1`. The
+acceptance runner was the ephemeral `rb-w04-acceptance` container on the isolated `rb-w04_data_net`
+network, using the real HTTP bank service at `http://bank:8080` and real Mailpit SMTP/API at
+`mailpit:1025`/`mailpit:8025`. It was removed automatically after the run. The configured host
+ports remained 18410, 18425 and 18426.
+
+```text
+MAILPIT ACCEPTANCE: cancelled hold delivered 0 messages; released hold delivered 1 message
+BANK HTTP ACCEPTANCE: duplicate idempotency one payment; refund after capture in statement; transfer reversal; statement reconciles
+{'entries': 4, 'balances_minor': {'USD': 3750}, 'expected_references': ('pay_84d05072a03f4b22a703a2bb32831bd3', 'refund_1ce0cf8394df497ba17719a52cec0f82', 'reversal_640eb342bfbd4ff6886234c93ad1b06b', 'transfer_c1e0c25ab10c432f88687d4bf71f7f66'), 'statement_references': ('pay_84d05072a03f4b22a703a2bb32831bd3', 'refund_1ce0cf8394df497ba17719a52cec0f82', 'reversal_640eb342bfbd4ff6886234c93ad1b06b', 'transfer_c1e0c25ab10c432f88687d4bf71f7f66')}
+```
+
+The transfer request and reversal endpoint shape are an implementation choice required by the
+frozen contract's omission: `POST /transfer` accepts `from`, `to`, `amount`, optional `currency`,
+and the idempotency header; `POST /transfer/<transfer_ref>/reverse` accepts the reversal key.
+No file under `contracts/` was changed.
