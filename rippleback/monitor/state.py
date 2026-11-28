@@ -89,13 +89,15 @@ class MonitorState:
 
     # ----- lookups ------------------------------------------------------------------------------
 
-    def task(self, call: CallView) -> TaskState:
-        state = self.tasks.get(call.task_id)
+    def start(self, task_id: str, agent_id: str, role: str, config_version: str) -> TaskState:
+        state = self.tasks.get(task_id)
         if state is None:
-            state = TaskState(call.task_id, call.agent_id, call.role, call.config_version)
-            self.tasks[call.task_id] = state
-            self.first_config.setdefault(call.agent_id, call.config_version)
+            state = self.tasks[task_id] = TaskState(task_id, agent_id, role, config_version)
+            self.first_config.setdefault(agent_id, config_version)
         return state
+
+    def task(self, call: CallView) -> TaskState:
+        return self.start(call.task_id, call.agent_id, call.role, call.config_version)
 
     def profile(self, role: str) -> RoleProfile:
         return self.profiles.setdefault(role, RoleProfile())
