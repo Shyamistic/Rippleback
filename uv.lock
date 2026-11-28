@@ -1056,10 +1056,14 @@ name = "rippleback"
 version = "0.0.0"
 source = { editable = "." }
 dependencies = [
+    { name = "anyio" },
+    { name = "httpx2" },
     { name = "jsonschema" },
     { name = "mcp" },
     { name = "psycopg", extra = ["binary"] },
     { name = "rfc8785" },
+    { name = "starlette" },
+    { name = "uvicorn" },
 ]
 
 [package.optional-dependencies]
@@ -1080,6 +1084,8 @@ stats = [
 
 [package.metadata]
 requires-dist = [
+    { name = "anyio", specifier = ">=4.9" },
+    { name = "httpx2", specifier = ">=2.10" },
     { name = "hypothesis", marker = "extra == 'dev'", specifier = ">=6.112" },
     { name = "jsonschema", specifier = ">=4.23" },
     { name = "jsonschema", marker = "extra == 'dev'", specifier = ">=4.23" },
@@ -1094,6 +1100,8 @@ requires-dist = [
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.8" },
     { name = "scipy", marker = "extra == 'dev'", specifier = ">=1.14" },
     { name = "scipy", marker = "extra == 'stats'", specifier = ">=1.14" },
+    { name = "starlette", specifier = ">=0.48" },
+    { name = "uvicorn", specifier = ">=0.31" },
 ]
 provides-extras = ["stats", "dev"]
 
