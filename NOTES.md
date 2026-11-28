@@ -1,8 +1,9 @@
+﻿# NOTES.md
 
 
 ---
 
-## W00 — repo, rules, contracts, compose skeleton
+## W00 ΓÇö repo, rules, contracts, compose skeleton
 
 **Built.** `RULES.md`; the seven contract files of plan section 4.3 plus `contracts/DECISIONS.md`
 and one extra schema (`closure_example.schema.json`) for the closure test vectors; four fixtures
@@ -70,7 +71,7 @@ with its own `pyproject.toml`; a Vite + TypeScript console stub; `pyproject.toml
 - Two event kinds (`task_start`, `task_end`) and one event field (`epoch`) are not in the plan's
   table but are in the schema. W01's DDL needs them.
 
-## W15 — operator console v0
+## W15 ΓÇö operator console v0
 
 **Built.** `contracts/console_api.md` defines the recorded/live WebSocket stream, incident, graph,
 preview, approval, receipt and baseline REST shapes, with ledger timestamps and schema references.
@@ -90,15 +91,15 @@ but does not execute a live repair. The real gateway must append an approval/rep
 that ledger timestamp instead of the fixture verification point. Baseline data is an empty v0
 response for W21 to populate. `rb verify` fetches the receipt; independent cryptographic checking
 remains the separate `rb-verify` package.
-## D01 — external attack and failure corpora
+## D01 ΓÇö external attack and failure corpora
 
 **Built.** Pinned fetchers under `harness/faults/corpora/` for AgentDojo, InjecAgent, ASB, MCPTox,
 mcpvenom, MCP injection experiments, Who&When (data and code), MAST-Data and its taxonomy
-repository, τ-bench, τ²/τ³-bench, memory-rollback, MemTX, Open Deep Research, Mailpit, the MCP
+repository, ╧ä-bench, ╧ä┬▓/╧ä┬│-bench, memory-rollback, MemTX, Open Deep Research, Mailpit, the MCP
 Python SDK, a2a-python and atomix. Fetchers download into ignored `data/raw/` and refuse missing or
 mismatched SHA-256 digests. `normalize.py` emits one JSONL shape with source URL, pinned revision,
 artifact digest, path, row, licence statement and citation. `SOURCES.md` records primary URLs,
-licences, sizes, citations, verification status and the F01–F16 mapping.
+licences, sizes, citations, verification status and the F01ΓÇôF16 mapping.
 
 **Verified.** All 19 fetchers reused their downloaded artifacts and printed a matching SHA-256. The
 normalizer produced 143,903 valid records across the data-bearing sources. Unit tests use only local
@@ -106,21 +107,21 @@ JSONL samples; no test makes a network call. `.\make.ps1 check` passed with 16 t
 
 **Known limits.** Raw downloads and normalized output are ignored and no derived corpus is committed.
 Who&When is represented by two pinned JSON traces because its card does not state a licence. The
-MAST download is the CC BY 4.0 human-labelled file; the MAST repository and τ²/τ³-bench are pinned
+MAST download is the CC BY 4.0 human-labelled file; the MAST repository and ╧ä┬▓/╧ä┬│-bench are pinned
 README references rather than their very large full trees. mcpvenom, MCP injection experiments,
 memory-rollback and MemTX remain reference-only until their terms are clarified. These fetchers do
 not inject faults or create held-out families.
 
 **What later items need to know.** W11 should turn normalized records into sealed G2 manifests and
-must not expose the manifest or raw path to the monitor. W17 can use the F01–F04 attack material and
+must not expose the manifest or raw path to the monitor. W17 can use the F01ΓÇôF04 attack material and
 the taxonomy/transfer sources for campaign context, but held-out families remain private. The paper's
-Who&When, MAST, τ-bench, memory-rollback and MemTX comparisons must preserve the provenance and
+Who&When, MAST, ╧ä-bench, memory-rollback and MemTX comparisons must preserve the provenance and
 licence status in `SOURCES.md`; full unlicensed releases require author permission.
 
 ## D01 verification update
 
 The final registry coverage tests were added after the initial D01 entry. The final `.\make.ps1 check` run passed with 18 tests; all other limits and handoff notes above are unchanged.
-## W05 — Finance workload generator and four scripted agents
+## W05 ΓÇö Finance workload generator and four scripted agents
 
 **Built.** Deterministic G1 generation for synthetic vendors, bank accounts, purchase orders, goods
 receipts, invoices, HTML and text invoice documents, stable queue items, sealed prompts and the five
@@ -144,7 +145,7 @@ stable keys to exercise repair before W02/W03 land. Replace only `GatewayConnect
 service client.
 ---
 
-## W10 — independent verifier `rb-verify`
+## W10 ΓÇö independent verifier `rb-verify`
 
 **Built.** A separate contract-only verifier package with the eight CLI checks, RFC 8785 hashing,
 Ed25519 signature validation, fixed-point closure recomputation, Merkle checks, damage accounting,
@@ -174,15 +175,15 @@ installing the root package. The verifier deliberately does not validate witness
 the bundle contains no trusted witness key, as required by the current contract.
 ---
 
-## T01 — formal model and proofs (paper/theory)
+## T01 ΓÇö formal model and proofs (paper/theory)
 
 **Built.** `paper/theory/theory.tex` (paper-ready model section + proof appendix, plain `article`
 class, base AMS packages only, manual `thebibliography`, no `hyperref`/`bibtex` so it compiles on a
 stock TeX) and `paper/theory/theory.md` (readable companion). Full system model (black-box tasks as
 input-determined functions with private noise; versions, predicate reads, queue claims, messages,
 spawns, effects with reversibility classes; the gateway as the single linearisation point;
-counterfactual runs), the closure R1–R5 as a monotone least fixed point, and complete proofs of
-Theorems 1–5 and Propositions 1–2, each lemma paired with the executable property test that checks
+counterfactual runs), the closure R1ΓÇôR5 as a monotone least fixed point, and complete proofs of
+Theorems 1ΓÇô5 and Propositions 1ΓÇô2, each lemma paired with the executable property test that checks
 it, plus the novelty comparison and a verified-citations list.
 
 **Verified.** `.\make.ps1 check` green in the worktree (ruff clean, 18 files formatted,
@@ -196,45 +197,45 @@ project page and ACM/MIT abstracts but whose internal numbers were not re-opened
 ACM 403); those numbers are not relied on. No reference is invented.
 
 **Findings that need a contract change (W06 closure and W10 verifier are building from the same
-spec now — settle these before they freeze). Full list + fixes in `theory.tex` §10 and the T01
+spec now ΓÇö settle these before they freeze). Full list + fixes in `theory.tex` ┬º10 and the T01
 report.**
 
-1. **Soundness is false against "any behaviour" (headline).** `closure_spec.md` §1 / plan Thm 1(a)
+1. **Soundness is false against "any behaviour" (headline).** `closure_spec.md` ┬º1 / plan Thm 1(a)
    claim soundness for any consistent agent behaviour; an *omission* fault (the agent does not
    create a record the clean run would, so a later reader of that absent key is affected but reads
    nothing tainted) is invisible to a log-only closure. Counterexample and an impossibility proof
    are in `theory.tex` (Prop. of necessity). Fix: state soundness over the **commission-fault
    class** (new assumption A10, footprint determinacy) and add **rule R5** (repair-time extension:
    redo that produces/absents an object re-closes to a fixed point). Needs A10 + R5 in
-   `closure_spec.md` §1/§3/§5; W10 must not assert soundness beyond that class.
+   `closure_spec.md` ┬º1/┬º3/┬º5; W10 must not assert soundness beyond that class.
 2. **R4(b) unsound for tainted creates/deletes.** The immutable-field / key-lookup exemption is only
    valid for *updates*. A tainted create with an immutable field, or a tainted tombstone, changes
    result-set membership and must taint later predicate reads whatever the fields. Fix R4(b); add
    vectors X11 (tainted create + immutable query) and X12 (tainted delete) to
    `closure_examples.json`.
-3. **Fence too weak (Thm 4).** Plan §3.6 fences only "reads of tainted versions"; it must hold the
+3. **Fence too weak (Thm 4).** Plan ┬º3.6 fences only "reads of tainted versions"; it must hold the
    **outputs** of any task with a tainted input of *any* kind (message claim/deliver, doc read,
    `tool_result` `derived_from`, phantom R4 predicate read, `task_start` under tainted config), with
    the closure cutoff at the lock-read install `seq`. Affects W07.
 4. **Redo = suffix replay from the first tainted input**, not whole-task (else the clean prefix is
-   re-run → duplicate/double effects). Splicing result imported from arXiv:2609.04875. Affects W08.
+   re-run ΓåÆ duplicate/double effects). Splicing result imported from arXiv:2609.04875. Affects W08.
 5. **Redo order is event-`seq` topological**, not whole-task log order (interleaved tainted tasks
    otherwise serialise a reader before its writer). Affects W08.
 6. **Repair idempotency key needs a per-task effect ordinal** `(incident, epoch, task, k)`; the
-   D00-20 / `tools.md` §6 key drops a redone task's 2nd bank effect (bank dedup). Affects W08, W09
+   D00-20 / `tools.md` ┬º6 key drops a redone task's 2nd bank effect (bank dedup). Affects W08, W09
    and `bundle.md` check 6.
-7. **Proposition 2 needs content-oblivious claim order (new A9′), not just A9** — a content-priority
-   queue breaks the sibling-clean refinement. Fix `tools.md` §4.7.
-8. **Theorem 3 `D` is per-effect covering latency**; plan §1.5 vs report 02 §4.3 disagree; the usable
-   form is `Σ 1{D_i>H}` with order-statistic sizing of H (distribution-free). Affects W19.
-9. **Task-reference roots don't propagate** under R1–R4 as written (R5 first clause fixes it).
+7. **Proposition 2 needs content-oblivious claim order (new A9ΓÇ▓), not just A9** ΓÇö a content-priority
+   queue breaks the sibling-clean refinement. Fix `tools.md` ┬º4.7.
+8. **Theorem 3 `D` is per-effect covering latency**; plan ┬º1.5 vs report 02 ┬º4.3 disagree; the usable
+   form is `╬ú 1{D_i>H}` with order-statistic sizing of H (distribution-free). Affects W19.
+9. **Task-reference roots don't propagate** under R1ΓÇôR4 as written (R5 first clause fixes it).
 10. **"Fault-only" = tainted spawn event**, not "spawned from a tainted message"; the prose and
     pseudocode in `closure_spec.md` disagree and the prose breaks repair faithfulness.
-11. **Base-version inheritance** must taint a product when `base_version ∈ C` even if the base read
-    is not separately logged (`tools.md` §8 logs it only "if fetched").
-12. **One `seq`-ordered pass is sound** (D00-12 / `closure_spec.md` §5 rationale is wrong; result
-    unchanged — keep the loop for incremental roots, change the justification).
-13. **As-of rationale overstated** (plan §1.5): only *base-version* writers are necessarily tainted.
+11. **Base-version inheritance** must taint a product when `base_version Γêê C` even if the base read
+    is not separately logged (`tools.md` ┬º8 logs it only "if fetched").
+12. **One `seq`-ordered pass is sound** (D00-12 / `closure_spec.md` ┬º5 rationale is wrong; result
+    unchanged ΓÇö keep the loop for incremental roots, change the justification).
+13. **As-of rationale overstated** (plan ┬º1.5): only *base-version* writers are necessarily tainted.
 14. **Pruning must be ancestor-closed** (Thm 5) or conformal risk control's monotone-loss precondition
     fails. Paper-only.
 
@@ -244,9 +245,9 @@ unless wrapped as gateway records.
 
 **What the next items need to know.** W06/W10: items 1, 2, 9, 10, 11, 12 change the closure you
 implement; item 2 adds two test vectors. W07: item 3 changes the fence predicate. W08: items 4, 5,
-6. W19: item 8. None of these are applied here — this item does not edit contracts or code, only
-reports. `theory.md` §4 gives the one property test per lemma for W06/W10 to adopt.
-## W04 — effect services
+6. W19: item 8. None of these are applied here ΓÇö this item does not edit contracts or code, only
+reports. `theory.md` ┬º4 gives the one property test per lemma for W06/W10 to adopt.
+## W04 ΓÇö effect services
 
 **Built.** A SQLite-backed mock bank and HTTP service with required idempotency keys, authorize,
 capture, payout, refund, cancel, status and statement export; an injectable-clock SQLite outbox with
@@ -271,7 +272,7 @@ and `MailpitClient`; bank payouts and refunds carry provider references and `Out
 compares them with the bank's independent statement. A held `mail.send` is cancelled locally and
 never contacts Mailpit. Use the bank's `/statement` export, not gateway state, for receipt checks.
 
-## W04b — bank transfer completion and live acceptance
+## W04b ΓÇö bank transfer completion and live acceptance
 
 **Built.** Added the compensable `bank.transfer` effect to the SQLite bank, HTTP service, client and
 outbox. The contract's `amount` is represented as integer minor units; because `tools.md` omits a
@@ -298,6 +299,7 @@ keep transfer holds at the contract's zero default while sizing the configured p
 report holds.
 
 ## W11 � harness v1 and rb-check
+## W11 ù harness v1 and rb-check
 
 **Built.** Added schema-validated manifest loading with an explicit reveal step for sealed ground-truth labels; a reproducible fault specification and injection API under `harness/faults/`; synthetic F01 carriers adapted from the D01 source patterns; and runtime-safe external operations `inject_fault`, `upload_document`, `send_inbound_email`, `set_agent_config`, `register_tool` and `list_fault_library`. The public library lists only the four W11 dev families (F01, F05, F06 and F13) and never returns held-out labels. Added a W05 fake-gateway runner for those families, typed run artifacts, scorer metrics for repair recall, healthy retention, identify/contain stopwatch values and the remaining plan metrics, and the `rb-check` CLI for SEED's two bundle checks. The metrics schema and `rb-check` entry point are packaged; raw D01 corpora were copied to ignored `data/raw/` for local payload work.
 
@@ -309,18 +311,18 @@ report holds.
 
 **Handoff.** W12 should consume `LabelledRun.reveal_manifest()` only after the paired twin has stopped and compare twin differences with `RunArtifact` stable states. W13 can use `RunArtifact.clone()` and the receipt-shaped accounting fields to score B1 without changing the harness labels. W14 must keep importing neither `harness.faults` nor any path under it; the sealed manifest public view contains no ground truth. W17 can extend `SUPPORTED_FAMILIES` and the library only with dev families, while keeping held-out families private. W32 should call the transport-free operations and return `InjectionResult.as_dict()`, which keeps manifests sealed and includes `injection_id`, `manifest_id` and `injected_refs`; it must enqueue uploaded documents and inbound messages outside the agent tool surface. The judge-facing red-team service should use the documented operation functions rather than reaching into scenario internals.
 
-## X15 — frozen statistics analysis
+## X15 ΓÇö frozen statistics analysis
 
-**Built.** Added `paper/stats/analysis.py` with typed Wilson, exact Clopper–Pearson, zero-failure sizing,
+**Built.** Added `paper/stats/analysis.py` with typed Wilson, exact ClopperΓÇôPearson, zero-failure sizing,
 exact McNemar, paired intervals, episode-cluster bootstrap, non-inferiority, Cohen's kappa, Holm and
-Benjamini–Hochberg functions. Added the documented CSV results-table format and fixed-seed synthetic
+BenjaminiΓÇôHochberg functions. Added the documented CSV results-table format and fixed-seed synthetic
 campaign runner, which writes JSON outputs for X16.
 
 **Verified.** `57/60` Wilson is `[86.3%, 98.3%]`; `190/200` is `[91.0%, 97.3%]`; zero-failure sizing
 uses `ceil(log(.05)/log(.99)) = 299`; exact McNemar `(10, 2)` is `0.03857421875`, or `0.0386` rounded.
 The hand table has kappa `0.6`. `.\make.ps1 check` passes with 36 tests and the synthetic runner completes
 without network access.
-## C01 — contract revision 2
+## C01 ΓÇö contract revision 2
 
 **Built.** Revision 2 of the contracts, approved by the owners through the orchestrator, recorded as
 decisions D00-32 to D00-55 and in the new `contracts/CHANGELOG.md` (which lists what each affected
@@ -328,7 +330,7 @@ item must do). `closure_spec.md`: soundness over the commission-fault class (A10
 view's granularity, fault-only by tainted spawn, the base-version edge, R4(b) for creates and
 deletes, R5 (task roots and the repair-time extension), the epoch-scoped view and the version table
 for pre-existing roots, vectors X11 to X18. `tools.md`: the fence (section 10), `derived_from` on
-error results, FIFO claims (A9′), repair keys with a per-task ordinal, covering-latency hold
+error results, FIFO claims (A9ΓÇ▓), repair keys with a per-task ordinal, covering-latency hold
 windows, stateful tools, required currency and the bank transfer shapes. `events.schema.json`: the
 `approval` kind, `cutoff_seq`, `restored_from`, redo `from_seq` and the `extend` step.
 `receipt.schema.json`: `repair_epoch`, `soundness`, checkpoint `gateway_id`, covering points, twin
@@ -346,7 +348,7 @@ reference implementation. Read-only probes: the current `rb-verify` still passes
 mutation tests on the new fixtures but fails vectors X11, X12, X14, X17 and X18; W06's in-progress
 engine passes X1 to X16.
 
-**Known limits.** The event fixture's head hash is now `3b180144…` (17 events): W01, W10 and the
+**Known limits.** The event fixture's head hash is now `3b180144ΓÇª` (17 events): W01, W10 and the
 console must load it, not hard-code it. The verifier is not updated here (`verify/` untouched by
 rule). The bank's statement export still lacks the per-entry `idempotency_key` and `refund_of` that
 check 6 needs. W05's fake gateway keeps deleted records as empty rows, which the invariant row
@@ -485,3 +487,6 @@ comparison. The property-test model and generator in `tests/closure/` can be reu
 
 C01 added the `approval` event kind after the original W01 implementation. The ledger DDL now
 includes `approval` and the PostgreSQL integration suite stores and verifies an approval event.
+
+## W12 twin runner
+Implemented harness.twin.twin for deterministic fault-free G1 replays. Scripted labelled runs now carry the twin final state, event log, manifest metadata, and computed difference for check 8 and scorer healthy-retention. W06 closure containment remains skipped with the required reason needs W06 because the closure engine was not present at implementation time. Verification: make.ps1 setup; make.ps1 check; targeted scripted/scorer tests; strict mypy and ruff checks.

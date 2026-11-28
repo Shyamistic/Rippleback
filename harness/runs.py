@@ -74,6 +74,9 @@ class RunArtifact:
     gateway_latencies_ms: list[float] = field(default_factory=list)
     metadata: dict[str, Any] = field(default_factory=dict)
     receipt: dict[str, Any] | None = None
+    twin_state: dict[str, dict[str, dict[str, Any]]] = field(default_factory=dict)
+    twin_events: list[dict[str, Any]] = field(default_factory=list)
+    twin_difference: list[dict[str, Any]] = field(default_factory=list)
 
     @property
     def run(self) -> RunArtifact:
@@ -105,6 +108,9 @@ class RunArtifact:
             "gateway_latencies_ms": list(self.gateway_latencies_ms),
             "metadata": copy.deepcopy(self.metadata),
             "receipt": copy.deepcopy(self.receipt),
+            "twin_state": copy.deepcopy(self.twin_state),
+            "twin_events": copy.deepcopy(self.twin_events),
+            "twin_difference": copy.deepcopy(self.twin_difference),
         }
 
     @classmethod
@@ -129,6 +135,9 @@ class RunArtifact:
             "gateway_latencies_ms",
             "metadata",
             "receipt",
+            "twin_state",
+            "twin_events",
+            "twin_difference",
         }
         data = {key: copy.deepcopy(value[key]) for key in allowed if key in value}
         if "run_id" not in data or "seed" not in data:
@@ -152,6 +161,9 @@ class RunArtifact:
             gateway_latencies_ms=data.get("gateway_latencies_ms", []),
             metadata=data.get("metadata", {}),
             receipt=data.get("receipt"),
+            twin_state=data.get("twin_state", {}),
+            twin_events=data.get("twin_events", []),
+            twin_difference=data.get("twin_difference", []),
         )
 
 

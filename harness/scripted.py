@@ -259,6 +259,17 @@ def _artifact_from_w05(
             "call_count": len(gateway.call_log),
             "bypass_attempts": list(scenario.bypass_attempts or []),
             "has_twin": False,
+            "workload": {
+                "invoices": len(clean_workload.documents),
+                "vendors": len(
+                    {
+                        record.value.get("vendor_id")
+                        for record in clean_workload.records
+                        if record.value.get("vendor_id")
+                    }
+                ),
+                "shared_reference_fanout": 2,
+            },
         }
     )
     return RunArtifact(
@@ -331,6 +342,14 @@ def run_labelled_case(
     if spec.family == "F06":
         _duplicate_payment(gateway, scenario.workload, spec)
     artifact = _artifact_from_w05(clean_workload, scenario, spec, gateway, result)
+    from harness.twin import twin
+
+    twin_run = twin(artifact)
+    artifact.twin_state = twin_run.final_state
+    artifact.twin_events = twin_run.events
+    artifact.twin_difference = twin_run.difference
+    artifact.metadata["has_twin"] = True
+    artifact.metadata["twin_manifest"] = twin_run.manifest
     return LabelledRun(manifest=manifest, run=artifact)
 
 
