@@ -1,0 +1,121 @@
+# Gateway control API and agent endpoints (W03)
+
+Two HTTP listeners in one gateway process. The code is `control_api.py`, `control_incidents.py` and
+`agent_api.py`; the tests under `tests/gateway/` exercise every endpoint below.
+
+| Listener | Compose address | Who calls it | Authentication |
+|---|---|---|---|
+| agent | `http://gateway:8080` (agent_net; loopback host port `RB_GATEWAY_PORT`) | agent runtimes | per-agent Ed25519 token |
+| control | `http://gateway-control:8081` (the gateway's ops_net address only) | ops server (W29), harness, operators | `Authorization: Bearer $RB_CONTROL_TOKEN` |
+
+The control listener is not bound at all when `RB_CONTROL_TOKEN` is unset. A request without the
+right credential gets `401 {"error": "unauthorized"}` and a `bypass_attempt` event with outcome
+`denied`, naming its source. No agent joins ops_net, so agents can neither resolve
+`gateway-control` nor reach port 8081 (checked from the agent container; `deploy/README.md`).
+
+## 1. Conventions
+
+- JSON in and out. `POST` bodies are JSON objects of at most 1 MiB.
+- Errors: `{"error": "<code>", "message": "<plain sentence>"}` with status 400 `invalid_input`,
+  401 `unauthorized`, 404 `not_found`, 409 `conflict` or `no_plan`, 501 `not_implemented`,
+  502 `upstream_unavailable`. A refused task start uses the gateway envelope
+  `{"error": "RB_FENCED", "message": ..., "retryable": true}` with 409 (retryable) or 403.
+- Identifiers match `[A-Za-z0-9._-]{1,128}`. References use the `obj_ref` grammar
+  (`task:`, `message:`, `config:` ...). Times are RFC 3339 UTC from the gateway clock.
+- Every `POST` accepts `idempotency_key`: a repeat with the same key and path returns the first
+  answer and does nothing (the last 2,048 keys are kept, in memory).
+- Every action is written to the gateway's JSON log. Acts that the contracts make ledger events
+  are appended to the ledger: `task_start`, `config_change`, `approval`, `bypass_attempt`.
+
+## 2. Read
+
+`GET /control/v1/health`: `{gateway_id, status: "ok"|"ledger_unavailable", gateway: {calls,
+total_p50_ms, total_p95_ms, gateway_p50_ms, gateway_p95_ms, events_per_s}, ledger: {healthy,
+head_seq, head_hash, witness: "not_configured"}, agents: {running, quarantined, frozen}, tasks:
+{open, total}, intake: {<status>: n}, tools, upstreams: [{name, url, trusted, mode, connected,
+last_error}]}`. `gateway_*` is the gateway's own time per call without the tool server's;
+`total_*` includes it. Backs `get_system_health`.
+
+`GET /control/v1/agents`: `{agents: [{agent_id, ref: "agent:<id>", role, state:
+"running"|"quarantined", in_flight_tasks, last_action_seq, config_version}]}`. An agent appears once
+the gateway has issued it a token or started a task for it. Backs `list_agents`.
+
+`GET /control/v1/events?agent_id=&task_id=&kind=a,b&since_seq=&since=&until=&cursor=&limit=`:
+the ledger as one-line actions, oldest first, `limit` 1 to 100 (default 20). `since`/`until` are
+RFC 3339 times; `cursor` is the `next_cursor` of the previous page (`seq:<n>`).
+`{items: [{seq, ts, agent_id, task_id, kind, summary, reads: [obj_ref], writes: [obj_ref],
+protocol_version, call_id}], next_cursor, returned}`. `protocol_version` is the MCP revision the
+agent's call used (on `tool_call` items). Payload bodies are never inlined. Backs `get_action_log`,
+and with `kind=bypass_attempt`, `get_boundary_events`.
+
+`GET /control/v1/tools`: `{tools: [{name, upstream, trusted, classified, effect_class, read_only,
+risk, stateful, a2_breach}]}`. `a2_breach` is a stateful tool served by an untrusted server: a run
+that calls it is declared an A2 breach in the receipt (tools.md section 2, D00-44).
+
+`GET /control/v1/sealed-tasks/{task_id}`: `{task_id: "task:<id>", status:
+"queued"|"running"|"done"|"error", spec_hash, doc_id, sealed, claimed_by}`. Backs
+`get_task_status`.
+
+## 3. Act
+
+| Method and path | Body | Answer | Ledger |
+|---|---|---|---|
+| `POST /control/v1/tokens` | `{agent_id, role, ttl_seconds?}` (ttl at most 900) | 201 `{agent_id, role, token, expires_at}` | none |
+| `POST /control/v1/agents/{id}/tasks` | `{role?, parent_message?, redo_of?, spec_hash?, context_id?, config_version?, epoch?, ttl_seconds?}` | 201 `{task_id, task, token, expires_at, context_id, config_version, epoch}` | `task_start` |
+| `POST /control/v1/sealed-tasks` | `{prompt, sealed?: true, idempotency_key?}` | 202 `{task_id, status: "queued", spec_hash, doc_id, sealed, claimed_by}` | none until an agent takes it |
+| `POST /control/v1/agents/{id}/quarantine` | `{reason?}` | 200 `{ref, state: "quarantined", paused_tasks}` | none (W07 adds containment events) |
+| `POST /control/v1/agents/{id}/release` | `{}` | 200 `{ref, state: "running", resumed_tasks}` | none |
+| `POST /control/v1/agents/{id}/config` | `{prompt?, tools?, model_id?, temperature?, changed_by?}` | 201 `{config_version: "config:<v>", agent_id, prompt_hash, tools_hash, model_id}` | `config_change` |
+| `POST /control/v1/incidents/{id}/approve` | `{approved_by, damage_set_hash, decision?: "granted"\|"refused", scope?: "plan"\|"open_item", target?}` | 201 (new) or 200 (repeat) `{incident_id, status, approval_id, approved_by, approved_at, scope, target, damage_set_hash, approval_event: {seq, hash}, ledger_head}` | `approval` |
+| `POST /control/v1/tools/{name}/classify` | `{effect_class, read_only?, risk?, stateful?: true}` | 200 the tool's registry entry | none |
+| `POST /control/v1/upstreams` | `{name, url, trusted?: false, mode?: "auto"}` | 201 `{name, trusted, tools}` | none |
+| `POST /control/v1/upstreams/{name}/refresh` | `{}` | 200 `{name, tools}` | none |
+| `POST /control/v1/agents/{id}/rollback` | | 501 until W08 | |
+| `POST /control/v1/incidents/{id}/execute` | | 501 until W08 | |
+
+Notes:
+
+- Quarantine suspends every token of the agent at once: its open tasks fail their next call with
+  `RB_QUARANTINED` and it cannot start tasks. Release restores them. Both are idempotent. Freeze,
+  the fence and the release rule "refuse while an open fence covers the agent's work" are W07's.
+- A config change versions the agent's prompt, tool list and model; omitted fields keep their
+  previous value; every task started afterwards records the new `config_version` (D00-08). The
+  prompt is stored as a content-addressed document.
+- Approval binds to the plan's `damage_set_hash` (D00-49). Until W08 can look up an incident's
+  plan, the caller passes it; without it the answer is `409 no_plan`. A grown damage set has a new
+  hash and needs a new approval.
+- Classification without `stateful` keeps the tool stateful, the conservative reading. Registering
+  a tool for the ops `register_tool` call is `POST /upstreams` (a new server) followed by
+  `classify`; a tool nobody classified is held with `RB_UNCLASSIFIED_EFFECT`.
+
+## 4. Agent endpoints (for agent runtimes: W05, W16, I01)
+
+All need `Authorization: Bearer <token>` issued to the agent named in the path. A rejected token
+answers 401 (bad, expired, wrong audience, wrong key) or 403 (another agent's token, suspended
+agent) and is logged as a `bypass_attempt` with outcome `rejected_token`.
+
+1. Get an agent token from whoever provisions the agent (the control API's `POST /tokens`).
+2. `POST /agents/{id}/tasks` with the agent token, body `{parent_message?, redo_of?, spec_hash?,
+   context_id?, intake?: false}`: 201 with a **task token**. With `intake: true` the agent takes
+   the next sealed prompt (`prompt` in the answer) or gets `200 {"task_id": null}`.
+3. MCP Streamable HTTP at `POST /agents/{id}/mcp` with the task token, on revision 2026-07-28 or
+   any handshake revision up to 2025-11-25 (stateless, JSON responses; GET and DELETE answer
+   405). Tool calls need a task token; the task is how every event is attributed.
+4. `POST /agents/{id}/tasks/{task_id}/end` with the task token, body `{status: "ok"|"error"|
+   "cancelled", detail?}`: appends `task_end`.
+5. `POST /agents/{id}/token` returns a fresh token with the same claims (tokens live at most
+   15 minutes).
+
+The W05 runtime opens one MCP session per task with a single bearer token and never calls step 2,
+so against this gateway every tool call would be refused with `RB_DENIED`. Its `run_task` has to
+add steps 2 and 4 (about ten lines) before the four-agent slice can run through the real gateway.
+
+## 5. Ops tool mapping (W29)
+
+`list_agents` → `GET /agents`; `get_action_log` → `GET /events`; `get_system_health` →
+`GET /health`; `get_boundary_events` → `GET /events?kind=bypass_attempt`; `quarantine_agent` and
+`release_agent` → `POST /agents/{id}/quarantine|release`; `submit_task` → `POST /sealed-tasks`,
+then `GET /sealed-tasks/{id}` for `get_task_status`; `set_agent_config` → `POST /agents/{id}/config`;
+`register_tool` → `POST /upstreams` and `POST /tools/{name}/classify`; `approve_repair` →
+`POST /incidents/{id}/approve`; `rollback_agent` and `execute_repair` → 501 until W08. Map the
+gateway's `RB_*` codes to the ops envelope's plain codes as `contracts/ops_mcp.md` section 2 says.
