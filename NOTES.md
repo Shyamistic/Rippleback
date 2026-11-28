@@ -800,7 +800,9 @@ serves only those that answered: `get_system_health`, `list_agents`, `get_agent`
 `quarantine_agent`, `release_agent`, `get_action_log` (newest first), `get_boundary_events`
 (`bypass_attempt` events) and `set_agent_config`; with `RB_CONSOLE_API_URL` also `list_incidents`,
 `get_incident`, `get_damage_graph` and `get_receipt` from `contracts/console_api.md`. Tested against
-`rippleback.gateway.app.build_gateway` in process. The slice now seals its events with W01's
+`rippleback.gateway.app.build_gateway` in process, with W07 merged: `release_agent` is refused in
+plain words (`conflict`, naming the incident) while an open fence covers the agent's work, and
+`get_system_health` counts open fences as open incidents. The slice now seals its events with W01's
 `InMemoryLedger`, backs `get_damage_graph(roots)` with W06's `closure()` over its own ledger
 (OPS-13), restarts its finished workload from the seed after `RB_OPS_SLICE_CYCLE_AFTER_S`, and
 answers `/mcp/` too. The spend cap now refuses work only on a backend that reports model spend

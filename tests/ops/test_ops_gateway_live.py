@@ -84,6 +84,8 @@ def test_the_adapter_serves_exactly_what_the_merged_gateway_answers() -> None:
 
                 ghost = await server.call("quarantine_agent", {"agent_id": "ghost"})
                 assert ghost.structured_content["error"] == "not_found"
+                ghost_release = await server.call("release_agent", {"agent_id": "ghost"})
+                assert ghost_release.structured_content["error"] == "not_found"
 
                 changed = await server.call(
                     "set_agent_config", {"agent_id": "matcher", "prompt": "Match carefully."}
@@ -101,6 +103,42 @@ def test_the_adapter_serves_exactly_what_the_merged_gateway_answers() -> None:
                     ActionLogQuery(kind="task_start", agent_id="payments"), Window(None, 5)
                 )
                 assert [item["agent"] for _, item in starts.items] == ["agent:payments"]
+
+    anyio.run(main)
+
+
+def test_release_is_refused_in_plain_words_while_a_fence_covers_the_agent() -> None:
+    """W07: a fence rooted at an agent's tasks blocks its release until the incident is repaired."""
+
+    async def main() -> None:
+        async with live_gateway() as transport:
+            async with httpx2.AsyncClient(
+                transport=transport,
+                base_url=CONTROL_URL,
+                headers={"Authorization": f"Bearer {TOKEN}"},
+            ) as control:
+                fence = await control.post(
+                    "/control/v1/incidents/inc-ops-1/fence", json={"agent_id": "payments"}
+                )
+                assert fence.status_code == 201, fence.text
+            backend = GatewayBackend(CONFIG, control_transport=transport)
+            async with backend.running():
+                server = OpsServer(CONFIG, backend)
+                held = await server.call("quarantine_agent", {"agent_id": "payments"})
+                assert held.is_error is False
+                assert held.structured_content["state"] == "quarantined"
+                health = (await server.call("get_system_health", {})).structured_content
+                assert health["incidents_open"] == 1
+                refused = await server.call("release_agent", {"agent_id": "payments"})
+                assert refused.is_error is True
+                assert refused.structured_content == {
+                    "error": "conflict",
+                    "message": "This agent still has tainted work under an open fence; repair "
+                    "incident inc-ops-1 first.",
+                    "retryable": False,
+                }
+                other = await server.call("release_agent", {"agent_id": "matcher"})
+                assert other.structured_content["state"] == "running"
 
     anyio.run(main)
 

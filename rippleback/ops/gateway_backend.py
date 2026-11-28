@@ -51,6 +51,7 @@ EVENT_KINDS: Final[dict[str, str]] = {
 }
 _UNSAFE: Final = re.compile(r"[^A-Za-z0-9 ._:@#()>/,=+-]")
 _REF: Final = re.compile(r"^[a-z_]+:[A-Za-z0-9._-]{1,128}$")
+_IDENT: Final = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 _SCAN_PAGES: Final = 10
 
 
@@ -220,7 +221,9 @@ class GatewayBackend(OpsBackend):
         ledger = health.get("ledger") if isinstance(health.get("ledger"), dict) else {}
         assert isinstance(gateway, dict) and isinstance(ledger, dict)
         witness = ledger.get("witness")
-        incidents_open = 0
+        containment = health.get("containment")
+        open_fences = containment.get("incidents_open") if isinstance(containment, dict) else None
+        incidents_open = open_fences if isinstance(open_fences, int) else 0
         if "list_incidents" in self._capabilities:
             incidents = await self._incidents()
             incidents_open = sum(1 for item in incidents if item.get("status") != "verified")
@@ -422,10 +425,30 @@ class GatewayBackend(OpsBackend):
         result = await self._agent_action(
             agent_id, "quarantine", {"reason": reason} if reason else {}
         )
-        return {key: result.get(key) for key in ("ref", "state", "paused_tasks")}
+        body = {key: result.get(key) for key in ("ref", "state", "paused_tasks")}
+        incident = result.get("incident_id")
+        if isinstance(incident, str) and _IDENT.match(incident):
+            body["incident_id"] = incident
+        return body
 
     async def release_agent(self, agent_id: str) -> JsonObject:
-        result = await self._agent_action(agent_id, "release", {})
+        """W07 refuses with 409 while an open fence covers the agent's work (contract section 5);
+        the refusal names the incidents to repair first, as validated identifiers."""
+        upstream = self._upstream(self._control)
+        path = f"{CONTROL}/agents/{agent_id}/release"
+        status, result = await upstream.call("POST", path, body={})
+        if status == 409:
+            incidents = [i for i in result.get("incident_ids", []) if isinstance(i, str)]
+            names = " and ".join(i for i in incidents if _IDENT.match(i)) or "the open incident"
+            raise OpsError(
+                ErrorCode.CONFLICT,
+                "This agent still has tainted work under an open fence; repair incident "
+                f"{names} first.",
+            )
+        if status == 404:
+            raise not_found("agent", agent_id, AGENT_HINT)
+        if status != 200:
+            raise backend_restarting()
         return {key: result.get(key) for key in ("ref", "state", "resumed_tasks")}
 
     async def set_agent_config(self, request: AgentConfigChange) -> JsonObject:
