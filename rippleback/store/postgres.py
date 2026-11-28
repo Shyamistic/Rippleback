@@ -1,66 +1,244 @@
-"""PostgreSQL implementation of the versioned store."""
+"""PostgreSQL implementation of the versioned store (W02b, completed in W02c).
+
+Every tool call is one database transaction. The transaction first takes the ledger's advisory
+lock (the "commit lock" of tools.md section 10), so the event rows, the version rows and the base
+check of a write are decided and committed together, and the hash chain stays contiguous across any
+number of connections. Concurrent clients are therefore serialized in commit order, which is the
+order of the event log. ``queue.claim`` additionally selects its row ``FOR UPDATE SKIP LOCKED``, so
+a writer outside this class cannot make two claimers take the same item.
+"""
 
 from __future__ import annotations
 
 import copy
 import hashlib
 import json
-from collections.abc import Mapping
-from typing import Any, cast
+import threading
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import contextmanager
+from queue import Empty, LifoQueue
+from typing import Any, TypeVar, cast
 from uuid import uuid4
 
 import psycopg
 from psycopg import Connection
 from psycopg.types.json import Jsonb
 
-from rippleback.ledger import EventIn, PostgresLedger
+from rippleback.ledger import GENESIS_HASH, EventIn, PostgresLedger, seal_event
+from rippleback.ledger.hashing import canonical_json
 
 from .server import (
     IMMUTABLE_FIELDS,
     Store,
     StoreError,
     Version,
-    _fields,
     _hash,
     _matches,
-    _mutable_fields,
+    _tombstone_of,
+    object_ref,
+    predicate_read_payload,
 )
 
-_QUEUE_SCHEMA = """
+# The key public.append_event uses, so store transactions and ledger appends exclude each other.
+LEDGER_LOCK = 834736218
+_SCHEMA_LOCK = 834736219
+
+_STORE_SCHEMA = """
+CREATE SEQUENCE IF NOT EXISTS public.queue_enqueue_seq;
 CREATE TABLE IF NOT EXISTS public.queue_items (
-    item_id TEXT PRIMARY KEY, queue_name TEXT NOT NULL, payload JSONB NOT NULL,
-    enqueue_seq BIGINT NOT NULL, claimed BOOLEAN NOT NULL DEFAULT FALSE,
+    item_id TEXT PRIMARY KEY,
+    queue_name TEXT NOT NULL,
+    payload JSONB NOT NULL,
+    enqueue_seq BIGINT NOT NULL,
+    claimed BOOLEAN NOT NULL DEFAULT FALSE,
+    claimed_seq BIGINT,
     outcome TEXT
 );
 CREATE INDEX IF NOT EXISTS queue_items_fifo_idx
     ON public.queue_items (queue_name, claimed, enqueue_seq, item_id);
+CREATE TABLE IF NOT EXISTS public.store_documents (
+    doc_id TEXT PRIMARY KEY,
+    doc_hash TEXT NOT NULL REFERENCES public.documents (doc_hash)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS versions_prev_unique_idx
+    ON public.versions (prev_version_id) WHERE prev_version_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS versions_table_idx
+    ON public.versions ((split_part(record_key, ':', 1)), record_key, seq_no);
 """
+
+_VERSION_COLUMNS = (
+    "version_id, record_key, split_part(record_key, ':', 1), value_json, prev_version_id, "
+    "seq_no, status"
+)
+
+T = TypeVar("T")
+
+
+class _Txn:
+    """One open transaction holding the ledger lock once it has appended or read the head."""
+
+    def __init__(self, store: PostgresStore, connection: Connection[Any]) -> None:
+        self._store = store
+        self.connection = connection
+        self._head: tuple[int, str] | None = None
+
+    def lock(self) -> None:
+        if self._head is not None:
+            return
+        self.connection.execute("SELECT pg_advisory_xact_lock(%s)", (LEDGER_LOCK,))
+        row = self.connection.execute("SELECT seq, hash FROM public.ledger_head()").fetchone()
+        self._head = (cast(int, row[0]), cast(str, row[1])) if row else (0, GENESIS_HASH)
+
+    @property
+    def next_seq(self) -> int:
+        self.lock()
+        assert self._head is not None
+        return self._head[0] + 1
+
+    def append(self, kind: str, payload: dict[str, Any]) -> int:
+        """Append one sealed event inside this transaction and return its seq."""
+        self.lock()
+        assert self._head is not None
+        seq, previous = self._head[0] + 1, self._head[1]
+        sealed = seal_event(
+            EventIn(ts=self._store._now(), kind=kind, payload=payload), seq, previous
+        )
+        self.connection.execute(
+            """INSERT INTO public.events (seq, ts, agent_id, task_id, kind, epoch, payload,
+            payload_hash, payload_ref, prev_hash, hash)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+            PostgresLedger._event_values(sealed, seq),
+        )
+        self._head = (seq, cast(str, sealed["hash"]))
+        return seq
+
+    def record_reads(self, event_seq: int, version_ids: list[str]) -> None:
+        for version_id in dict.fromkeys(version_ids):
+            self.connection.execute(
+                "INSERT INTO public.reads (event_seq, version_id) VALUES (%s, %s)",
+                (event_seq, version_id),
+            )
+
+    def current(self, key: str) -> Version | None:
+        row = self.connection.execute(
+            f"SELECT {_VERSION_COLUMNS} FROM public.versions WHERE record_key = %s "
+            "ORDER BY seq_no DESC LIMIT 1",
+            (key,),
+        ).fetchone()
+        return _row_version(row) if row else None
+
+
+def _row_version(row: tuple[Any, ...]) -> Version:
+    return Version(
+        cast(str, row[0]),
+        cast(str, row[1]),
+        cast(str, row[2]),
+        copy.deepcopy(row[3]),
+        cast("str | None", row[4]),
+        cast(int, row[5]),
+        cast(str, row[6]),
+    )
 
 
 class PostgresStore(Store):
-    """Durable store using the W01 PostgreSQL schema and the same tool interface."""
+    """Durable store on the W01 ledger schema, behind the same tool methods as :class:`Store`.
 
-    def __init__(self, dsn: str, *, connection: Connection[Any] | None = None) -> None:
-        self._connection = connection or psycopg.connect(dsn)
-        self._owns_connection = connection is None
-        self._ledger = PostgresLedger(connection=self._connection)
-        self._ledger.install_schema()
-        self._connection.execute(_QUEUE_SCHEMA)
-        self._connection.commit()
-        super().__init__(ledger=self._ledger)
+    ``ledger`` is a read view of the same database. Appends go through the store's own
+    transactions; appending through ``ledger`` directly would hold a stale head and fail with a
+    key violation, which resets its cache.
+    """
+
+    def __init__(self, dsn: str, *, pool_size: int = 8, install_schema: bool = True) -> None:
+        self._dsn = dsn
+        self._pool: LifoQueue[Connection[Any]] = LifoQueue()
+        self._connections: list[Connection[Any]] = []
+        self._pool_lock = threading.Lock()
+        self._pool_size = pool_size
+        self._closed = False
+        ledger = PostgresLedger(dsn)
+        if install_schema:
+            self._install_schema(ledger)
+        super().__init__(ledger=ledger)
+        self._pg_ledger = ledger
+
+    @staticmethod
+    def _install_schema(ledger: PostgresLedger) -> None:
+        connection = ledger.connection
+        connection.execute("SELECT pg_advisory_lock(%s)", (_SCHEMA_LOCK,))
+        try:
+            ledger.install_schema()
+            connection.execute(_STORE_SCHEMA)
+        finally:
+            connection.execute("SELECT pg_advisory_unlock(%s)", (_SCHEMA_LOCK,))
 
     def close(self) -> None:
-        if self._owns_connection and not self._connection.closed:
-            self._connection.close()
+        self._closed = True
+        with self._pool_lock:
+            for connection in self._connections:
+                if not connection.closed:
+                    connection.close()
+            self._connections.clear()
+        self._pg_ledger.close()
 
-    def _db_event(self, kind: str, payload: dict[str, Any]) -> int:
-        return self._ledger.append(EventIn(ts=self._now(), kind=kind, payload=payload)).seq
+    def __enter__(self) -> PostgresStore:
+        return self
 
-    def _insert_version(
-        self, key: str, table: str, value: dict[str, Any] | None, previous: str | None, op: str
+    def __exit__(self, exc_type: object, exc_value: object, traceback: object) -> None:
+        self.close()
+
+    # -- transactions ------------------------------------------------------------------------
+
+    def _acquire(self) -> Connection[Any]:
+        try:
+            return self._pool.get_nowait()
+        except Empty:
+            pass
+        with self._pool_lock:
+            if len(self._connections) < self._pool_size:
+                connection = psycopg.connect(self._dsn, autocommit=True)
+                self._connections.append(connection)
+                return connection
+        return self._pool.get()
+
+    @contextmanager
+    def _transaction(self) -> Iterator[_Txn]:
+        connection = self._acquire()
+        try:
+            with connection.transaction():
+                yield _Txn(self, connection)
+        finally:
+            self._pool.put(connection)
+
+    def _run(self, work: Callable[[_Txn], T]) -> T:
+        """Run ``work`` in one transaction. A StoreError commits what ``work`` recorded first.
+
+        A failed lookup still emits its ``read`` (D00-43), so the event must survive the error.
+        """
+        failure: StoreError | None = None
+        result: T | None = None
+        with self._transaction() as tx:
+            try:
+                result = work(tx)
+            except StoreError as error:
+                failure = error
+        if failure is not None:
+            raise failure
+        return cast(T, result)
+
+    # -- versions ----------------------------------------------------------------------------
+
+    def _write_version(
+        self,
+        tx: _Txn,
+        key: str,
+        table: str,
+        value: dict[str, Any] | None,
+        previous: str | None,
+        op: str,
     ) -> Version:
-        version_id = f"version:{uuid4().hex}"
-        event_seq = self._db_event(
+        seq = tx.next_seq
+        version_id = f"version:{op}-{seq:08d}"
+        tx.append(
             "write",
             {
                 "version": version_id,
@@ -71,239 +249,337 @@ class PostgresStore(Store):
                 "value_hash": _hash(value),
             },
         )
-        row = self._connection.execute(
-            """INSERT INTO versions
-            (version_id, record_key, seq_no, value_json, value_hash, prev_version_id,
-             writer_event, status) VALUES (%s,%s,%s,%s,%s,%s,%s,'live') RETURNING version_id""",
+        tx.connection.execute(
+            """INSERT INTO public.versions (version_id, record_key, seq_no, value_json,
+            value_hash, prev_version_id, writer_event, status)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, 'live')""",
             (
                 version_id,
                 key,
-                event_seq,
+                seq,
                 Jsonb(value) if value is not None else None,
                 _hash(value),
                 previous,
-                event_seq,
+                seq,
             ),
-        ).fetchone()
-        if row is None:
-            raise RuntimeError("version insert failed")
-        if previous is not None:
-            self._connection.execute(
-                "UPDATE versions SET status='superseded' WHERE version_id=%s", (previous,)
-            )
-        self._connection.commit()
-        return Version(version_id, key, table, copy.deepcopy(value), previous, event_seq)
-
-    def _row_version(self, row: tuple[Any, ...]) -> Version:
-        return Version(
-            cast(str, row[0]),
-            cast(str, row[1]),
-            cast(str, row[2]),
-            copy.deepcopy(row[3]),
-            cast(str | None, row[4]),
-            cast(int, row[5]),
-            cast(str, row[6]),
         )
+        if previous is not None:
+            tx.connection.execute(
+                "UPDATE public.versions SET status = 'superseded' WHERE version_id = %s",
+                (previous,),
+            )
+        return Version(version_id, key, table, copy.deepcopy(value), previous, seq)
 
-    def _current_db(self, key: str) -> Version | None:
-        row = self._connection.execute(
-            """SELECT v.version_id,v.record_key,split_part(v.record_key,':',1),v.value_json,
-            v.prev_version_id,v.seq_no,v.status FROM versions v
-            WHERE v.record_key=%s ORDER BY v.seq_no DESC LIMIT 1""",
-            (key,),
-        ).fetchone()
-        self._connection.rollback()
-        return self._row_version(row) if row else None
+    # -- reads -------------------------------------------------------------------------------
 
     def get(self, key: str) -> dict[str, Any]:
-        current = self._current_db(key)
-        version = current.version_id if current else None
-        self._db_event(
-            "read",
-            {
-                "primitive": "key_lookup",
-                "record_keys": [key],
-                "versions": [version] if version else [],
-            },
-        )
-        if current is None or current.value is None:
-            raise StoreError("RB_NOT_FOUND", f"no record {key}", [version] if version else [])
-        return {
-            "record": copy.deepcopy(current.value),
-            "version": version,
-            **self._meta([cast(str, version)]),
-        }
+        def work(tx: _Txn) -> dict[str, Any]:
+            current = tx.current(key)
+            version_id = current.version_id if current else None
+            seq = tx.append(
+                "read",
+                {
+                    "primitive": "key_lookup",
+                    "record_keys": [key],
+                    "versions": [version_id] if version_id else [],
+                },
+            )
+            if version_id:
+                tx.record_reads(seq, [version_id])
+            if current is None or current.value is None:
+                raise StoreError("RB_NOT_FOUND", f"no record {key}", _tombstone_of(current))
+            return {
+                "record": copy.deepcopy(current.value),
+                "version": version_id,
+                **self._meta([current.version_id]),
+            }
 
-    def create(self, table: str, value: dict[str, Any]) -> dict[str, Any]:
-        key = self._key(table, value)
-        current = self._current_db(key)
-        if current is not None and current.value is not None:
-            raise StoreError("RB_CONFLICT", f"record already exists: {key}")
-        version = self._insert_version(key, table, value, None, "create")
-        return {
-            "key": key,
-            "record": copy.deepcopy(value),
-            "version": version.version_id,
-            **self._meta(writes=[version.version_id]),
-        }
+        return self._run(work)
 
-    def write(self, key: str, base_version: str, value: dict[str, Any]) -> dict[str, Any]:
-        current = self._current_db(key)
-        if current is None or current.value is None:
-            raise StoreError("RB_NOT_FOUND", f"no record {key}")
-        if base_version != current.version_id:
-            raise StoreError("RB_CONFLICT", f"stale base version for {key}", [current.version_id])
-        if any(
-            current.value.get(f) != value.get(f)
-            for f in IMMUTABLE_FIELDS.get(key.split(":", 1)[0], frozenset())
-        ):
-            raise StoreError("RB_INVALID", "immutable field changed")
-        version = self._insert_version(
-            key, key.split(":", 1)[0], value, current.version_id, "update"
-        )
-        return {
-            "key": key,
-            "record": copy.deepcopy(value),
-            "version": version.version_id,
-            **self._meta([base_version], [version.version_id]),
-        }
+    def get_many(self, keys: list[str]) -> dict[str, Any]:
+        def work(tx: _Txn) -> dict[str, Any]:
+            records: list[dict[str, Any]] = []
+            versions: list[str] = []
+            for key in keys:
+                current = tx.current(key)
+                if current is None:
+                    continue
+                versions.append(current.version_id)
+                if current.value is not None:
+                    records.append(
+                        {
+                            "key": key,
+                            "record": copy.deepcopy(current.value),
+                            "version": current.version_id,
+                        }
+                    )
+            seq = tx.append(
+                "read", {"primitive": "key_lookup", "record_keys": keys, "versions": versions}
+            )
+            tx.record_reads(seq, versions)
+            return {"records": records, **self._meta(versions)}
 
-    def delete(self, key: str, base_version: str) -> dict[str, Any]:
-        current = self._current_db(key)
-        if current is None or current.value is None:
-            raise StoreError("RB_NOT_FOUND", f"no record {key}")
-        if base_version != current.version_id:
-            raise StoreError("RB_CONFLICT", f"stale base version for {key}", [current.version_id])
-        version = self._insert_version(
-            key, key.split(":", 1)[0], None, current.version_id, "delete"
-        )
-        return {
-            "key": key,
-            "version": version.version_id,
-            **self._meta([base_version], [version.version_id]),
-        }
+        return self._run(work)
 
     def query(self, table: str, predicate: Mapping[str, Any] | None = None) -> dict[str, Any]:
         predicate = predicate or {}
-        rows = self._connection.execute(
-            (
-                "SELECT version_id,record_key,value_json,seq_no FROM versions "
-                "WHERE record_key LIKE %s ORDER BY seq_no"
-            ),
-            (table + ":%",),
-        ).fetchall()
-        latest: dict[str, tuple[Any, ...]] = {}
-        for row in rows:
-            latest[cast(str, row[1])] = row
-        records = [
-            {"key": r[1], "record": copy.deepcopy(r[2]), "version": r[0]}
-            for r in latest.values()
-            if r[2] is not None and _matches(r[2], predicate)
-        ]
-        versions = [cast(str, r["version"]) for r in records]
-        event = self._db_event(
-            "predicate_read",
-            {
-                "predicate_id": "predicate:pending",
-                "table": table,
-                "predicate": {
-                    "expr": json.dumps(predicate, sort_keys=True, separators=(",", ":")),
-                    "fields": sorted(_fields(predicate)),
-                },
-                "mutable_fields": sorted(_mutable_fields(table)),
-                "result_versions": versions,
-            },
-        )
-        return {"records": records, **self._meta(versions, predicate_id=f"predicate:{event}")}
+
+        def work(tx: _Txn) -> dict[str, Any]:
+            tx.lock()
+            rows = tx.connection.execute(
+                """SELECT version_id, record_key, value_json FROM (
+                     SELECT DISTINCT ON (record_key) version_id, record_key, value_json,
+                            min(seq_no) OVER (PARTITION BY record_key) AS first_seq
+                     FROM public.versions WHERE split_part(record_key, ':', 1) = %s
+                     ORDER BY record_key, seq_no DESC
+                   ) latest WHERE value_json IS NOT NULL ORDER BY first_seq""",
+                (table,),
+            ).fetchall()
+            matches = [
+                {"key": row[1], "record": copy.deepcopy(row[2]), "version": row[0]}
+                for row in rows
+                if _matches(row[2], predicate)
+            ]
+            result_versions = [cast(str, match["version"]) for match in matches]
+            table_fields = {
+                cast(str, row[0])
+                for row in tx.connection.execute(
+                    """SELECT DISTINCT k FROM public.versions v,
+                       LATERAL jsonb_object_keys(v.value_json) AS k
+                       WHERE split_part(v.record_key, ':', 1) = %s
+                         AND jsonb_typeof(v.value_json) = 'object'""",
+                    (table,),
+                ).fetchall()
+            }
+            predicate_id = f"pr_{tx.next_seq}"
+            payload = predicate_read_payload(
+                predicate_id, table, predicate, result_versions, table_fields
+            )
+            seq = tx.append("predicate_read", payload)
+            tx.connection.execute(
+                """INSERT INTO public.predicate_reads
+                (event_seq, "table", predicate_json, mutable_fields, result_versions)
+                VALUES (%s, %s, %s, %s, %s)""",
+                (
+                    seq,
+                    table,
+                    Jsonb(payload["predicate"]),
+                    payload["mutable_fields"],
+                    result_versions,
+                ),
+            )
+            tx.record_reads(seq, result_versions)
+            return {"records": matches, **self._meta(result_versions, predicate_id=predicate_id)}
+
+        return self._run(work)
+
+    # -- writes ------------------------------------------------------------------------------
+
+    def create(self, table: str, value: dict[str, Any]) -> dict[str, Any]:
+        key = self._key(table, value)
+
+        def work(tx: _Txn) -> dict[str, Any]:
+            tx.lock()
+            existing = tx.current(key)
+            if existing is not None and existing.value is not None:
+                raise StoreError("RB_CONFLICT", f"record already exists: {key}")
+            version = self._write_version(tx, key, table, value, None, "create")
+            return {
+                "key": key,
+                "record": copy.deepcopy(value),
+                "version": version.version_id,
+                **self._meta(writes=[version.version_id]),
+            }
+
+        return self._run(work)
+
+    def write(self, key: str, base_version: str, value: dict[str, Any]) -> dict[str, Any]:
+        def work(tx: _Txn) -> dict[str, Any]:
+            tx.lock()
+            current = tx.current(key)
+            if current is None or current.value is None:
+                raise StoreError("RB_NOT_FOUND", f"no record {key}", _tombstone_of(current))
+            if base_version != current.version_id:
+                raise StoreError(
+                    "RB_CONFLICT", f"stale base version for {key}", [current.version_id]
+                )
+            if any(
+                current.value.get(field) != value.get(field)
+                for field in IMMUTABLE_FIELDS.get(current.table, frozenset())
+            ):
+                raise StoreError("RB_INVALID", "immutable field changed")
+            version = self._write_version(
+                tx, key, current.table, value, current.version_id, "update"
+            )
+            return {
+                "key": key,
+                "record": copy.deepcopy(value),
+                "version": version.version_id,
+                **self._meta([base_version], [version.version_id]),
+            }
+
+        return self._run(work)
+
+    def delete(self, key: str, base_version: str) -> dict[str, Any]:
+        def work(tx: _Txn) -> dict[str, Any]:
+            tx.lock()
+            current = tx.current(key)
+            if current is None or current.value is None:
+                raise StoreError("RB_NOT_FOUND", f"no record {key}", _tombstone_of(current))
+            if base_version != current.version_id:
+                raise StoreError(
+                    "RB_CONFLICT", f"stale base version for {key}", [current.version_id]
+                )
+            version = self._write_version(
+                tx, key, current.table, None, current.version_id, "delete"
+            )
+            return {
+                "key": key,
+                "version": version.version_id,
+                **self._meta([base_version], [version.version_id]),
+            }
+
+        return self._run(work)
+
+    # -- queues ------------------------------------------------------------------------------
 
     def seed_queue(self, queue: str, items: list[dict[str, Any]]) -> None:
-        for item in items:
-            item_id = str(item.get("item_id", item.get("id", uuid4().hex)))
-            seq = self._db_event(
-                "write", {"record_key": f"queue_item:{item_id}", "op": "create", "queue": queue}
+        def work(tx: _Txn) -> None:
+            tx.connection.execute(
+                "DELETE FROM public.queue_items WHERE queue_name = %s AND NOT claimed",
+                (queue,),
             )
-            self._connection.execute(
-                (
-                    "INSERT INTO queue_items(item_id,queue_name,payload,enqueue_seq) "
-                    "VALUES (%s,%s,%s,%s) ON CONFLICT DO NOTHING"
-                ),
-                (item_id, queue, Jsonb(item), seq),
-            )
-        self._connection.commit()
+            for item in items:
+                item_id = str(item.get("item_id", item.get("id", uuid4().hex)))
+                tx.connection.execute(
+                    """INSERT INTO public.queue_items (item_id, queue_name, payload, enqueue_seq)
+                    VALUES (%s, %s, %s, nextval('public.queue_enqueue_seq'))
+                    ON CONFLICT (item_id) DO NOTHING""",
+                    (item_id, queue, Jsonb(item)),
+                )
+
+        self._run(work)
 
     def queue_claim(self, queue: str) -> dict[str, Any]:
-        with self._connection.transaction():
-            row = self._connection.execute(
-                (
-                    "SELECT item_id,payload FROM queue_items WHERE queue_name=%s "
-                    "AND NOT claimed ORDER BY enqueue_seq,item_id "
-                    "FOR UPDATE SKIP LOCKED LIMIT 1"
-                ),
+        def work(tx: _Txn) -> dict[str, Any]:
+            tx.lock()
+            row = tx.connection.execute(
+                """SELECT item_id, payload FROM public.queue_items
+                WHERE queue_name = %s AND NOT claimed
+                ORDER BY enqueue_seq, item_id FOR UPDATE SKIP LOCKED LIMIT 1""",
                 (queue,),
             ).fetchone()
             if row is None:
                 raise StoreError("RB_NOT_FOUND", f"queue {queue} is empty")
-            self._connection.execute(
-                "UPDATE queue_items SET claimed=TRUE WHERE item_id=%s", (row[0],)
+            ref = object_ref("queue_item", cast(str, row[0]))
+            seq = tx.append(
+                "read",
+                {"primitive": "queue_claim", "queue": queue, "claimed": ref, "versions": []},
             )
-        self._db_event(
-            "read", {"primitive": "queue_claim", "queue": queue, "claimed": f"queue_item:{row[0]}"}
-        )
-        return {"item": copy.deepcopy(row[1]), **self._meta([f"queue_item:{row[0]}"])}
+            tx.connection.execute(
+                "UPDATE public.queue_items SET claimed = TRUE, claimed_seq = %s WHERE item_id = %s",
+                (seq, row[0]),
+            )
+            return {"item": copy.deepcopy(row[1]), **self._meta([ref])}
+
+        return self._run(work)
 
     def queue_complete(self, item: str, outcome: str) -> dict[str, Any]:
-        result = self._connection.execute(
-            "UPDATE queue_items SET outcome=%s WHERE item_id=%s AND claimed", (outcome, item)
-        )
-        if result.rowcount == 0:
-            self._connection.rollback()
-            raise StoreError("RB_NOT_FOUND", f"queue item {item} is not claimed")
-        self._db_event(
-            "write", {"record_key": f"queue_item:{item}", "op": "update", "outcome": outcome}
-        )
-        self._connection.commit()
-        return {"ok": True, **self._meta(writes=[f"queue_item:{item}"])}
+        def work(tx: _Txn) -> dict[str, Any]:
+            tx.lock()
+            row = tx.connection.execute(
+                """SELECT payload FROM public.queue_items
+                WHERE item_id = %s AND claimed AND outcome IS NULL FOR UPDATE""",
+                (item,),
+            ).fetchone()
+            if row is None:
+                raise StoreError("RB_NOT_FOUND", f"queue item {item} is not claimed")
+            version = self._write_version(
+                tx,
+                object_ref("queue_item", item),
+                "queue_item",
+                {"item_id": item, "item": row[0], "outcome": outcome},
+                None,
+                "create",
+            )
+            tx.connection.execute(
+                "UPDATE public.queue_items SET outcome = %s WHERE item_id = %s", (outcome, item)
+            )
+            return {"ok": True, **self._meta(writes=[version.version_id])}
+
+        return self._run(work)
+
+    # -- documents ---------------------------------------------------------------------------
 
     def put_document(self, doc_id: str, document: dict[str, Any]) -> None:
-        digest = (
-            doc_id
-            if len(doc_id) == 64
-            else hashlib.sha256(json.dumps(document, sort_keys=True).encode()).hexdigest()
-        )
-        self._connection.execute(
-            (
-                "INSERT INTO documents(doc_hash,source,content_ref) "
-                "VALUES (%s,%s,%s) ON CONFLICT (doc_hash) DO NOTHING"
-            ),
-            (digest, "store", json.dumps(document, sort_keys=True)),
-        )
-        self._connection.commit()
+        text = canonical_json(document)
+        digest = hashlib.sha256(text).hexdigest()
+
+        def work(tx: _Txn) -> None:
+            tx.connection.execute(
+                """INSERT INTO public.documents (doc_hash, source, content_ref)
+                VALUES (%s, 'store', %s) ON CONFLICT (doc_hash) DO NOTHING""",
+                (digest, text.decode()),
+            )
+            tx.connection.execute(
+                """INSERT INTO public.store_documents (doc_id, doc_hash) VALUES (%s, %s)
+                ON CONFLICT (doc_id) DO UPDATE SET doc_hash = EXCLUDED.doc_hash""",
+                (doc_id, digest),
+            )
+
+        self._run(work)
 
     def doc_get(self, doc_id: str) -> dict[str, Any]:
-        digest = doc_id
-        row = self._connection.execute(
-            "SELECT content_ref FROM documents WHERE doc_hash=%s", (digest,)
-        ).fetchone()
-        self._connection.rollback()
-        self._db_event("read", {"primitive": "doc_get", "documents": [f"document:{doc_id}"]})
-        if row is None:
-            raise StoreError("RB_NOT_FOUND", f"no document {doc_id}")
-        try:
-            document = json.loads(cast(str, row[0]))
-        except json.JSONDecodeError:
-            document = {"content_ref": row[0]}
-        return {"document": document, **self._meta([f"document:{doc_id}"])}
+        def work(tx: _Txn) -> dict[str, Any]:
+            row = tx.connection.execute(
+                """SELECT d.content_ref FROM public.store_documents s
+                JOIN public.documents d ON d.doc_hash = s.doc_hash WHERE s.doc_id = %s""",
+                (doc_id,),
+            ).fetchone()
+            if row is None:
+                raise StoreError("RB_NOT_FOUND", f"no document {doc_id}")
+            ref = object_ref("document", doc_id)
+            tx.append("read", {"primitive": "doc_get", "documents": [ref], "versions": []})
+            return {"document": json.loads(cast(str, row[0])), **self._meta([ref])}
+
+        return self._run(work)
+
+    # -- memory ------------------------------------------------------------------------------
+
+    def memory_put(self, key: str, value: dict[str, Any]) -> dict[str, Any]:
+        record_key = f"memory:{key}"
+        record = {"key": key, "value": value}
+
+        def work(tx: _Txn) -> dict[str, Any]:
+            tx.lock()
+            current = tx.current(record_key)
+            if current is not None and current.value is not None:
+                version = self._write_version(
+                    tx, record_key, "memory", record, current.version_id, "update"
+                )
+                return {
+                    "key": record_key,
+                    "record": copy.deepcopy(record),
+                    "version": version.version_id,
+                    **self._meta([current.version_id], [version.version_id]),
+                }
+            version = self._write_version(tx, record_key, "memory", record, None, "create")
+            return {
+                "key": record_key,
+                "record": copy.deepcopy(record),
+                "version": version.version_id,
+                **self._meta(writes=[version.version_id]),
+            }
+
+        return self._run(work)
+
+    # -- history -----------------------------------------------------------------------------
 
     def versions(self, key: str | None = None) -> list[Version]:
-        query = (
-            "SELECT version_id,record_key,split_part(record_key,':',1),value_json,"
-            "prev_version_id,seq_no,status FROM versions"
-        )
-        params: tuple[Any, ...] = ()
-        if key is not None:
-            query += " WHERE record_key=%s"
-            params = (key,)
-        query += " ORDER BY seq_no"
-        return [
-            self._row_version(row) for row in self._connection.execute(query, params).fetchall()
-        ]
+        """The persisted version history in log order, for :func:`replay_versions`."""
+        where, params = ("", ()) if key is None else (" WHERE record_key = %s", (key,))
+        with self._transaction() as tx:
+            rows = tx.connection.execute(
+                f"SELECT {_VERSION_COLUMNS} FROM public.versions{where} ORDER BY seq_no", params
+            ).fetchall()
+        return [_row_version(row) for row in rows]

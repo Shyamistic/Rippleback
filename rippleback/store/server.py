@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import re
 import threading
 from collections import deque
 from collections.abc import Mapping
@@ -40,6 +41,16 @@ KEY_FIELDS = {
     "report": "report_id",
     "memory": "key",
 }
+
+
+_REF_BAD = re.compile(r"[^A-Za-z0-9._-]")
+
+
+def object_ref(kind: str, identifier: str) -> str:
+    """Return an events.schema.json `obj_ref` for an id that may already carry its prefix."""
+    prefix = kind + ":"
+    bare = identifier[len(prefix) :] if identifier.startswith(prefix) else identifier
+    return f"{kind}:{_REF_BAD.sub('_', bare)[:128]}"
 
 
 class StoreError(Exception):
@@ -120,7 +131,7 @@ class Store:
         self, key: str, table: str, value: dict[str, Any] | None, previous: str | None, op: str
     ) -> Version:
         self._counter += 1
-        version_id = f"version:{op}:{self._counter:08d}"
+        version_id = f"version:{op}-{self._counter:08d}"
         seq = self._append(
             "write",
             {
@@ -195,19 +206,20 @@ class Store:
                     matches.append(
                         {"key": key, "record": copy.deepcopy(current.value), "version": version_id}
                     )
-            fields = sorted(_fields(predicate))
-            expr = json.dumps(predicate, sort_keys=True, separators=(",", ":"))
-            event = self._append(
+            head = self.ledger.head
+            predicate_id = f"pr_{(head.seq if head else 0) + 1}"
+            table_fields = {
+                name
+                for version in self._versions.values()
+                if version.table == table and version.value is not None
+                for name in version.value
+            }
+            self._append(
                 "predicate_read",
-                {
-                    "predicate_id": "predicate:pending",
-                    "table": table,
-                    "predicate": {"expr": expr, "fields": fields},
-                    "mutable_fields": sorted(_mutable_fields(table)),
-                    "result_versions": result_versions,
-                },
+                predicate_read_payload(
+                    predicate_id, table, predicate, result_versions, table_fields
+                ),
             )
-            predicate_id = f"predicate:{event}"
             return {"records": matches, **self._meta(result_versions, predicate_id=predicate_id)}
 
     def create(self, table: str, value: dict[str, Any]) -> dict[str, Any]:
@@ -228,7 +240,7 @@ class Store:
         with self._lock:
             current = self._current(key)
             if current is None or current.value is None:
-                raise StoreError("RB_NOT_FOUND", f"no record {key}")
+                raise StoreError("RB_NOT_FOUND", f"no record {key}", _tombstone_of(current))
             if base_version != current.version_id:
                 raise StoreError(
                     "RB_CONFLICT", f"stale base version for {key}", [current.version_id]
@@ -250,7 +262,7 @@ class Store:
         with self._lock:
             current = self._current(key)
             if current is None or current.value is None:
-                raise StoreError("RB_NOT_FOUND", f"no record {key}")
+                raise StoreError("RB_NOT_FOUND", f"no record {key}", _tombstone_of(current))
             if base_version != current.version_id:
                 raise StoreError(
                     "RB_CONFLICT", f"stale base version for {key}", [current.version_id]
@@ -269,24 +281,29 @@ class Store:
     def queue_claim(self, queue: str) -> dict[str, Any]:
         with self._lock:
             if not self._queues.get(queue):
-                self._append("read", {"primitive": "queue_claim", "queue": queue})
                 raise StoreError("RB_NOT_FOUND", f"queue {queue} is empty")
             item = self._queues[queue].popleft()
             item_id = str(item.get("item_id", item.get("id", "")))
             self._claimed[item_id] = item
-            ref = f"queue_item:{item_id}"
-            self._append("read", {"primitive": "queue_claim", "queue": queue, "claimed": ref})
+            ref = object_ref("queue_item", item_id)
+            self._append(
+                "read", {"primitive": "queue_claim", "queue": queue, "claimed": ref, "versions": []}
+            )
             return {"item": copy.deepcopy(item), **self._meta([ref])}
 
     def queue_complete(self, item: str, outcome: str) -> dict[str, Any]:
         with self._lock:
             if item not in self._claimed:
                 raise StoreError("RB_NOT_FOUND", f"queue item {item} is not claimed")
-            self._claimed.pop(item)
-            self._append(
-                "write", {"record_key": f"queue_item:{item}", "op": "update", "outcome": outcome}
+            claimed = self._claimed.pop(item)
+            version = self._new_version(
+                object_ref("queue_item", item),
+                "queue_item",
+                {"item_id": item, "item": claimed, "outcome": outcome},
+                None,
+                "create",
             )
-            return {"ok": True, **self._meta(writes=[f"queue_item:{item}"])}
+            return {"ok": True, **self._meta(writes=[version.version_id])}
 
     def put_document(self, doc_id: str, document: dict[str, Any]) -> None:
         self._documents[doc_id] = copy.deepcopy(document)
@@ -294,10 +311,18 @@ class Store:
     def doc_get(self, doc_id: str) -> dict[str, Any]:
         with self._lock:
             document = self._documents.get(doc_id)
-            self._append("read", {"primitive": "doc_get", "documents": [f"document:{doc_id}"]})
             if document is None:
                 raise StoreError("RB_NOT_FOUND", f"no document {doc_id}")
-            return {"document": copy.deepcopy(document), **self._meta([f"document:{doc_id}"])}
+            ref = object_ref("document", doc_id)
+            self._append("read", {"primitive": "doc_get", "documents": [ref], "versions": []})
+            return {"document": copy.deepcopy(document), **self._meta([ref])}
+
+    def versions(self, key: str | None = None) -> list[Version]:
+        """The version history in log order, for :func:
+        eplay_versions."""
+        with self._lock:
+            history = [v for v in self._versions.values() if key is None or v.key == key]
+            return [copy.deepcopy(v) for v in sorted(history, key=lambda v: v.seq)]
 
     def memory_get(self, key: str) -> dict[str, Any]:
         return self.get(f"memory:{key}")
@@ -310,6 +335,32 @@ class Store:
         return self.create("memory", {"key": key, "value": value})
 
 
+def predicate_read_payload(
+    predicate_id: str,
+    table: str,
+    predicate: Mapping[str, Any],
+    result_versions: list[str],
+    table_fields: set[str],
+) -> dict[str, Any]:
+    """The `predicate_read` payload: field names, mutable fields and the full result set.
+
+    `mutable_fields` is every field the table has carried in any version plus the fields the
+    predicate names, minus the table's immutable fields. A field no row has yet is treated as
+    mutable, which over-taints and never under-taints. A wildcard would make rule R4(a) dead,
+    because the closure intersects this list with `predicate.fields`.
+    """
+    return {
+        "predicate_id": predicate_id,
+        "table": table,
+        "predicate": {
+            "expr": json.dumps(predicate, sort_keys=True, separators=(",", ":")),
+            "fields": sorted(_fields(predicate)),
+        },
+        "mutable_fields": sorted(_mutable_fields(table, table_fields | _fields(predicate))),
+        "result_versions": result_versions,
+    }
+
+
 def _hash(value: object) -> str:
     return hashlib.sha256(
         json.dumps(value, sort_keys=True, separators=(",", ":")).encode()
@@ -320,8 +371,8 @@ def _immutable_fields(table: str) -> frozenset[str]:
     return IMMUTABLE_FIELDS.get(table, frozenset())
 
 
-def _mutable_fields(table: str) -> frozenset[str]:
-    return frozenset({"*"}) - _immutable_fields(table)
+def _mutable_fields(table: str, fields: set[str]) -> frozenset[str]:
+    return frozenset(fields) - _immutable_fields(table)
 
 
 def _fields(predicate: object) -> set[str]:
@@ -368,6 +419,11 @@ def _matches(value: Mapping[str, Any], predicate: object) -> bool:
         except TypeError:
             return False
     return True
+
+
+def _tombstone_of(current: Version | None) -> list[str]:
+    """derived_from of RB_NOT_FOUND: the tombstone of a deleted key, nothing otherwise."""
+    return [current.version_id] if current is not None else []
 
 
 def replay_versions(versions: list[Version]) -> dict[str, dict[str, Any]]:
