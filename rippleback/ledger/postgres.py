@@ -75,6 +75,15 @@ class PostgresLedger:
         self._owns_connection = connection is None
         self._lock = RLock()
         self._clock = clock or (lambda: datetime.now(UTC))
+        self._head_seq: int | None = None
+        self._head_hash: str | None = None
+        current_user = self._connection.execute("SELECT current_user").fetchone()
+        self._connection.commit()
+        self._connection.autocommit = True
+        self._use_definer_append = current_user is not None and current_user[0] in {
+            "rippleback_gateway",
+            "gateway",
+        }
 
     @property
     def connection(self) -> Connection[Any]:
@@ -96,56 +105,124 @@ class PostgresLedger:
         """Install the schema using this connection."""
         with self._lock:
             install_schema(self._connection, schema_path)
+            self._head_seq = None
+            self._head_hash = None
+
+    @staticmethod
+    def _event_values(sealed: dict[str, object], next_seq: int) -> tuple[object, ...]:
+        return (
+            next_seq,
+            cast(str, sealed["ts"]),
+            sealed.get("agent_id"),
+            sealed.get("task_id"),
+            cast(str, sealed["kind"]),
+            cast(int, sealed.get("epoch", 0)),
+            Jsonb(sealed["payload"]),
+            cast(str, sealed["payload_hash"]),
+            sealed.get("payload_ref"),
+            cast(str, sealed["prev_hash"]),
+            cast(str, sealed["hash"]),
+        )
+
+    def _insert_event(self, sealed: dict[str, object], next_seq: int) -> EventRef:
+        values = self._event_values(sealed, next_seq)
+        if self._use_definer_append:
+            result = self._connection.execute(
+                """
+                SELECT seq, hash
+                FROM public.append_event(
+                    %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s
+                )
+                """,
+                values,
+            ).fetchone()
+            if result is None:
+                raise RuntimeError("append_event did not return an event reference")
+            return EventRef(cast(int, result[0]), cast(str, result[1]))
+        self._connection.execute(
+            """
+            INSERT INTO public.events (
+                seq, ts, agent_id, task_id, kind, epoch, payload, payload_hash,
+                payload_ref, prev_hash, hash
+            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            """,
+            values,
+        )
+        return EventRef(next_seq, cast(str, sealed["hash"]))
 
     def append(self, event: EventIn | EventMapping) -> EventRef:
         """Seal, commit and return one event reference."""
-        return self.append_many([event])[0]
+        with self._lock:
+            return self._append_many_locked([event], grouped=False)[0]
 
     def append_many(self, events: Sequence[EventIn | EventMapping]) -> tuple[EventRef, ...]:
         """Append a group in one transaction, providing group commit."""
         if not events:
             return ()
         with self._lock:
-            refs: list[EventRef] = []
-            try:
+            return self._append_many_locked(events, grouped=True)
+
+    def _append_many_locked(
+        self, events: Sequence[EventIn | EventMapping], *, grouped: bool
+    ) -> tuple[EventRef, ...]:
+        was_autocommit = self._connection.autocommit
+        if grouped and was_autocommit:
+            self._connection.autocommit = False
+        refs: list[EventRef] = []
+        try:
+            if self._head_seq is None or self._head_hash is None:
                 head_row = self._connection.execute(
                     "SELECT seq, hash FROM public.ledger_head()"
                 ).fetchone()
-                previous = GENESIS_HASH if head_row is None else cast(str, head_row[1])
-                next_seq = 1 if head_row is None else cast(int, head_row[0]) + 1
-                for event in events:
-                    sealed = seal_event(event, next_seq, previous)
-                    result = self._connection.execute(
-                        """
-                        SELECT seq, hash
-                        FROM public.append_event(
-                            %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s
-                        )
-                        """,
-                        (
-                            next_seq,
-                            cast(str, sealed["ts"]),
-                            sealed.get("agent_id"),
-                            sealed.get("task_id"),
-                            cast(str, sealed["kind"]),
-                            cast(int, sealed.get("epoch", 0)),
-                            Jsonb(sealed["payload"]),
-                            cast(str, sealed["payload_hash"]),
-                            sealed.get("payload_ref"),
-                            cast(str, sealed["prev_hash"]),
-                            cast(str, sealed["hash"]),
-                        ),
-                    ).fetchone()
-                    if result is None:
-                        raise RuntimeError("append_event did not return an event reference")
-                    refs.append(EventRef(cast(int, result[0]), cast(str, result[1])))
-                    previous = cast(str, sealed["hash"])
-                    next_seq += 1
-                self._connection.commit()
-            except BaseException:
-                self._connection.rollback()
-                raise
-            return tuple(refs)
+                if head_row is None:
+                    self._head_seq = 0
+                    self._head_hash = GENESIS_HASH
+                else:
+                    self._head_seq = cast(int, head_row[0])
+                    self._head_hash = cast(str, head_row[1])
+            previous = self._head_hash
+            next_seq = self._head_seq + 1
+            sealed_events: list[tuple[dict[str, object], int]] = []
+            for event in events:
+                sealed = seal_event(event, next_seq, previous)
+                sealed_events.append((sealed, next_seq))
+                previous = cast(str, sealed["hash"])
+                next_seq += 1
+            if self._use_definer_append:
+                refs.extend(
+                    self._insert_event(sealed, sequence) for sealed, sequence in sealed_events
+                )
+            else:
+                statement = """
+                    INSERT INTO public.events (
+                        seq, ts, agent_id, task_id, kind, epoch, payload, payload_hash,
+                        payload_ref, prev_hash, hash
+                    ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                """
+                with self._connection.cursor() as cursor:
+                    cursor.executemany(
+                        statement,
+                        [
+                            self._event_values(sealed, sequence)
+                            for sealed, sequence in sealed_events
+                        ],
+                    )
+                refs.extend(
+                    EventRef(sequence, cast(str, sealed["hash"]))
+                    for sealed, sequence in sealed_events
+                )
+            self._connection.commit()
+            self._head_seq = next_seq - 1
+            self._head_hash = previous
+        except BaseException:
+            self._connection.rollback()
+            self._head_seq = None
+            self._head_hash = None
+            raise
+        finally:
+            if grouped and was_autocommit:
+                self._connection.autocommit = True
+        return tuple(refs)
 
     def events(self, from_seq: int = 1, to_seq: int | None = None) -> tuple[dict[str, object], ...]:
         """Return sealed events in sequence order."""
@@ -186,8 +263,12 @@ class PostgresLedger:
             row = self._connection.execute("SELECT seq, hash FROM public.ledger_head()").fetchone()
             self._connection.rollback()
         if row is None:
+            self._head_seq = 0
+            self._head_hash = GENESIS_HASH
             return None
-        return EventRef(cast(int, row[0]), cast(str, row[1]))
+        self._head_seq = cast(int, row[0])
+        self._head_hash = cast(str, row[1])
+        return EventRef(self._head_seq, self._head_hash)
 
     def export_bundle(self, incident_id: str, destination: Path | str | None = None) -> Path:
         """Export this ledger's event log as the event-log portion of a bundle."""
