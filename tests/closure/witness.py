@@ -61,35 +61,75 @@ def build(world: World, damage: DamageSet, target: str) -> tuple[dict[int, Any],
         if cause in payload["result_versions"]:
             continue  # R4(a): any change of the cause changes the result
         pred = world.preds[seq]
-        live = world.live_version(world.key_of_version[cause], seq)
+        key = world.key_of_version[cause]
+        live = world.live_version(key, seq)
         assert live is not None
         if live in payload["result_versions"]:
             todo.append(live)  # the row is in the result: changing its live version suffices
             continue
-        k = _k_of(world, live)
+        # The row is absent from the logged result; make it match in the counterfactual. Its
+        # immutable field can change only through the version that created it (rule R4(b) for a
+        # tainted create, revision 2); its mutable field through its live version.
         clauses = dict(pred.clauses)
-        if clauses.get("k", k) != k:
-            continue  # no value of this row can match; the witness check reports it
-        flip = (k, clauses["m"])
-        if live in world.roots:
-            roots.setdefault(live, flip)
-        else:
-            targeted.setdefault(world.write_seq[live], flip)
-            todo.append(live)
+        k_now = _k_of(world, live)
+        k_target = clauses.get("k", k_now)
+        if k_target != k_now:
+            origin = world.origin(key)
+            if origin is None or not _settable(world, damage, origin):
+                continue  # the row's immutable field is fixed; the witness check reports it
+            if origin != live:
+                _set(world, origin, (k_target, FRESH), targeted, roots)
+                todo.append(origin)
+        _set(world, live, (k_target, clauses.get("m", FRESH)), targeted, roots)
+        todo.append(live)
     return targeted, roots
 
 
+def _settable(world: World, damage: DamageSet, version: str) -> bool:
+    """Whether the witness may choose the version's counterfactual value: it is a root, or its
+    writer is tainted when it writes it (attribution R3 through the task)."""
+    if version in world.roots:
+        return True
+    member = damage.member(version)
+    return (
+        member is not None
+        and member.via is not None
+        and member.rule == "R3"
+        and member.via.from_ref.startswith("task:")
+    )
+
+
+def _set(
+    world: World, version: str, value: Any, targeted: dict[int, Any], roots: dict[str, Any]
+) -> None:
+    if version in world.roots:
+        roots.setdefault(version, value)
+    else:
+        targeted.setdefault(world.write_seq[version], value)
+
+
 def witness_run(world: World, damage: DamageSet, real: Run, target: str) -> Run:
-    """The counterfactual run under the witness functions for `target`."""
+    """The counterfactual run under the witness functions for `target`. Task roots have their
+    function replaced (rule R5(a)); every other root takes a fresh clean value unless an R4(b)
+    edge needs a particular one."""
     targeted, chosen = build(world, damage, target)
-    roots = {root: chosen.get(root, fresh_root(world, root)) for root in world.roots}
-    return simulate(world, WitnessPolicy(world, targeted), roots, real)
+    roots = {
+        root: chosen.get(root, fresh_root(world, root))
+        for root in world.roots
+        if not root.startswith("task:")
+    }
+    return simulate(world, WitnessPolicy(world, targeted), roots, real, world.root_tasks)
 
 
 def unwitnessed(world: World, damage: DamageSet, real: Run) -> list[str]:
-    """Members of C for which the constructed witness does not make them differ."""
+    """Members of C for which the constructed witness does not make them differ.
+
+    A task root is the replaced function itself (rule R5(a)): it differs by the definition of the
+    counterfactual, not through its inputs, so it needs no witness. Every other root must still
+    take a different value, and every non-root member must differ through the log."""
     return [
         member.ref
         for member in damage.members
-        if member.ref not in difference(real, witness_run(world, damage, real, member.ref))
+        if not (member.rule == "R1" and member.ref.startswith("task:"))
+        and member.ref not in difference(real, witness_run(world, damage, real, member.ref))
     ]

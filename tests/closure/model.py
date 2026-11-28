@@ -62,6 +62,8 @@ class World:
     write_seq: dict[str, int] = field(default_factory=dict)
     roots: tuple[str, ...] = ()
     clean: dict[str, Any] = field(default_factory=dict)
+    root_tasks: frozenset[str] = frozenset()
+    """Task roots (rule R5(a)): `task:` references whose function is replaced in the clean run."""
 
     def version_table(self) -> list[dict[str, Any]]:
         """The version table of the view: seeded rows, created before the log."""
@@ -75,6 +77,13 @@ class World:
             }
             for key, version in sorted(self.preexisting.items())
         ]
+
+    def origin(self, record_key: str) -> str | None:
+        """The version that brought the row into existence: its seeded version or its create."""
+        if record_key in self.preexisting:
+            return self.preexisting[record_key]
+        writes = self.writes_of_key.get(record_key, [])
+        return writes[0][1] if writes else None
 
     def live_version(self, record_key: str, before_seq: int) -> str | None:
         """The version of `record_key` live just before `before_seq` (structural)."""
@@ -98,6 +107,8 @@ class Policy(Protocol):
         self, event: dict[str, Any], history: list[Any], base: Any, real: Run | None
     ) -> Any: ...
 
+    def deviate(self, event: dict[str, Any], base: Any) -> Any: ...
+
 
 @dataclass
 class Run:
@@ -113,6 +124,9 @@ class RealPolicy:
 
     def output(self, event: dict[str, Any], history: list[Any], base: Any, real: Run | None) -> Any:
         return self.world.real_out[event["seq"]]
+
+    def deviate(self, event: dict[str, Any], base: Any) -> Any:
+        return fresh(self.world, event, base)
 
 
 def evaluate(world: World, pred: Pred, live: dict[str, str], values: dict[str, Any]) -> Any:
@@ -161,11 +175,14 @@ def simulate(
             if product in roots:
                 value = roots[product]
             elif "task:" + task in root_tasks:
-                value = ("replaced", seq)
+                value = policy.deviate(e, base)
             else:
                 value = policy.output(e, list(history[task]), base, real)
-            if kind == "write" and p["op"] != "create" and base is None:
-                value = None  # the store rejects a write to an absent row
+            if kind == "write" and p["op"] != "create":
+                if base is None:
+                    value = None  # the store rejects a write to an absent row
+                elif value is not None:
+                    value = (base[0], value[1])  # an update keeps its base's immutable field
             out[seq] = value
             values[product] = value
             if kind == "write":
@@ -223,11 +240,18 @@ class RandomPolicy:
         seen = tuple(history[j] for j in subset)
         if seen == tuple(real_history[j] for j in subset):
             return real_value
+        return self._pick(event, base, seen)
+
+    def deviate(self, event: dict[str, Any], base: Any) -> Any:
+        """The output of a task root: its function is replaced, so any value of the domain."""
+        return self._pick(event, base, "root")
+
+    def _pick(self, event: dict[str, Any], base: Any, salt: object) -> Any:
         if event["kind"] == "write":
             domain = self.world.base_value_domain(event["payload"]["op"], base)
         else:
             domain = list(SMALL)
-        return domain[h(self.seed, seq, seen) % len(domain)]
+        return domain[h(self.seed, event["seq"], salt) % len(domain)]
 
 
 class WitnessPolicy:
@@ -246,6 +270,10 @@ class WitnessPolicy:
         if seq in self.targeted:
             return self.targeted[seq]
         return fresh(self.world, event, base)
+
+    def deviate(self, event: dict[str, Any], base: Any) -> Any:
+        """A task root's output: the targeted value if the witness chose one, else fresh."""
+        return self.targeted.get(event["seq"], fresh(self.world, event, base))
 
 
 def fresh(world: World, event: dict[str, Any], base: Any) -> Any:

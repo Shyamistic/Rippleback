@@ -26,25 +26,33 @@ class Table:
     mutable: tuple[str, ...]
     creates: bool
     rows: int
+    deletes: bool = False
+    immutable_queries: bool = False
 
 
 TABLES: dict[str, Table] = {
-    # Rows are never created or deleted inside the log: immutable-field predicates are sound here.
+    # Never created or deleted inside the log; queried on either field.
     "invoice": Table(
         "invoice_number",
         "status",
         ("status", "amount_minor", "period", "vendor_bank_account_id"),
         False,
         3,
+        immutable_queries=True,
+    ),
+    # Created and updated, never deleted; queried on either field: the X11 class, where a tainted
+    # create taints every later query on the table (rule R4(b), revision 2).
+    "goods_receipt": Table(
+        "gr_number", "status", ("status", "quantity"), True, 1, immutable_queries=True
     ),
     # Created, updated and deleted; queried on its mutable field only (see GenOptions).
-    "purchase_order": Table("po_number", "status", ("status", "amount_minor"), True, 2),
+    "purchase_order": Table("po_number", "status", ("status", "amount_minor"), True, 2, True),
     # Created, updated and deleted; read by key lookup only.
     "vendor": Table(
-        "vendor_id", "bank_account_id", ("name", "address", "bank_account_id"), True, 2
+        "vendor_id", "bank_account_id", ("name", "address", "bank_account_id"), True, 2, True
     ),
 }
-QUERIED = ("invoice", "purchase_order")
+QUERIED = ("invoice", "goods_receipt", "purchase_order")
 
 
 @dataclass(frozen=True)
@@ -56,7 +64,26 @@ class GenOptions:
     mixed_predicates: bool = False
     """Predicates over a mutable and an immutable field at once (D00-09 over-taint, gap G7)."""
     preexisting_roots_anywhere: bool = False
-    """Roots that are versions written before the log, in queried tables (gap G4)."""
+    """Roots that are versions written before the log, in queried tables (vector X17)."""
+    unlogged_base_reads: bool = False
+    """Some updates and deletes do not log a read of their base (rule R3(c), vector X14)."""
+    task_roots: bool = True
+    """Some roots are `task:` references (rule R5(a), vector X13)."""
+
+
+SOUNDNESS = GenOptions(
+    immutable_predicates_anywhere=True,
+    mixed_predicates=True,
+    preexisting_roots_anywhere=True,
+    unlogged_base_reads=True,
+)
+"""Every shape the commission-fault class admits (assumption A10). Soundness must hold on all of
+them. The only shape left out is an omission, which no log-only closure can see (A10)."""
+MINIMALITY = GenOptions()
+"""The shapes where a witness can be built from the world's own predicate constants and values.
+Mixed predicates (X16), immutable-field queries on tables with deletes, and unlogged base reads
+make some members minimal only at the granularity of the view (closure_spec.md section 1), where
+the witness would also choose constants and values; those are left to the theory."""
 
 
 ACTIONS = (
@@ -160,7 +187,7 @@ class _Gen:
         table = self.rng.choice(QUERIED)
         shape = TABLES[table]
         fields = ["m"]
-        if table == "invoice" or self.opts.immutable_predicates_anywhere:
+        if shape.immutable_queries or self.opts.immutable_predicates_anywhere:
             fields = self.rng.choice((["m"], ["k"]))
         if self.opts.mixed_predicates and self.rng.random() < 0.5:
             fields = ["m", "k"]
@@ -184,7 +211,8 @@ class _Gen:
 
     def _write(self, task: str, key: str, op: str, value: Any) -> None:
         base = None if op == "create" else self.live[key]
-        if base is not None:
+        logged = not (self.opts.unlogged_base_reads and self.rng.random() < 0.3)
+        if base is not None and logged:
             self.b.read(task, [base], [key])
         version = "version:" + self._id("v")
         seq = self.b.write(task, version, key, op=op, base=base)
@@ -196,11 +224,11 @@ class _Gen:
         if op == "delete":
             self.deleted.add(key)
 
-    def _alive(self, creatable_only: bool) -> list[str]:
+    def _alive(self, deletable_only: bool) -> list[str]:
         return [
             key
             for key in sorted(self.live)
-            if key not in self.deleted and (TABLES[key.split(":")[0]].creates or not creatable_only)
+            if key not in self.deleted and (TABLES[key.split(":")[0]].deletes or not deletable_only)
         ]
 
     def a_update(self, task: str) -> None:
@@ -216,7 +244,7 @@ class _Gen:
             self._write(task, self.rng.choice(keys), "delete", None)
 
     def a_create(self, task: str) -> None:
-        table = self.rng.choice(("purchase_order", "vendor"))
+        table = self.rng.choice(("goods_receipt", "purchase_order", "vendor"))
         key = f"{table}:{table[:3].upper()}{self._id('n')}"
         self.w.table_keys[table].append(key)
         value = (self.rng.choice(K_VALUES), self.rng.choice(M_VALUES))
@@ -252,11 +280,16 @@ class _Gen:
                 candidates.add(version)
         pool = sorted(candidates) or ["document:d1"]
         roots = self.rng.sample(pool, k=min(len(pool), self.rng.randint(1, 2)))
-        self.w.roots = tuple(sorted(roots))
-        self.w.clean = {root: self.clean_value(root) for root in self.w.roots}
+        self.w.clean = {root: self.clean_value(root) for root in roots}
+        if self.opts.task_roots and self.tasks and self.rng.random() < 0.25:
+            task_root = "task:" + self.rng.choice(self.tasks)
+            roots.append(task_root)
+            self.w.root_tasks = frozenset({task_root})
+        self.w.roots = tuple(sorted(set(roots)))
 
     def clean_value(self, root: str) -> Any:
-        """A value for the root in the clean run, different from its real value."""
+        """A value for the root in the clean run, different from its real value. A seeded row
+        is a create in the version table, so its clean value may differ in every field."""
         real = self.values[root]
         if not root.startswith("version:"):
             return real + 10
@@ -265,7 +298,7 @@ class _Gen:
             base = self.values.get(payload["base_version"]) if payload["base_version"] else None
             domain = self.w.base_value_domain(payload["op"], base)
         else:
-            domain = [None] + [(real[0], m) for m in M_VALUES]
+            domain = self.w.base_value_domain("create", None)
         options = [value for value in domain if value != real]
         return self.rng.choice(options)
 
