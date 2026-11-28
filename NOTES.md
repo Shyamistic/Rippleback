@@ -599,3 +599,30 @@ control API answers 401 without the credential and 200 with it from `ops_net`; a
   stateful tool, D00-44) are there to read.
 - W18 LLM proxy: verify agents with `core.tokens.verify(token, declared_agent=...)`; same audience
   and same rules.
+
+## W03 follow-up — W02's store behind the gateway (decision needed, owner Shyam)
+
+Found after rebasing onto W02 (main 18ad8ad), by running W02's `StoreServer` behind
+`GatewayCore` in process. Every W02 tool call through the gateway fails closed with
+`RB_UPSTREAM_UNAVAILABLE` ("store.get returned no Rippleback metadata"); the gateway's ledger holds
+`task_start`, `tool_call`, `tool_result` and nothing else. Four mismatches:
+
+1. W02 puts the block inside the tool's JSON text (`{"record": ..., "_meta": {"rippleback": ...}}`);
+   the gateway reads the MCP result's `_meta.rippleback`, as `tools.md` section 2 shows. The
+   contract does not say which `_meta` it means.
+2. W02 answers errors as ordinary results with an `error` payload; the gateway expects
+   `isError: true` results (it also reads the code from the payload's `error`).
+3. W02 appends its `read` and `write` events to its own ledger (`Store(ledger)`). Over MCP they
+   never reach the gateway's log, which must be the only writer (A4) and must append a call's
+   events in one group with its `tool_call` and `tool_result` (`tools.md` section 8). The summary
+   lists alone cannot carry a `write` payload, so the gateway cannot rebuild those events.
+4. `StoreServer.app` passes `host="127.0.0.1"`, which turns on the SDK's DNS-rebinding check, so a
+   request for `store:8090` gets 421 and the gateway cannot reach the store by its compose name.
+
+Proposed resolution (W02 change, small): return the block in `CallToolResult._meta.rippleback`
+with an `events` list of event payloads (as `rippleback/gateway/_fake_store.py` does), mark errors
+`isError: true` with the deciding versions in `reads`, do not append to a ledger of its own when it
+runs behind the gateway, and build the app with transport security that allows its service name.
+The alternative is a gateway that also reads a block embedded in a trusted server's payload and
+rebuilds write events from the call's arguments, which copies store semantics into the gateway.
+Until this is settled the compose file keeps the fake store as `store`.
