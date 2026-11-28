@@ -32,7 +32,10 @@ def reset_pg() -> None:
     """Empty every table the store writes, leaving the schema in place."""
     assert DSN is not None
     with psycopg.connect(DSN, autocommit=True) as connection:
-        connection.execute("TRUNCATE public.events, public.documents, public.queue_items CASCADE")
+        connection.execute(
+            "TRUNCATE public.events, public.versions, public.reads, public.predicate_reads, "
+            "public.documents, public.queue_items CASCADE"
+        )
         connection.execute("ALTER SEQUENCE public.queue_enqueue_seq RESTART")
 
 

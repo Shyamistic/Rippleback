@@ -43,6 +43,8 @@ from .server import (
 # The key public.append_event uses, so store transactions and ledger appends exclude each other.
 LEDGER_LOCK = 834736218
 _SCHEMA_LOCK = 834736219
+# Serializes store transactions when the gateway, not the store, appends the events.
+_STORE_LOCK = 834736220
 
 _STORE_SCHEMA = """
 CREATE SEQUENCE IF NOT EXISTS public.queue_enqueue_seq;
@@ -61,6 +63,7 @@ CREATE TABLE IF NOT EXISTS public.store_documents (
     doc_id TEXT PRIMARY KEY,
     doc_hash TEXT NOT NULL REFERENCES public.documents (doc_hash)
 );
+CREATE SEQUENCE IF NOT EXISTS public.store_event_seq;
 CREATE UNIQUE INDEX IF NOT EXISTS versions_prev_unique_idx
     ON public.versions (prev_version_id) WHERE prev_version_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS versions_table_idx
@@ -82,9 +85,18 @@ class _Txn:
         self._store = store
         self.connection = connection
         self._head: tuple[int, str] | None = None
+        self._pending: int | None = None
+
+    @property
+    def collecting(self) -> bool:
+        return self._store._collector() is not None
 
     def lock(self) -> None:
         if self._head is not None:
+            return
+        if self.collecting:
+            self.connection.execute("SELECT pg_advisory_xact_lock(%s)", (_STORE_LOCK,))
+            self._head = (0, GENESIS_HASH)
             return
         self.connection.execute("SELECT pg_advisory_xact_lock(%s)", (LEDGER_LOCK,))
         row = self.connection.execute("SELECT seq, hash FROM public.ledger_head()").fetchone()
@@ -93,12 +105,34 @@ class _Txn:
     @property
     def next_seq(self) -> int:
         self.lock()
+        if self.collecting:
+            if self._pending is None:
+                self._pending = self._allocate()
+            return self._pending
         assert self._head is not None
         return self._head[0] + 1
 
+    def _allocate(self) -> int:
+        row = self.connection.execute(
+            """SELECT GREATEST(nextval('public.store_event_seq'),
+            COALESCE((SELECT max(seq_no) FROM public.versions), 0) + 1)"""
+        ).fetchone()
+        assert row is not None
+        return cast(int, row[0])
+
     def append(self, kind: str, payload: dict[str, Any]) -> int:
-        """Append one sealed event inside this transaction and return its seq."""
+        """Append one sealed event inside this transaction and return its seq.
+
+        While the store serves the gateway the event is handed back to the caller instead, with a
+        provisional position; the gateway appends it to the one ledger.
+        """
         self.lock()
+        sink = self._store._collector()
+        if sink is not None:
+            seq = self._pending if self._pending is not None else self._allocate()
+            self._pending = None
+            sink.append({"kind": kind, "payload": payload})
+            return seq
         assert self._head is not None
         seq, previous = self._head[0] + 1, self._head[1]
         sealed = seal_event(
@@ -114,6 +148,8 @@ class _Txn:
         return seq
 
     def record_reads(self, event_seq: int, version_ids: list[str]) -> None:
+        if self.collecting:
+            return
         for version_id in dict.fromkeys(version_ids):
             self.connection.execute(
                 "INSERT INTO public.reads (event_seq, version_id) VALUES (%s, %s)",
@@ -171,6 +207,19 @@ class PostgresStore(Store):
             connection.execute(_STORE_SCHEMA)
         finally:
             connection.execute("SELECT pg_advisory_unlock(%s)", (_SCHEMA_LOCK,))
+
+    def prepare_for_gateway(self) -> None:
+        """Let versions be written before their events exist.
+
+        `versions.seq_no` and `writer_event` reference `events`, but behind the gateway the events
+        are appended after the call returns. The store then numbers versions from its own sequence
+        and the two foreign keys are dropped; ordering still follows `seq_no`.
+        """
+        with self._transaction() as tx:
+            tx.connection.execute(
+                "ALTER TABLE public.versions DROP CONSTRAINT IF EXISTS versions_seq_no_fkey, "
+                "DROP CONSTRAINT IF EXISTS versions_writer_event_fkey"
+            )
 
     def close(self) -> None:
         self._closed = True
@@ -238,7 +287,9 @@ class PostgresStore(Store):
         op: str,
     ) -> Version:
         seq = tx.next_seq
-        version_id = f"version:{op}-{seq:08d}"
+        # Versions numbered here, not by a ledger append, carry an "s" so they never collide with
+        # the seq-numbered ones of direct mode (seeding, unit tests).
+        version_id = f"version:{op}-{'s' if tx.collecting else ''}{seq:08d}"
         tx.append(
             "write",
             {
@@ -273,14 +324,14 @@ class PostgresStore(Store):
 
     # -- reads -------------------------------------------------------------------------------
 
-    def get(self, key: str) -> dict[str, Any]:
+    def get(self, key: str, *, primitive: str = "key_lookup") -> dict[str, Any]:
         def work(tx: _Txn) -> dict[str, Any]:
             current = tx.current(key)
             version_id = current.version_id if current else None
             seq = tx.append(
                 "read",
                 {
-                    "primitive": "key_lookup",
+                    "primitive": primitive,
                     "record_keys": [key],
                     "versions": [version_id] if version_id else [],
                 },
@@ -357,18 +408,19 @@ class PostgresStore(Store):
                 predicate_id, table, predicate, result_versions, table_fields
             )
             seq = tx.append("predicate_read", payload)
-            tx.connection.execute(
-                """INSERT INTO public.predicate_reads
+            if not tx.collecting:
+                tx.connection.execute(
+                    """INSERT INTO public.predicate_reads
                 (event_seq, "table", predicate_json, mutable_fields, result_versions)
                 VALUES (%s, %s, %s, %s, %s)""",
-                (
-                    seq,
-                    table,
-                    Jsonb(payload["predicate"]),
-                    payload["mutable_fields"],
-                    result_versions,
-                ),
-            )
+                    (
+                        seq,
+                        table,
+                        Jsonb(payload["predicate"]),
+                        payload["mutable_fields"],
+                        result_versions,
+                    ),
+                )
             tx.record_reads(seq, result_versions)
             return {"records": matches, **self._meta(result_versions, predicate_id=predicate_id)}
 
@@ -484,7 +536,7 @@ class PostgresStore(Store):
                 "UPDATE public.queue_items SET claimed = TRUE, claimed_seq = %s WHERE item_id = %s",
                 (seq, row[0]),
             )
-            return {"item": copy.deepcopy(row[1]), **self._meta([ref])}
+            return {"item": copy.deepcopy(row[1]), **self._meta(claimed=ref)}
 
         return self._run(work)
 

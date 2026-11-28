@@ -8,7 +8,8 @@ import json
 import re
 import threading
 from collections import deque
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Protocol, cast
@@ -89,6 +90,8 @@ class Store:
         self._live: dict[str, str] = {}
         self._tables: dict[str, str] = {}
         self._counter = 0
+        self._local = threading.local()
+        self._provisional = 0
         self._queues: dict[str, deque[dict[str, Any]]] = {}
         self._claimed: dict[str, dict[str, Any]] = {}
         self._documents: dict[str, dict[str, Any]] = {}
@@ -96,7 +99,42 @@ class Store:
     def _now(self) -> str:
         return datetime.now(UTC).isoformat().replace("+00:00", "Z")
 
+    @contextmanager
+    def collect(self) -> Iterator[list[dict[str, Any]]]:
+        """Collect this thread's events as `{"kind", "payload"}` instead of appending them.
+
+        Behind the gateway the gateway is the only writer of events (A4): it appends the collected
+        events, in one group with the call's `tool_call` and `tool_result`.
+        """
+        events: list[dict[str, Any]] = []
+        head = self.ledger.head  # versions seeded in direct mode must sort before these
+        with self._lock:
+            self._provisional = max(self._provisional, head.seq if head else 0)
+        self._local.events = events
+        try:
+            yield events
+        finally:
+            self._local.events = None
+
+    def _collector(self) -> list[dict[str, Any]] | None:
+        return cast("list[dict[str, Any]] | None", getattr(self._local, "events", None))
+
+    def _next_seq(self) -> int:
+        """The position the next event will take (provisional while collecting)."""
+        if self._collector() is not None:
+            return self._provisional + 1
+        head = self.ledger.head
+        return (head.seq if head else 0) + 1
+
+    def prepare_for_gateway(self) -> None:
+        """Hook for backends that need setup before the gateway owns the event log."""
+
     def _append(self, kind: str, payload: dict[str, Any], task_id: str | None = None) -> int:
+        sink = self._collector()
+        if sink is not None:
+            sink.append({"kind": kind, "payload": payload})
+            self._provisional += 1
+            return self._provisional
         return self.ledger.append(
             EventIn(ts=self._now(), kind=kind, payload=payload, task_id=task_id)
         ).seq
@@ -106,8 +144,11 @@ class Store:
         reads: list[str] | None = None,
         writes: list[str] | None = None,
         predicate_id: str | None = None,
+        claimed: str | None = None,
     ) -> dict[str, Any]:
         result: dict[str, Any] = {"reads": reads or [], "writes": writes or []}
+        if claimed is not None:
+            result["claimed"] = claimed
         if predicate_id is not None:
             result["predicate_id"] = predicate_id
         return {"_meta": {"rippleback": result}}
@@ -152,13 +193,13 @@ class Store:
         self._live[key] = version_id
         return version
 
-    def get(self, key: str) -> dict[str, Any]:
+    def get(self, key: str, *, primitive: str = "key_lookup") -> dict[str, Any]:
         with self._lock:
             current, version_id = self._read(key)
             self._append(
                 "read",
                 {
-                    "primitive": "key_lookup",
+                    "primitive": primitive,
                     "record_keys": [key],
                     "versions": [version_id] if version_id else [],
                 },
@@ -206,8 +247,7 @@ class Store:
                     matches.append(
                         {"key": key, "record": copy.deepcopy(current.value), "version": version_id}
                     )
-            head = self.ledger.head
-            predicate_id = f"pr_{(head.seq if head else 0) + 1}"
+            predicate_id = f"pr_{self._next_seq()}"
             table_fields = {
                 name
                 for version in self._versions.values()
@@ -293,7 +333,7 @@ class Store:
             self._append(
                 "read", {"primitive": "queue_claim", "queue": queue, "claimed": ref, "versions": []}
             )
-            return {"item": copy.deepcopy(item), **self._meta([ref])}
+            return {"item": copy.deepcopy(item), **self._meta(claimed=ref)}
 
     def queue_complete(self, item: str, outcome: str) -> dict[str, Any]:
         with self._lock:
@@ -329,7 +369,7 @@ class Store:
             return [copy.deepcopy(v) for v in sorted(history, key=lambda v: v.seq)]
 
     def memory_get(self, key: str) -> dict[str, Any]:
-        return self.get(f"memory:{key}")
+        return self.get(f"memory:{key}", primitive="memory_get")
 
     def memory_put(self, key: str, value: dict[str, Any]) -> dict[str, Any]:
         record_key = f"memory:{key}"
