@@ -498,3 +498,5 @@ Implemented fault-free scripted twins with stable final-state/effect comparison,
 
 ## W02 store tool server
 Implemented the versioned store server with base-version conflict checks, tombstone deletes, provenance metadata, predicate reads, content-oblivious FIFO queue claims, document and memory tools, replay helper, and MCP adapter. Verification: .\make.ps1 setup; .\make.ps1 check passed (331 tests, 7 skipped).
+## X12 - E4-X exhaustive checker
+Implemented deterministic quick/full E4-X enumeration under paper/e4x/, with brute-force commission behaviour checks, revision-1 omission/create teeth witnesses, exact engine versus rb-verify attribution comparison, JSON results and citation summary. Quick bound: 9 logs and 52 behaviours in 0.003 seconds; full bound and measured runtime are recorded in paper/results/e4x.json. make check runs quick mode; make e4x runs full mode. Verification: make.ps1 setup; make.ps1 check; full E4-X run.
