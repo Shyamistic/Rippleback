@@ -187,9 +187,11 @@ The base `agent_net`, `data_net` and `egress_net` remain unchanged; the agent st
 first real DNS rehearsal. The local rehearsal uses `RB_TLS_MODE=internal`, ports 18500 and 18501,
 and project `rb-w30`; its commands and expected boundary failures are in `RUNBOOK.md`.
 
-The default ops image is the checked-in read-only skeleton. Set `RB_OPS_IMAGE` to the W29 image on
-the VM when that milestone is available. The skeleton is deliberately limited to `tools/list`,
-read-only observe tools and `reset_demo_data`; it is not the judged Kill Switch implementation.
+The production overlay builds W29's `deploy/ops.Dockerfile` and keeps the ops service on `ops_net`.
+Set `RB_OPS_ALLOWED_HOSTS=*` behind Caddy so the SDK cannot reject a judge's public Host with 421 or
+Origin with 403. The W29 slice serves `list_agents`, `get_action_log`, `get_system_health`,
+`get_alerts` and `reset_demo_data` (plus its catalogue) without authentication. The checked-in
+`stub-ops` image remains only as a local fallback if a future branch lacks W29.
 
 The cloud provisioning scripts are guarded by explicit confirmation variables and name the GCP
 project or AWS region on every command. They do not change a local cloud CLI account or project.

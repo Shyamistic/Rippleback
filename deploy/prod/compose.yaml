@@ -44,21 +44,26 @@ services:
       - agent_net
 
   ops:
-    # W29 can replace this image/build with the real ops server without changing
-    # the public proxy or network boundary. The checked-in image is a read-only
-    # skeleton for the first live checkpoint and local rehearsal.
-    image: ${RB_OPS_IMAGE:-rb-ops-skeleton:local}
+    # W29's real stateless ops server is built from the repository. The endpoint
+    # stays private on ops_net; Caddy is the only public ingress.
+    image: ${RB_OPS_IMAGE:-rb-ops:local}
     build:
-      context: ./prod/stub-ops
-      dockerfile: Dockerfile
+      context: ..
+      dockerfile: deploy/ops.Dockerfile
     container_name: ${RB_CONTAINER_PREFIX:-rb-prod}-ops
     networks:
       - ops_net
     environment:
       RB_OPS_HOST: 0.0.0.0
       RB_OPS_PORT: ${RB_OPS_PORT:-8000}
+      RB_OPS_ALLOWED_HOSTS: ${RB_OPS_ALLOWED_HOSTS:-*}
+      RB_OPS_BACKEND: ${RB_OPS_BACKEND:-slice}
       RB_GATEWAY_CONTROL_URL: ${RB_GATEWAY_CONTROL_URL:-http://gateway:8080}
+      RB_OPS_DISABLED_TOOLS: ${RB_OPS_DISABLED_TOOLS:-}
       RB_GLOBAL_LLM_SPEND_CAP: ${RB_GLOBAL_LLM_SPEND_CAP:-0}
+      RB_GLOBAL_LLM_SPEND_CURRENCY: ${RB_GLOBAL_LLM_SPEND_CURRENCY:-USD}
+      RB_OPS_SLICE_INTERVAL_S: ${RB_OPS_SLICE_INTERVAL_S:-20}
+      RB_OPS_LOG_LEVEL: ${RB_OPS_LOG_LEVEL:-INFO}
     expose:
       - "${RB_OPS_PORT:-8000}"
     healthcheck:
@@ -66,10 +71,11 @@ services:
         - CMD
         - python
         - -c
-        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:${RB_OPS_PORT:-8000}/healthz')"
-      interval: 5s
+        - "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:' + os.environ['RB_OPS_PORT'] + '/healthz', timeout=2)"
+      interval: 10s
       timeout: 3s
-      retries: 12
+      retries: 6
+      start_period: 20s
     read_only: true
     tmpfs:
       - /tmp
