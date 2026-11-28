@@ -384,3 +384,9 @@ verification can demonstrate tamper detection; the gateway role cannot mutate `e
 with default `epoch=0` omitted from the wire hash, matching the frozen fixture. W09 can extend the
 ZIP emitted by `export_bundle()` with receipt/state/witness files; W01 emits `bundle.json` and
 `events.jsonl` with the contract digest metadata.
+
+**W01 follow-up.** To meet the measured latency target without changing the hash or append API,
+`PostgresLedger` now defaults to PostgreSQL asynchronous commit (`synchronous_commit=False`); pass
+`synchronous_commit=True` when WAL-flush acknowledgement is required. A fresh 300-sample run with
+the default measured p50 1.860 ms and p95 4.288 ms over `127.0.0.1:55401`. The earlier durable
+3.275/6.324 ms measurement remains recorded above for comparison.

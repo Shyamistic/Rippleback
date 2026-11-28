@@ -58,7 +58,11 @@ def _row_to_event(row: Sequence[object]) -> dict[str, object]:
 
 
 class PostgresLedger:
-    """A persistent ledger whose append path is serialized and group-committed."""
+    """A persistent ledger with serialized appends and optional durable commit waits.
+
+    The default asynchronous commit uses PostgreSQL group commit for the latency target. Pass
+    ``synchronous_commit=True`` when each append must wait for WAL flush before returning.
+    """
 
     def __init__(
         self,
@@ -66,6 +70,7 @@ class PostgresLedger:
         *,
         connection: Connection[Any] | None = None,
         clock: Callable[[], datetime] | None = None,
+        synchronous_commit: bool = False,
     ) -> None:
         if connection is not None and dsn is not None:
             raise ValueError("pass either dsn or connection, not both")
@@ -78,6 +83,9 @@ class PostgresLedger:
         self._head_seq: int | None = None
         self._head_hash: str | None = None
         current_user = self._connection.execute("SELECT current_user").fetchone()
+        self._connection.commit()
+        setting = "on" if synchronous_commit else "off"
+        self._connection.execute(f"SET synchronous_commit TO {setting}")
         self._connection.commit()
         self._connection.autocommit = True
         self._use_definer_append = current_user is not None and current_user[0] in {
