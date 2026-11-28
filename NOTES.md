@@ -502,3 +502,5 @@ Implemented the versioned store server with base-version conflict checks, tombst
 Implemented deterministic quick/full E4-X enumeration under paper/e4x/, with brute-force commission behaviour checks, revision-1 omission/create teeth witnesses, exact engine versus rb-verify attribution comparison, JSON results and citation summary. Quick bound: 9 logs and 52 behaviours in 0.003 seconds; full bound and measured runtime are recorded in paper/results/e4x.json. make check runs quick mode; make e4x runs full mode. Verification: make.ps1 setup; make.ps1 check; full E4-X run.
 ## W10c – verifier acceptance completion
 Implemented D00-56 forward-reference rejection, pinned witness generation in the honest test builder, revision-2 mutation coverage, record-key partition enforcement, and repair-key validation. Verifier checks: ruff, format, mypy --strict, pytest (19 passed). Root make.ps1 check still reports the pre-existing ModuleNotFoundError: tests.baselines in 	ests/integration/test_baseline_cascade.py.
+
+Root make.ps1 check was rerun on the W10c worktree: 331 passed, 7 skipped; the earlier W10b baseline-import blocker is resolved on current main.
