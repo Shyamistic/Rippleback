@@ -78,6 +78,9 @@ class Decision:
     """For a refusal, the objects whose state decided it (contracts/tools.md section 3): the fence
     names the damage-set members that made the call fenced, an invariant check the versions it
     read. Recorded as the refused call's `tool_result.derived_from`, so the refusal is an input."""
+    alerts: tuple[Mapping[str, Any], ...] = ()
+    """`alert` event payloads (contracts/events.schema.json) a hook raised for this call. The
+    gateway appends them after the call's `tool_result`, in the same group (W14)."""
 
     @classmethod
     def allow(cls, *signals: Signal) -> Decision:
@@ -166,6 +169,8 @@ class CallView:
     risk: Risk
     protocol_version: str
     signals: tuple[Signal, ...] = ()
+    config_version: str = ""
+    """The configuration the task started under (`task_start.config_version`)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -236,7 +241,8 @@ def combine(decisions: Sequence[Decision]) -> Decision:
     signals = tuple(signal for decision in decisions for signal in decision.signals)
     refusals = [decision for decision in decisions if decision.action is not Action.ALLOW]
     derived = tuple(dict.fromkeys(ref for decision in refusals for ref in decision.derived_from))
-    return Decision(worst.action, worst.reason, signals, worst.error_code, derived)
+    alerts = tuple(alert for decision in decisions for alert in decision.alerts)
+    return Decision(worst.action, worst.reason, signals, worst.error_code, derived, alerts)
 
 
 class PolicyChain:

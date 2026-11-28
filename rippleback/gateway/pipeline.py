@@ -126,6 +126,7 @@ class CallPipeline:
             risk=entry.tool_class.risk,
             protocol_version=call.protocol_version,
             signals=tuple(signals),
+            config_version=task.config_version,
         )
 
     async def _forward(self, call: _Call, entry: ToolEntry) -> Capture | UpstreamError:
@@ -267,6 +268,7 @@ class CallPipeline:
         body: list[tuple[str, Mapping[str, Any]]] = [("tool_call", head)]
         body += [(event.kind, event.payload) for event in tool_events]
         body.append(("tool_result", tail))
+        body += [("alert", alert) for alert in decision.alerts]
         pending = [PendingEvent(k, p, task.agent_id, task.task_id, task.epoch) for k, p in body]
         refs = await self.core.append_locked(pending)
         self.core.note_action(task.agent_id, task.role, refs[-1].seq)
