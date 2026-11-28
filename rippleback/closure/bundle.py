@@ -51,7 +51,7 @@ def read_bundle(path: Path) -> tuple[list[Mapping[str, object]], list[VersionMet
 
 def version_meta(row: Mapping[str, object], where: str = "version table") -> VersionMeta:
     """One version-table row, from a test vector's `versions` entry or a `state/versions.jsonl`
-    line. A bundle line has no `op`; it is inferred as bundle.md section 3 describes: a null
+    line (bundle.md section 3). Revision 2 lines carry `op`; for an older line without it, a null
     `value` is a delete, a null `prev_version_id` a create, anything else an update."""
     try:
         version_id = check_ref(row.get("version_id"), "version")
@@ -78,7 +78,10 @@ def version_meta(row: Mapping[str, object], where: str = "version table") -> Ver
         not isinstance(writer, int) or isinstance(writer, bool) or writer < 1
     ):
         raise BundleError(f"{where}: writer_event_seq must be null or an integer >= 1")
-    return VersionMeta(version_id, record_key, table, cast(WriteOp, op), writer)
+    epoch = row.get("epoch", 0)
+    if not isinstance(epoch, int) or isinstance(epoch, bool) or epoch < 0:
+        raise BundleError(f"{where}: epoch must be an integer >= 0")
+    return VersionMeta(version_id, record_key, table, cast(WriteOp, op), writer, epoch)
 
 
 def _jsonl(bundle: zipfile.ZipFile, name: str, path: Path) -> list[tuple[int, dict[str, object]]]:

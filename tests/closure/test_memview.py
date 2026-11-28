@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from rippleback.closure.memview import BundleError, InMemoryLedgerView, ViewError
-from rippleback.closure.view import LedgerView, VersionSite
+from rippleback.closure.view import Footprint, LedgerView, VersionMeta, VersionSite
 
 from .logbuilder import LogBuilder
 from .schema import FIXTURES, load_json
@@ -163,6 +163,72 @@ def test_from_bundle_reads_the_version_table_and_filters_epochs(tmp_path: Path) 
     original = InMemoryLedgerView.from_bundle(path, below_epoch=1)
     assert {e.epoch for e in original.events_in_seq_order()} == {0}
     assert len(original.events_in_seq_order()) < len(view.events_in_seq_order())
+
+
+def test_epoch_and_version_metadata() -> None:
+    """`view.epoch` is the repair epoch the view is for; `version()` places a version from its
+    writing event, or from the version table when it was written before the view, and never a
+    table row the view's own range should have written (a later epoch's restore)."""
+    events = load_json(FIXTURES / "events" / "incident_inc_0007.json")
+    rows = [
+        {
+            "version_id": "version:v_bank0",
+            "record_key": "vendor_bank_account:VBA1",
+            "table": "vendor_bank_account",
+            "op": "create",
+            "writer_event_seq": None,
+        },
+        {
+            "version_id": "version:v_bank2",
+            "record_key": "vendor_bank_account:VBA1",
+            "table": "vendor_bank_account",
+            "op": "update",
+            "writer_event_seq": 11,
+            "epoch": 1,
+        },
+    ]
+    full = InMemoryLedgerView.from_bodies(events, versions=rows)
+    earlier = InMemoryLedgerView.from_bodies(events, versions=rows, below_epoch=1)
+    assert (full.epoch, earlier.epoch) == (2, 1)
+    assert earlier.version("version:v_bank1") == VersionMeta(
+        "version:v_bank1", "vendor_bank_account:VBA1", "vendor_bank_account", "update", 1, 0
+    )
+    assert earlier.version("version:v_bank0") == VersionMeta(
+        "version:v_bank0", "vendor_bank_account:VBA1", "vendor_bank_account", "create", None, 0
+    )
+    assert earlier.version("version:v_bank2") is None  # written in epoch 1, outside this view
+    assert full.version("version:v_bank2") is not None
+    assert earlier.version_site("version:v_bank2") is None
+    assert earlier.version("version:v_nowhere") is None
+
+
+def test_footprint_of_a_suffix() -> None:
+    b = LogBuilder()
+    b.read("t", ["version:v_a0"], ["invoice:A"])  # 1: before from_seq, ignored
+    b.write("t", "version:v_a1", "invoice:A", base="version:v_a0")  # 2
+    b.read("t", ["version:v_a1"], ["invoice:A", "invoice:MISSING"])  # 3: one found, one absent
+    b.read("t", ["version:v_tomb"], ["vendor:GONE"])  # 4: unplaced tombstone, paired by order
+    b.write("t", "version:v_p", "payment:P", op="create")  # 5
+    b.write("t", "version:v_d", "vendor:V", op="delete", base="version:v_v0")  # 6
+    b.send("t", "message:m1", to_agent="approver")  # 7
+    b.send("t", "message:m2", to_agent="approver")  # 8
+    b.effect("t", "effect:e1", kind="bank.payout")  # 9
+    b.spawn("t", "child")  # 10
+    b.claim("t", "queue_item:q1")  # 11: a claim is not a key read
+    b.write("u", "version:v_u", "invoice:U", op="create")  # 12: another task
+    view = InMemoryLedgerView.from_bodies(b.events)
+    assert view.footprint("t", 2) == Footprint(
+        writes=frozenset(
+            {("invoice:A", "update"), ("payment:P", "create"), ("vendor:V", "delete")}
+        ),
+        found_present=frozenset({"invoice:A", "vendor:GONE"}),
+        found_absent=frozenset({"invoice:MISSING"}),
+        messages=frozenset({("approver", 2)}),
+        effects=frozenset({("bank.payout", 1)}),
+        spawns=frozenset({("worker", 1)}),
+    )
+    assert view.footprint("t", 11).writes == frozenset()
+    assert view.footprint("nobody", 1) == Footprint(*(frozenset(),) * 6)
 
 
 def test_from_bundle_errors(tmp_path: Path) -> None:

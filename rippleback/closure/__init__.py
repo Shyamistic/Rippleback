@@ -20,6 +20,7 @@ from rippleback.closure.refs import InvalidRefError, ObjRef
 from rippleback.closure.view import (
     ClosureView,
     EffectInfo,
+    Footprint,
     LedgerView,
     TaskInfo,
     VersionInfo,
@@ -33,6 +34,7 @@ __all__: list[str] = [
     "DamageSet",
     "EffectInfo",
     "ExtensionError",
+    "Footprint",
     "InMemoryLedgerView",
     "InvalidRefError",
     "LedgerEvent",

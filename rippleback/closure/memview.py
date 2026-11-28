@@ -28,8 +28,16 @@ from rippleback.closure.events import (
     task_input,
     task_output,
 )
+from rippleback.closure.footprint import footprint_of
 from rippleback.closure.refs import InvalidRefError, ObjRef, check_ref
-from rippleback.closure.view import EffectInfo, TaskInfo, VersionInfo, VersionMeta, VersionSite
+from rippleback.closure.view import (
+    EffectInfo,
+    Footprint,
+    TaskInfo,
+    VersionInfo,
+    VersionMeta,
+    VersionSite,
+)
 
 _EMPTY: tuple[tuple[int, ...], tuple[TaskInput, ...]] = ((), ())
 
@@ -75,12 +83,20 @@ class InMemoryLedgerView:
         versions: Iterable[VersionMeta] = (),
         below_epoch: int | None = None,
     ) -> None:
-        kept = (e for e in events if below_epoch is None or e.epoch < below_epoch)
-        ordered = sorted(kept, key=lambda e: e.seq)
-        for before, after in pairwise(ordered):
+        everything = sorted(events, key=lambda e: e.seq)
+        for before, after in pairwise(everything):
             if before.seq == after.seq:
                 raise ViewError(f"two events share seq {after.seq}")
-        self._events: tuple[LedgerEvent, ...] = tuple(ordered)
+        if below_epoch is None:
+            below_epoch = 1 + max((e.epoch for e in everything), default=0)
+        self._epoch = below_epoch
+        self._events: tuple[LedgerEvent, ...] = tuple(
+            e for e in everything if e.epoch < below_epoch
+        )
+        first_seq = everything[0].seq if everything else None
+        self._meta: dict[ObjRef, VersionMeta] = {}
+        self._key_of_version: dict[ObjRef, str] = {}
+        self._task_events: dict[str, list[LedgerEvent]] = {}
         self._direct: dict[ObjRef, list[TaskInput]] = {}
         self._predicates: dict[tuple[str, bool], tuple[list[int], list[TaskInput]]] = {}
         self._site: dict[ObjRef, VersionSite] = {}
@@ -95,7 +111,13 @@ class InMemoryLedgerView:
         for event in self._events:
             self._index(event)
         for meta in versions:
-            self._site.setdefault(meta.version_id, VersionSite(meta.table, 0, meta.op))
+            self._key_of_version.setdefault(meta.version, meta.record_key)
+            before_view = meta.writer_event_seq is None or (
+                first_seq is not None and meta.writer_event_seq < first_seq
+            )
+            if before_view and meta.version not in self._site:
+                self._site[meta.version] = VersionSite(meta.table, 0, meta.op)
+                self._meta[meta.version] = meta
         self._frozen_predicates = {
             key: (tuple(seqs), tuple(reads)) for key, (seqs, reads) in self._predicates.items()
         }
@@ -121,6 +143,18 @@ class InMemoryLedgerView:
         return cls.from_bodies(bodies, versions=versions, below_epoch=below_epoch)
 
     # --- ClosureView --------------------------------------------------------------------------
+
+    @property
+    def epoch(self) -> int:
+        """The repair epoch the view is for: `below_epoch`, or one more than the highest epoch
+        in the events, the epoch the fence and the planner use (closure_spec.md section 2)."""
+        return self._epoch
+
+    def version(self, version_ref: ObjRef) -> VersionMeta | None:
+        return self._meta.get(version_ref)
+
+    def footprint(self, task_id: str, from_seq: int) -> Footprint:
+        return footprint_of(self._task_events.get(task_id, ()), from_seq, self._key_of_version.get)
 
     def events_in_seq_order(self) -> Sequence[LedgerEvent]:
         return self._events
@@ -196,8 +230,10 @@ class InMemoryLedgerView:
         inp = task_input(event)
         out = task_output(event) if inp is None else None
         if inp is not None:
+            self._task_events.setdefault(inp.task_id, []).append(event)
             self._index_input(event, inp)
         elif out is not None:
+            self._task_events.setdefault(out.task_id, []).append(event)
             self._index_output(event, out)
         elif event.kind in ("task_end", "effect_release"):
             self._index_lifecycle(event)
@@ -248,6 +284,10 @@ class InMemoryLedgerView:
         self._writes.setdefault(out.product, []).append(version)
         self._by_key.setdefault(out.record_key, []).append(version)
         self._site[out.product] = VersionSite(out.table, out.seq, out.op)
+        self._meta[out.product] = VersionMeta(
+            out.product, out.record_key, out.table, out.op, out.seq, event.epoch
+        )
+        self._key_of_version[out.product] = out.record_key
         source = out.base_version if out.epoch == 0 else out.restored_from
         if source is not None:
             self._based_on.setdefault(source, []).append(out)

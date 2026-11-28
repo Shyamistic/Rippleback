@@ -43,7 +43,9 @@ _MEMBERSHIP_OPS = frozenset({"create", "delete"})
 
 class UnresolvedRootError(ValueError):
     """A version root is neither written in the view nor listed in its version table, so rule
-    R4(b) cannot be evaluated for it (closure_spec.md section 2; `E_ROOT_UNRESOLVED`)."""
+    R4(b) cannot be evaluated for it (closure_spec.md section 2)."""
+
+    code = "E_ROOT_UNRESOLVED"
 
 
 def closure(roots: Iterable[ObjRef], view: ClosureView) -> DamageSet:

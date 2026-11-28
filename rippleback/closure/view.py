@@ -20,14 +20,33 @@ from rippleback.closure.refs import ObjRef
 
 @dataclass(frozen=True, slots=True)
 class VersionMeta:
-    """One row of the version table: a version written before the view (seeded state, or a write
-    before `log_range.from_seq`), with what rule R4(b) needs (closure_spec.md section 2)."""
+    """What the view knows about one record version (contracts/strategy.md section 1): from its
+    `write` event when the view holds it, otherwise from the version table (closure_spec.md
+    section 2), where `writer_event_seq` is null for seeded state."""
 
-    version_id: ObjRef
+    version: ObjRef
     record_key: str
     table: str
     op: WriteOp
     writer_event_seq: int | None
+    epoch: int = 0
+
+
+@dataclass(frozen=True, slots=True)
+class Footprint:
+    """What one task's events from a position on touched (closure_spec.md section 5.1).
+
+    `found_present` and `found_absent` come from the task's `read` events: the keys in
+    `record_keys` that a returned version belongs to, and those none does. Counts are per agent,
+    effect kind and role.
+    """
+
+    writes: frozenset[tuple[str, str]]
+    found_present: frozenset[str]
+    found_absent: frozenset[str]
+    messages: frozenset[tuple[str, int]]
+    effects: frozenset[tuple[str, int]]
+    spawns: frozenset[tuple[str, int]]
 
 
 @dataclass(frozen=True, slots=True)
@@ -97,7 +116,21 @@ class TaskInfo:
 
 
 class LedgerView(Protocol):
-    """Read-only access to the event log of one run (one `log_range`)."""
+    """Read-only access to the event log of one run (one `log_range`), built for one repair epoch
+    (contracts/strategy.md section 1)."""
+
+    @property
+    def epoch(self) -> int:
+        """The repair epoch e the view is built for: it holds only events of epochs below e."""
+        ...
+
+    def version(self, version_ref: ObjRef) -> VersionMeta | None:
+        """The version's table, operation and writer, or `None` if the view cannot place it."""
+        ...
+
+    def footprint(self, task_id: str, from_seq: int) -> Footprint:
+        """The footprint of the task's logged events at or after `from_seq` (rule R5(b))."""
+        ...
 
     def events_in_seq_order(self) -> Sequence[LedgerEvent]:
         """Every event of the view, in strictly increasing `seq` order."""
