@@ -13,7 +13,8 @@ from dataclasses import dataclass, field
 
 from starlette.types import Receive, Scope, Send
 
-from ._fakes import FakeDocumentStore, FakeLedger
+from ..ledger import InMemoryLedger
+from ._fakes import FakeDocumentStore
 from .agent_api import AgentAPI
 from .config import GatewaySettings
 from .control_api import ControlAPI
@@ -79,21 +80,21 @@ def build_gateway(
     policy: PolicyHook | None = None,
     transport_factory: TransportFactory | None = None,
 ) -> Gateway:
-    """Wire a gateway. Without a ledger it runs on the in-memory fake until W01 lands."""
+    """Wire a gateway. Without a ledger it runs on W01's in-memory ledger (I01 wires Postgres)."""
     clock = clock or SystemClock()
     ids = IdSource(settings.seed)
     key, generated = load_signing_key(settings.signing_key)
     if generated:
         logger.warning("RB_SIGNING_KEY is not set: tokens die with this process")
     if ledger is None:
-        logger.warning("no ledger configured: events are kept in memory only (W01 fake)")
+        logger.warning("no ledger configured: events are kept in memory only")
     tokens = TokenService(audience=settings.gateway_id, signing_key=key, clock=clock, ids=ids)
     core = GatewayCore(
         gateway_id=settings.gateway_id,
         tokens=tokens,
         registry=ToolRegistry(),
         upstreams=UpstreamPool(settings.upstreams, transport_factory),
-        ledger=ledger if ledger is not None else FakeLedger(),
+        ledger=ledger if ledger is not None else InMemoryLedger(),
         documents=documents if documents is not None else FakeDocumentStore(),
         clock=clock,
         ids=ids,
