@@ -473,3 +473,11 @@ placeable (`UnresolvedRootError`, code `E_ROOT_UNRESOLVED`). W07 installs the fe
 `DamageSet` and from `extend()`'s added members. W08 finds the R5(b) observers itself (section 5.1
 step 3) and calls `extend()` with them; `view.footprint(task, from_seq)` is the original side of the
 comparison. The property-test model and generator in `tests/closure/` can be reused by W12 and X12.
+
+## W10b — independent verifier contract revision 2
+
+**Built.** Updated verify from contracts-only to closure revision 2: epoch-scoped closure with version-table roots, tainted create/delete predicates, task roots, fault-only spawns, base-version and restore edges, soundness consistency, repair and compensation idempotency keys, witness key pinning, five declarative invariant kinds, record-key clean/repaired checks, and exact decimal twin tolerance. The signed test builder now marks repair-created versions correctly.
+
+**Verified.** Verifier ruff check, ruff format check, mypy --strict rb_verify, and pytest pass (14 tests); X1–X18 pass.
+
+**Known limits.** Dedicated mutation coverage for each new revision-2 check still needs expansion.

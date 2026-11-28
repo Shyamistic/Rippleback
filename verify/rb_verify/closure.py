@@ -1,4 +1,4 @@
-"""A second implementation of the closure specification for check 3."""
+"""A second implementation of the revision-2 closure specification."""
 
 from __future__ import annotations
 
@@ -18,10 +18,9 @@ class Attribution:
     fault_only: bool = False
 
     def rank(self) -> tuple[int, int, str]:
-        rule_order = {"R1": 0, "R2": 1, "R3": 2, "R4": 3}
         return (
             self.via_seq if self.via_seq is not None else -1,
-            rule_order.get(self.rule, 99),
+            {"R1": 0, "R2": 1, "R3": 2, "R4": 3}.get(self.rule, 99),
             self.via_from or "",
         )
 
@@ -32,81 +31,97 @@ class ClosureResult:
     damage_set_hash: str
 
 
-InputCause = tuple[str, str, str | None]
+@dataclass(frozen=True)
+class VersionInfo:
+    table: str
+    op: str
+    seq: int | None
+
 
 _INPUT_KINDS = {"task_start", "read", "predicate_read", "msg_deliver", "tool_result"}
 _OUTPUT_KINDS = {"write", "msg_send", "effect_submit", "spawn"}
 
 
-def closure(roots: list[str], events: list[JsonObject]) -> ClosureResult:
-    """Compute the monotone fixed point defined by closure_spec.md."""
-    members: dict[str, Attribution] = {root: Attribution("R1", None, None) for root in roots}
-    fault_only: set[str] = set()
+def closure(
+    roots: list[str],
+    events: list[JsonObject],
+    versions: list[JsonObject] | None = None,
+) -> ClosureResult:
+    """Compute the monotone fixed point defined by closure_spec.md revision 2."""
+    members = {root: Attribution("R1", None, None) for root in roots}
     task_roots = {root for root in roots if root.startswith("task:")}
-    ordered_events = sorted(events, key=lambda event: _integer(event.get("seq")) or 0)
-    version_info = _version_info(ordered_events)
-
+    ordered = sorted(events, key=lambda e: _integer(e.get("seq")) or 0)
+    info = _version_info(ordered, versions or [])
+    tainted_inputs: set[int] = set()
+    tainted_outputs: set[int] = set()
+    fault_only: set[str] = set()
     changed = True
     while changed:
         changed = False
-        for event in ordered_events:
+        for event in ordered:
+            seq = _integer(event.get("seq"))
             kind = event.get("kind")
             task = _task_ref(event)
-            if not isinstance(kind, str) or task is None:
+            if seq is None or not isinstance(kind, str) or task is None:
                 continue
-            if kind in _INPUT_KINDS:
-                causes = _input_causes(event, members, version_info)
+            if kind in _INPUT_KINDS and seq not in tainted_inputs:
+                causes = _input_causes(event, members, info, ordered)
+                if task in task_roots and kind == "task_start":
+                    causes = [(task, "R2", None)]
                 if causes:
-                    candidate = _best_input_candidate(causes)
+                    tainted_inputs.add(seq)
+                    candidate = min(causes, key=_cause_rank)
                     changed |= _add_member(
                         members,
                         task,
-                        Attribution(
-                            candidate[1],
-                            candidate[0],
-                            _integer(event.get("seq")),
-                            candidate[2],
-                        ),
+                        Attribution(candidate[1], candidate[0], seq, candidate[2]),
                     )
-            if kind in _OUTPUT_KINDS:
+            if kind in _OUTPUT_KINDS and seq not in tainted_outputs:
                 cause = _output_cause(
-                    task,
-                    event,
-                    ordered_events,
-                    members,
-                    version_info,
-                    fault_only,
-                    task_roots,
+                    event, ordered, members, info, tainted_inputs, fault_only, task_roots
                 )
-                if cause is None:
+                if cause is not None:
+                    tainted_outputs.add(seq)
+                    product = _product_ref(event)
+                    if product is not None:
+                        changed |= _add_member(members, product, Attribution("R3", task, seq))
+                    if kind == "spawn" and product is not None:
+                        if product not in fault_only:
+                            fault_only.add(product)
+                            changed = True
+                        changed |= _set_fault_only(members, product)
+            if kind == "write":
+                payload = event.get("payload")
+                if not isinstance(payload, dict):
                     continue
-                produced = _product_ref(event)
-                if produced is None:
+                product = payload.get("version")
+                if not isinstance(product, str):
                     continue
-                changed |= _add_member(
-                    members,
-                    produced,
-                    Attribution("R3", task, _integer(event.get("seq"))),
-                )
-                if kind == "spawn" and produced not in task_roots:
-                    if produced not in fault_only:
-                        fault_only.add(produced)
-                        changed = True
-                    existing = members.get(produced)
-                    if existing is not None and not existing.fault_only:
-                        members[produced] = Attribution(
-                            existing.rule,
-                            existing.via_from,
-                            existing.via_seq,
-                            existing.refinement,
-                            True,
-                        )
-                        changed = True
+                epoch = _integer(event.get("epoch")) or 0
+                source = payload.get("restored_from") if epoch >= 1 else payload.get("base_version")
+                if (
+                    isinstance(source, str)
+                    and source in members
+                    and (epoch == 0 or payload.get("restored_from") is not None)
+                ):
+                    changed |= _add_member(
+                        members,
+                        product,
+                        Attribution("R3", source, seq),
+                    )
+    for ref in fault_only:
+        _set_fault_only(members, ref)
     return ClosureResult(members, sha256_jcs(sorted(members)).lower())
 
 
-def _version_info(events: list[JsonObject]) -> dict[str, tuple[str, int]]:
-    result: dict[str, tuple[str, int]] = {}
+def _version_info(events: list[JsonObject], versions: list[JsonObject]) -> dict[str, VersionInfo]:
+    result: dict[str, VersionInfo] = {}
+    for line in versions:
+        version_id = line.get("version_id")
+        table, op = line.get("table"), line.get("op")
+        if isinstance(version_id, str) and isinstance(table, str) and isinstance(op, str):
+            writer = line.get("writer_event_seq")
+            result[version_id] = VersionInfo(table, op, writer if isinstance(writer, int) else None)
     for event in events:
         if event.get("kind") != "write":
             continue
@@ -117,132 +132,123 @@ def _version_info(events: list[JsonObject]) -> dict[str, tuple[str, int]]:
             and isinstance(payload.get("version"), str)
             and seq is not None
         ):
-            table = payload.get("table")
-            if isinstance(table, str):
-                result[payload["version"]] = (table, seq)
+            table, op = payload.get("table"), payload.get("op")
+            if isinstance(table, str) and isinstance(op, str):
+                result[payload["version"]] = VersionInfo(table, op, seq)
     return result
 
 
 def _input_causes(
     event: JsonObject,
     members: dict[str, Attribution],
-    version_info: dict[str, tuple[str, int]],
-) -> list[InputCause]:
-    kind = event.get("kind")
+    info: dict[str, VersionInfo],
+    events: list[JsonObject],
+) -> list[tuple[str, str, str | None]]:
     payload = event.get("payload")
     if not isinstance(payload, dict):
         return []
+    kind = event.get("kind")
     if kind == "task_start":
         config = payload.get("config_version")
-        ref = f"config:{config}" if isinstance(config, str) else None
-        return [(ref, "R2", None)] if ref is not None and ref in members else []
+        ref = f"config:{config}" if isinstance(config, str) else ""
+        return [(ref, "R2", None)] if ref in members else []
     if kind == "read":
-        primitive_value = payload.get("primitive")
-        primitive = primitive_value if isinstance(primitive_value, str) else None
-        if primitive == "queue_claim":
-            claimed = payload.get("claimed")
-            return (
-                [(claimed, "R2", "P2")] if isinstance(claimed, str) and claimed in members else []
-            )
-        candidates: list[str] = []
-        if primitive is None:
+        primitive = payload.get("primitive")
+        if not isinstance(primitive, str):
             return []
-        keys = {
+        if primitive == "queue_claim":
+            claimed_ref = payload.get("claimed")
+            return (
+                [(claimed_ref, "R2", "P2")]
+                if isinstance(claimed_ref, str) and claimed_ref in members
+                else []
+            )
+        primitive_fields: dict[str, tuple[str, ...]] = {
             "key_lookup": ("versions",),
             "memory_get": ("versions",),
             "doc_get": ("versions", "documents"),
-        }.get(primitive, ())
-        for key in keys:
-            values = payload.get(key)
-            if isinstance(values, list):
-                candidates.extend(
-                    value for value in values if isinstance(value, str) and value in members
-                )
-        return [(ref, "R2", None) for ref in candidates]
-    if kind == "msg_deliver":
-        message = payload.get("message")
-        return [(message, "R2", None)] if isinstance(message, str) and message in members else []
-    if kind == "tool_result":
-        values = payload.get("derived_from")
-        if not isinstance(values, list):
-            return []
-        return [
-            (value, "R2", None) for value in values if isinstance(value, str) and value in members
+        }
+        refs = [
+            v
+            for name in primitive_fields.get(primitive, ())
+            for v in payload.get(name, [])
+            if isinstance(v, str)
         ]
-    if kind == "predicate_read":
-        result = payload.get("result_versions")
-        direct = (
-            [value for value in result if isinstance(value, str) and value in members]
-            if isinstance(result, list)
-            else []
-        )
-        causes: list[InputCause] = [(value, "R4", None) for value in direct]
-        table = payload.get("table")
-        predicate = payload.get("predicate")
-        mutable = payload.get("mutable_fields")
-        if (
-            not isinstance(table, str)
-            or not isinstance(predicate, dict)
-            or not isinstance(mutable, list)
-        ):
-            return causes
-        fields = predicate.get("fields")
-        if not isinstance(fields, list) or not set(fields).intersection(mutable):
-            return causes
-        seq = _integer(event.get("seq"))
-        if seq is None:
-            return causes
-        phantom: list[str] = []
-        for ref in members:
-            if not ref.startswith("version:"):
-                continue
-            info = version_info.get(ref)
-            if info is not None and info[0] == table and info[1] < seq:
-                phantom.append(ref)
-        causes.extend((ref, "R4", None) for ref in phantom)
+        return [(ref, "R2", None) for ref in refs if ref in members]
+    if kind == "msg_deliver":
+        msg_ref = payload.get("message")
+        return [(msg_ref, "R2", None)] if isinstance(msg_ref, str) and msg_ref in members else []
+    if kind == "tool_result":
+        return [
+            (ref, "R2", None)
+            for ref in payload.get("derived_from", [])
+            if isinstance(ref, str) and ref in members
+        ]
+    if kind != "predicate_read":
+        return []
+    causes: list[tuple[str, str, str | None]] = [
+        (ref, "R4", None)
+        for ref in payload.get("result_versions", [])
+        if isinstance(ref, str) and ref in members
+    ]
+    table, predicate, mutable = (
+        payload.get("table"),
+        payload.get("predicate"),
+        payload.get("mutable_fields"),
+    )
+    seq = _integer(event.get("seq"))
+    if (
+        not isinstance(table, str)
+        or not isinstance(predicate, dict)
+        or not isinstance(mutable, list)
+        or seq is None
+    ):
         return causes
-    return []
-
-
-def _best_input_candidate(causes: list[InputCause]) -> InputCause:
-    rule_order = {"R2": 1, "R4": 3}
-    return min(causes, key=lambda item: (rule_order.get(item[1], 99), item[0], item[2] or ""))
+    fields = predicate.get("fields")
+    if not isinstance(fields, list):
+        return causes
+    for ref in members:
+        if not ref.startswith("version:"):
+            continue
+        meta = info.get(ref)
+        if meta is None or meta.table != table or (meta.seq is not None and meta.seq >= seq):
+            continue
+        if meta.op in {"create", "delete"} or set(fields).intersection(mutable):
+            causes.append((ref, "R4", None))
+    return causes
 
 
 def _output_cause(
-    task: str,
     event: JsonObject,
     events: list[JsonObject],
     members: dict[str, Attribution],
-    version_info: dict[str, tuple[str, int]],
+    info: dict[str, VersionInfo],
+    tainted_inputs: set[int],
     fault_only: set[str],
     task_roots: set[str],
-) -> InputCause | None:
+) -> tuple[str, str, str | None] | None:
+    task = _task_ref(event)
+    seq = _integer(event.get("seq"))
+    if task is None or seq is None:
+        return None
     if task in fault_only or task in task_roots:
         return (task, "R3", None)
-    output_seq = _integer(event.get("seq"))
-    if output_seq is None:
-        return None
-    candidates: list[tuple[int, InputCause]] = []
-    for candidate_event in events:
-        if _task_ref(candidate_event) != task or candidate_event.get("kind") not in _INPUT_KINDS:
+    candidates: list[tuple[int, tuple[str, str, str | None]]] = []
+    for prior in events:
+        if _task_ref(prior) != task or _integer(prior.get("seq")) not in tainted_inputs:
             continue
-        candidate_seq = _integer(candidate_event.get("seq"))
-        if candidate_seq is None or candidate_seq >= output_seq:
-            continue
-        for cause in _input_causes(candidate_event, members, version_info):
-            candidates.append((candidate_seq, cause))
+        prior_seq = _integer(prior.get("seq"))
+        if prior_seq is not None and prior_seq < seq:
+            causes = _input_causes(prior, members, info, events)
+            if causes:
+                candidates.extend((prior_seq, cause) for cause in causes)
     if not candidates:
         return None
-    _, cause = min(
-        candidates,
-        key=lambda item: (
-            item[0],
-            {"R2": 1, "R4": 3}.get(item[1][1], 99),
-            item[1][0],
-        ),
-    )
-    return cause
+    return min(candidates, key=lambda x: (x[0], _cause_rank(x[1])))[1]
+
+
+def _cause_rank(cause: tuple[str, str, str | None]) -> tuple[int, str, str]:
+    return ({"R2": 1, "R4": 3}.get(cause[1], 99), cause[0], cause[2] or "")
 
 
 def _add_member(members: dict[str, Attribution], ref: str, candidate: Attribution) -> bool:
@@ -250,43 +256,41 @@ def _add_member(members: dict[str, Attribution], ref: str, candidate: Attributio
     if current is None or candidate.rank() < current.rank():
         members[ref] = candidate
         return True
-    if candidate.fault_only and not current.fault_only:
-        members[ref] = Attribution(
-            current.rule,
-            current.via_from,
-            current.via_seq,
-            current.refinement,
-            True,
-        )
-        return True
     return False
 
 
+def _set_fault_only(members: dict[str, Attribution], ref: str) -> bool:
+    current = members.get(ref)
+    if current is None or current.fault_only:
+        return False
+    members[ref] = Attribution(
+        current.rule, current.via_from, current.via_seq, current.refinement, True
+    )
+    return True
+
+
 def _task_ref(event: JsonObject) -> str | None:
-    task_id = event.get("task_id")
-    if isinstance(task_id, str):
-        return f"task:{task_id}"
+    value = event.get("task_id")
+    if isinstance(value, str):
+        return f"task:{value}"
     payload = event.get("payload")
-    if isinstance(payload, dict) and isinstance(payload.get("task"), str):
-        value = payload["task"]
+    value = payload.get("task") if isinstance(payload, dict) else None
+    if isinstance(value, str):
         return value if value.startswith("task:") else f"task:{value}"
     return None
 
 
 def _product_ref(event: JsonObject) -> str | None:
     payload = event.get("payload")
-    if not isinstance(payload, dict):
-        return None
-    kind = event.get("kind")
-    if not isinstance(kind, str):
-        return None
-    field = {
+    fields: dict[str, str] = {
         "write": "version",
         "msg_send": "message",
         "effect_submit": "effect",
         "spawn": "child_task",
-    }.get(kind)
-    value = payload.get(field) if field is not None else None
+    }
+    kind = event.get("kind")
+    field = fields.get(kind) if isinstance(kind, str) else None
+    value = payload.get(field) if isinstance(payload, dict) and field else None
     return value if isinstance(value, str) else None
 
 

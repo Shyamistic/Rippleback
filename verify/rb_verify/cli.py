@@ -43,6 +43,7 @@ def main(argv: list[str] | None = None) -> int:
         bank_statement=bank_statement,
         run_twin=args.twin,
         strict_warnings=args.strict_warnings,
+        witness_pubkey=args.witness_pubkey,
     )
     _print_report(report)
     if args.json_report is not None:
@@ -59,6 +60,9 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("bundle", help="export bundle ZIP")
     parser.add_argument("--pubkey", required=True, help="base64 raw Ed25519 key or key file")
     parser.add_argument("--witness", help="witness checkpoint URL")
+    parser.add_argument(
+        "--witness-pubkey", help="pinned base64 raw Ed25519 witness key or key file"
+    )
     parser.add_argument("--bank-statement", type=Path, help="external bank statement JSON")
     parser.add_argument("--twin", action="store_true", help="run the optional twin check")
     parser.add_argument("--json", dest="json_report", type=Path, help="write the JSON report")

@@ -18,7 +18,7 @@ def test_all_closure_examples_match_contract_vectors() -> None:
         )
     )
     for example in fixture["examples"]:
-        result = closure(example["roots"], example["log"])
+        result = closure(example["roots"], example["log"], example.get("versions", []))
         expected = {
             member["ref"]: (
                 member["rule"],

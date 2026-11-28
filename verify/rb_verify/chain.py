@@ -5,8 +5,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+
 from .bundle import Bundle, BundleError
-from .canonical import sha256_bytes, sha256_jcs
+from .canonical import decode_base64, sha256_bytes, sha256_jcs
 from .models import CheckResult, JsonObject
 
 ZERO_HASH = "0" * 64
@@ -19,7 +22,10 @@ class ChainView:
 
 
 def check_chain(
-    bundle: Bundle, receipt: JsonObject, checkpoints: list[JsonObject]
+    bundle: Bundle,
+    receipt: JsonObject,
+    checkpoints: list[JsonObject],
+    witness_pubkey: str | None = None,
 ) -> tuple[CheckResult, ChainView]:
     """Validate event order, payload hashes, chain hashes and witness observations."""
     try:
@@ -124,9 +130,18 @@ def check_chain(
             "E_CHAIN_BROKEN", "receipt head hash does not match the recomputed head"
         ), ChainView(events, hashes)
 
-    witness_error = _witness_error(bundle, receipt, checkpoints, hashes, from_seq, to_seq)
+    witness_error = _witness_error(
+        bundle, receipt, checkpoints, hashes, from_seq, to_seq, witness_pubkey
+    )
     if witness_error is not None:
-        return _failure("E_WITNESS_MISMATCH", witness_error), ChainView(events, hashes)
+        witness_code = (
+            "E_WITNESS_KEY_MISMATCH"
+            if "key mismatch" in witness_error
+            else "E_WITNESS_SIGNATURE_INVALID"
+            if "signature invalid" in witness_error
+            else "E_WITNESS_MISMATCH"
+        )
+        return _failure(witness_code, witness_error), ChainView(events, hashes)
     if not checkpoints:
         return (
             CheckResult(1, "chain", "warn", f"{len(events)} events; no witness checkpoints"),
@@ -147,6 +162,7 @@ def _witness_error(
     hashes: dict[int, str],
     from_seq: int,
     to_seq: int,
+    witness_pubkey: str | None = None,
 ) -> str | None:
     receipt_checkpoints = receipt.get("witness_checkpoints")
     if isinstance(receipt_checkpoints, list) and checkpoints:
@@ -165,7 +181,31 @@ def _witness_error(
             return f"checkpoint gateway differs at seq {seq}"
         if checkpoint.get("head_hash") != hashes[seq]:
             return f"checkpoint head differs at seq {seq}"
+        if witness_pubkey is not None:
+            try:
+                pinned = _read_witness_key(witness_pubkey)
+                supplied = decode_base64(str(checkpoint.get("witness_public_key")))
+                receipt_signature = receipt.get("signature", {})
+                receipt_key = (
+                    decode_base64(str(receipt_signature.get("public_key")))
+                    if isinstance(receipt_signature, dict)
+                    else b""
+                )
+                if supplied != pinned or supplied == receipt_key:
+                    return f"witness key mismatch at seq {seq}"
+                signature = decode_base64(str(checkpoint.get("signature")))
+                unsigned = dict(checkpoint)
+                unsigned.pop("signature", None)
+                Ed25519PublicKey.from_public_bytes(pinned).verify(signature, _jcs_event(unsigned))
+            except (ValueError, TypeError, InvalidSignature, UnicodeError):
+                return f"witness signature invalid at seq {seq}"
     return None
+
+
+def _read_witness_key(argument: str) -> bytes:
+    path = __import__("pathlib").Path(argument)
+    value = path.read_text(encoding="ascii").strip() if path.is_file() else argument.strip()
+    return decode_base64(value)
 
 
 def _check_out_of_line_payload(bundle: Bundle, event: JsonObject) -> bool:

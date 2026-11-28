@@ -1,4 +1,4 @@
-"""Evaluate the declarative invariant vocabulary in bundle.md."""
+"""Evaluate the five declarative invariant kinds in bundle.md."""
 
 from __future__ import annotations
 
@@ -20,24 +20,21 @@ def build_state(version_lines: list[JsonObject]) -> State:
     errors: list[str] = []
     latest: dict[str, JsonObject] = {}
     for version in version_lines:
-        version_id = version.get("version_id")
-        record_key = version.get("record_key")
-        value = version.get("value")
-        value_hash = version.get("value_hash")
+        version_id, value_hash = version.get("version_id"), version.get("value_hash")
         if not isinstance(version_id, str) or not isinstance(value_hash, str):
             errors.append("a version is missing version_id or value_hash")
             continue
-        if sha256_jcs(value) != value_hash:
+        if sha256_jcs(version.get("value")) != value_hash:
             errors.append(f"value hash mismatch for {version_id}")
-        status = version.get("status")
-        if status in {"live", "rederived"} and isinstance(record_key, str):
-            prior = latest.get(record_key)
-            if prior is None or _sequence(version) >= _sequence(prior):
-                latest[record_key] = version
+        if version.get("status") in {"live", "rederived"} and isinstance(
+            version.get("record_key"), str
+        ):
+            old = latest.get(version["record_key"])
+            if old is None or _seq(version) >= _seq(old):
+                latest[version["record_key"]] = version
     rows: dict[str, list[JsonObject]] = {}
     for version in latest.values():
-        table = version.get("table")
-        value = version.get("value")
+        table, value = version.get("table"), version.get("value")
         if isinstance(table, str) and isinstance(value, dict):
             row = dict(value)
             row["__record_key"] = version.get("record_key")
@@ -48,153 +45,117 @@ def build_state(version_lines: list[JsonObject]) -> State:
 
 def evaluate(definition: JsonObject, rows: dict[str, list[JsonObject]]) -> tuple[str, str]:
     kind = definition.get("kind")
-    if kind == "join_equality":
-        return _join_equality(definition, rows)
+    if kind in {"join_equality", "bound"}:
+        return _joined(definition, rows, kind == "join_equality")
     if kind == "sum_equality":
-        return _sum_equality(definition, rows)
+        return _sum(definition, rows)
     if kind == "uniqueness":
-        return _uniqueness(definition, rows)
-    if kind == "bound":
-        return _bound(definition, rows)
+        table, fields = definition.get("table"), definition.get("fields")
+        if not isinstance(table, str) or not isinstance(fields, list):
+            return "fail", "invalid uniqueness definition"
+        seen: set[str] = set()
+        for row in rows.get(table, []):
+            key = sha256_jcs([row.get(field) for field in fields])
+            if key in seen:
+                return "fail", f"duplicate {table} key"
+            seen.add(key)
+        return "pass", f"{len(seen)} unique rows checked"
     if kind == "existence":
-        return _existence(definition, rows)
+        source, required = definition.get("source"), definition.get("required")
+        if not isinstance(source, dict) or not isinstance(required, dict):
+            return "fail", "invalid existence definition"
+        required_field = required.get("field")
+        required_table = required.get("table")
+        source_field = source.get("field")
+        source_table = source.get("table")
+        if not all(
+            isinstance(value, str)
+            for value in (required_field, required_table, source_field, source_table)
+        ):
+            return "fail", "invalid existence columns"
+        values = {row.get(str(required_field)) for row in rows.get(str(required_table), [])}
+        for row in rows.get(str(source_table), []):
+            value = row.get(str(source_field))
+            if isinstance(value, (dict, list)) or value not in values:
+                return "fail", "required value is absent"
+        return "pass", "all source values exist"
     return "fail", f"unsupported invariant kind: {kind!r}"
 
 
-def _join_equality(definition: JsonObject, rows: dict[str, list[JsonObject]]) -> tuple[str, str]:
-    left = definition.get("left")
-    right = definition.get("right")
-    joins = definition.get("join")
+def _joined(
+    definition: JsonObject, rows: dict[str, list[JsonObject]], equality: bool
+) -> tuple[str, str]:
+    left, right, joins = definition.get("left"), definition.get("right"), definition.get("join")
     if not isinstance(left, dict) or not isinstance(right, dict) or not isinstance(joins, list):
-        return "fail", "join_equality definition is incomplete"
-    left_table, left_field = left.get("table"), left.get("field")
-    right_table, right_field = right.get("table"), right.get("field")
-    if (
-        not isinstance(left_table, str)
-        or not isinstance(left_field, str)
-        or not isinstance(right_table, str)
-        or not isinstance(right_field, str)
+        return "fail", "invalid joined invariant definition"
+    left_table, right_table = left.get("table"), right.get("table")
+    left_field, right_field = left.get("field"), right.get("field")
+    if not all(
+        isinstance(value, str) for value in (left_table, right_table, left_field, right_field)
     ):
-        return "fail", "join_equality fields are invalid"
-    right_rows = rows.get(right_table, [])
-    for left_row in rows.get(left_table, []):
-        matches = [
-            right_row for right_row in right_rows if _join_matches(left_row, right_row, joins)
-        ]
-        if not matches:
-            return "fail", f"no matching {right_table} row for {left_row.get('__record_key')}"
-        if not any(left_row.get(left_field) == right_row.get(right_field) for right_row in matches):
-            return "fail", f"{left_field} disagrees for {left_row.get('__record_key')}"
-    return "pass", f"{len(rows.get(left_table, []))} rows checked"
+        return "fail", "invalid joined columns"
+    for lrow in rows.get(str(left_table), []):
+        matches = [r for r in rows.get(str(right_table), []) if _matches(lrow, r, joins)]
+        for rrow in matches:
+            lv, rv = lrow.get(str(left_field)), rrow.get(str(right_field))
+            if equality and lv != rv:
+                return "fail", "joined values differ"
+            if not equality:
+                op = definition.get("operator")
+                if op == "==" and lv != rv:
+                    return "fail", "bound equality failed"
+                if op in {"<", "<=", ">", ">="} and (
+                    not _number(lv) or not _number(rv) or not _compare(lv, rv, op)
+                ):
+                    return "fail", "bound comparison failed"
+    return "pass", "all matching rows satisfy invariant"
 
 
-def _join_matches(left: JsonObject, right: JsonObject, joins: list[Any]) -> bool:
+def _matches(left: JsonObject, right: JsonObject, joins: list[Any]) -> bool:
     for pair in joins:
-        if not isinstance(pair, list) or len(pair) != 2:
+        if (
+            not isinstance(pair, list)
+            or len(pair) != 2
+            or not all(isinstance(x, str) for x in pair)
+        ):
             return False
-        left_path, right_path = pair
-        if not isinstance(left_path, str) or not isinstance(right_path, str):
-            return False
-        left_field = left_path.split(".", 1)[-1]
-        right_field = right_path.split(".", 1)[-1]
-        if left.get(left_field) != right.get(right_field):
+        if left.get(pair[0].split(".", 1)[-1]) != right.get(pair[1].split(".", 1)[-1]):
             return False
     return True
 
 
-def _sum_equality(definition: JsonObject, rows: dict[str, list[JsonObject]]) -> tuple[str, str]:
-    left = definition.get("left")
-    right = definition.get("right")
-    if not isinstance(left, dict) or not isinstance(right, dict):
-        return "fail", "sum_equality definition is incomplete"
-    left_sum = _sum_field(left, rows)
-    right_sum = _sum_field(right, rows)
-    if left_sum is None or right_sum is None:
-        return "fail", "sum_equality contains a non-numeric value"
-    if left_sum != right_sum:
-        return "fail", f"sums differ: {left_sum} != {right_sum}"
-    return "pass", f"sums equal at {left_sum}"
+def _sum(definition: JsonObject, rows: dict[str, list[JsonObject]]) -> tuple[str, str]:
+    values: list[int] = []
+    for side in (definition.get("left"), definition.get("right")):
+        if not isinstance(side, dict):
+            return "fail", "invalid sum definition"
+        total = 0
+        table, field = side.get("table"), side.get("field")
+        if not isinstance(table, str) or not isinstance(field, str):
+            return "fail", "invalid sum columns"
+        for row in rows.get(table, []):
+            value = row.get(field, 0)
+            if not isinstance(value, int) or isinstance(value, bool):
+                return "fail", "sum contains a non-integer value"
+            total += value
+        values.append(total)
+    return (
+        ("pass", f"sums equal at {values[0]}")
+        if values[0] == values[1]
+        else ("fail", "sums differ")
+    )
 
 
-def _sum_field(spec: JsonObject, rows: dict[str, list[JsonObject]]) -> int | float | None:
-    table, field = spec.get("table"), spec.get("field")
-    if not isinstance(table, str) or not isinstance(field, str):
-        return None
-    total: int | float = 0
-    for row in rows.get(table, []):
-        value = row.get(field, 0)
-        if not isinstance(value, (int, float)) or isinstance(value, bool):
-            return None
-        total += value
-    return total
+def _number(value: Any) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
-def _uniqueness(definition: JsonObject, rows: dict[str, list[JsonObject]]) -> tuple[str, str]:
-    table = definition.get("table")
-    fields = definition.get("fields")
-    if not isinstance(table, str):
-        return "fail", "uniqueness table is missing"
-    if isinstance(fields, str):
-        fields = [fields]
-    if not isinstance(fields, list) or not all(isinstance(field, str) for field in fields):
-        return "fail", "uniqueness fields are invalid"
-    seen: set[tuple[Any, ...]] = set()
-    for row in rows.get(table, []):
-        key = tuple(row.get(field) for field in fields)
-        if key in seen:
-            return "fail", f"duplicate {table} key {key!r}"
-        seen.add(key)
-    return "pass", f"{len(seen)} unique rows checked"
+def _compare(left: Any, right: Any, operator: str) -> bool:
+    return bool(
+        {"<": left < right, "<=": left <= right, ">": left > right, ">=": left >= right}[operator]
+    )
 
 
-def _bound(definition: JsonObject, rows: dict[str, list[JsonObject]]) -> tuple[str, str]:
-    table, field = definition.get("table"), definition.get("field")
-    if not isinstance(table, str) or not isinstance(field, str):
-        return "fail", "bound fields are invalid"
-    lower = _number(definition, "min", "minimum", "lower")
-    upper = _number(definition, "max", "maximum", "upper")
-    for row in rows.get(table, []):
-        value = row.get(field)
-        if not isinstance(value, (int, float)) or isinstance(value, bool):
-            return "fail", f"{table}.{field} is not numeric"
-        if lower is not None and value < lower:
-            return "fail", f"{table}.{field} is below {lower}"
-        if upper is not None and value > upper:
-            return "fail", f"{table}.{field} is above {upper}"
-    return "pass", f"{len(rows.get(table, []))} values within bounds"
-
-
-def _number(definition: JsonObject, *names: str) -> float | int | None:
-    for name in names:
-        value = definition.get(name)
-        if isinstance(value, (int, float)) and not isinstance(value, bool):
-            return value
-    return None
-
-
-def _existence(definition: JsonObject, rows: dict[str, list[JsonObject]]) -> tuple[str, str]:
-    table = definition.get("table")
-    if not isinstance(table, str):
-        return "fail", "existence table is missing"
-    candidates = rows.get(table, [])
-    record_key = definition.get("record_key")
-    if isinstance(record_key, str):
-        found = any(row.get("__record_key") == record_key for row in candidates)
-    else:
-        field, expected = definition.get("field"), definition.get("value")
-        if isinstance(field, str):
-            found = any(row.get(field) == expected for row in candidates)
-        else:
-            where = definition.get("where")
-            if isinstance(where, dict):
-                found = any(
-                    all(row.get(key) == value for key, value in where.items()) for row in candidates
-                )
-            else:
-                found = bool(candidates)
-    return ("pass", "required row exists") if found else ("fail", "required row is absent")
-
-
-def _sequence(version: JsonObject) -> int:
+def _seq(version: JsonObject) -> int:
     value = version.get("seq_no")
     return value if isinstance(value, int) else 0

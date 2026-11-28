@@ -172,7 +172,7 @@ def _version(
         "writer_event_seq": seq_no,
         "status": status,
         "rederived_from": None,
-        "epoch": 0 if status == "superseded" else 1,
+        "epoch": 1 if seq_no >= 20 else 0,
     }
 
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from decimal import ROUND_CEILING, Decimal
 from pathlib import Path
 from typing import Literal
 
@@ -26,6 +27,7 @@ def verify_bundle(
     bank_statement: JsonObject | None = None,
     run_twin: bool = False,
     strict_warnings: bool = False,
+    witness_pubkey: str | None = None,
 ) -> VerificationReport:
     """Verify a loaded bundle without consulting a gateway or project package."""
     try:
@@ -38,12 +40,12 @@ def verify_bundle(
         if witness is not None
         else _json_lines_optional(bundle, "witness/checkpoints.jsonl")
     )
-    chain_result, chain_view = check_chain(bundle, receipt, checkpoints)
-    if chain_result.result == "warn":
-        warnings.append(chain_result.detail)
+    chain_result, chain_view = check_chain(bundle, receipt, checkpoints, witness_pubkey)
+    if checkpoints and witness_pubkey is None:
+        warnings.append("witness key not pinned")
 
     signature_result = check_signature(bundle, receipt, cli_pubkey)
-    closure_result = _check_closure(receipt, chain_view)
+    closure_result = _check_closure(bundle, receipt, chain_view)
     merkle_result = _check_clean_set(bundle, receipt)
     accounting_result = _check_accounting(receipt)
     bank_result = _check_bank(bundle, receipt, chain_view, bank_statement)
@@ -73,7 +75,7 @@ def verify_bundle(
     )
 
 
-def _check_closure(receipt: JsonObject, chain_view: ChainView) -> CheckResult:
+def _check_closure(bundle: Bundle, receipt: JsonObject, chain_view: ChainView) -> CheckResult:
     roots = receipt.get("roots")
     damage_set = receipt.get("damage_set")
     if not isinstance(roots, list) or not isinstance(damage_set, dict):
@@ -84,7 +86,19 @@ def _check_closure(receipt: JsonObject, chain_view: ChainView) -> CheckResult:
     for item in roots:
         if isinstance(item, dict) and isinstance(item.get("ref"), str):
             root_refs.append(item["ref"])
-    expected = closure(root_refs, chain_view.events)
+    repair_epoch = receipt.get("repair_epoch")
+    if not isinstance(repair_epoch, int):
+        return CheckResult(3, "closure", "fail", "repair_epoch is missing", "E_SOUNDNESS_MISMATCH")
+    events = [
+        event
+        for event in chain_view.events
+        if (event.get("epoch", 0) if isinstance(event.get("epoch", 0), int) else 0) < repair_epoch
+    ]
+    try:
+        versions = bundle.json_lines("state/versions.jsonl")
+    except BundleError as exc:
+        return CheckResult(3, "closure", "fail", exc.detail, exc.code)
+    expected = closure(root_refs, events, versions)
     members = damage_set.get("members")
     if not isinstance(members, list):
         return CheckResult(
@@ -131,6 +145,52 @@ def _check_closure(receipt: JsonObject, chain_view: ChainView) -> CheckResult:
             detail,
             "E_DAMAGE_SET_MISMATCH",
             {"extra": extra, "missing": missing, "wrong": wrong},
+        )
+    soundness = receipt.get("soundness")
+    if not isinstance(soundness, dict):
+        return CheckResult(
+            3, "closure", "fail", "soundness block is missing", "E_SOUNDNESS_MISMATCH"
+        )
+    added = sorted(
+        item["ref"]
+        for item in roots
+        if isinstance(item, dict)
+        and item.get("named_by") == "repair_extension"
+        and isinstance(item.get("ref"), str)
+    )
+    channels = receipt.get("unmediated_channels", [])
+    observed_unmediated = (
+        any(isinstance(item, dict) and item.get("observed") is True for item in channels)
+        if isinstance(channels, list)
+        else False
+    )
+    extends = [
+        event
+        for event in chain_view.events
+        if event.get("kind") == "repair_step"
+        and isinstance(event.get("payload"), dict)
+        and event["payload"].get("step") == "extend"
+        and isinstance(event["payload"].get("round"), int)
+    ]
+    rounds = max((event["payload"]["round"] for event in extends), default=0)
+    targets = sorted(
+        event["payload"].get("target")
+        for event in extends
+        if isinstance(event["payload"].get("target"), str)
+    )
+    if (
+        soundness.get("class") != ("unclaimed" if observed_unmediated else "commission")
+        or soundness.get("r5_fired") != bool(added)
+        or sorted(soundness.get("r5_added_roots", [])) != added
+        or soundness.get("r5_rounds") != rounds
+        or targets != added
+    ):
+        return CheckResult(
+            3,
+            "closure",
+            "fail",
+            "receipt soundness disagrees with roots and log",
+            "E_SOUNDNESS_MISMATCH",
         )
     return CheckResult(3, "closure", "pass", f"closure matches {len(expected.members)} members")
 
@@ -189,7 +249,23 @@ def _check_clean_set(bundle: Bundle, receipt: JsonObject) -> CheckResult:
             4, "clean_set", "fail", "clean Merkle root disagrees with receipt", "E_MERKLE_MISMATCH"
         )
     member_refs = {item.get("ref") for item in damage.get("members", []) if isinstance(item, dict)}
-    contaminated = [version_id for _, version_id, _ in before_keys if version_id in member_refs]
+    damaged_keys = {
+        line.get("record_key")
+        for line in bundle.json_lines("state/versions.jsonl")
+        if line.get("version_id") in member_refs
+    }
+    repair_created_keys = {
+        line.get("record_key")
+        for line in bundle.json_lines("state/versions.jsonl")
+        if isinstance(line.get("epoch"), int) and line["epoch"] >= 1
+    }
+    contaminated = [
+        record_key
+        for record_key, version_id, _ in before_keys
+        if version_id in member_refs
+        or record_key in damaged_keys
+        or record_key in repair_created_keys
+    ]
     if contaminated:
         return CheckResult(
             4,
@@ -374,12 +450,44 @@ def _check_bank(
             6, "bank", "fail", "bank statement or receipt effects are missing", "E_BANK_MISMATCH"
         )
     submitted: dict[str, JsonObject] = {}
+    duplicate_keys: set[str] = set()
     for event in chain_view.events:
         if event.get("kind") != "effect_submit":
             continue
         payload = event.get("payload")
         if isinstance(payload, dict) and isinstance(payload.get("idempotency_key"), str):
-            submitted[payload["idempotency_key"]] = payload
+            key = payload["idempotency_key"]
+            if key in submitted:
+                duplicate_keys.add(key)
+            submitted[key] = payload
+    if duplicate_keys:
+        return CheckResult(
+            6, "bank", "fail", "duplicate effect idempotency key", "E_IDEMPOTENCY_KEY"
+        )
+    redo_tasks: set[str] = set()
+    for event in chain_view.events:
+        if event.get("kind") == "repair_step" and isinstance(event.get("payload"), dict):
+            payload = event["payload"]
+            if payload.get("step") == "redo_task" and isinstance(payload.get("redo_task"), str):
+                redo_tasks.add(payload["redo_task"])
+    redo_ordinals: dict[str, int] = {}
+    for event in chain_view.events:
+        if event.get("kind") != "effect_submit" or not isinstance(event.get("task_id"), str):
+            continue
+        task_ref = f"task:{event['task_id']}"
+        payload = event.get("payload")
+        if task_ref in redo_tasks and isinstance(payload, dict):
+            key = payload.get("idempotency_key")
+            redo_ordinals[task_ref] = redo_ordinals.get(task_ref, 0) + 1
+            expected_key = f"rb-repair:{receipt.get('incident_id')}:{receipt.get('repair_epoch')}:{task_ref[5:]}:{redo_ordinals[task_ref]}"
+            if key != expected_key:
+                return CheckResult(
+                    6,
+                    "bank",
+                    "fail",
+                    f"wrong redo idempotency key for {task_ref}",
+                    "E_IDEMPOTENCY_KEY",
+                )
     for effect in effects:
         if not isinstance(effect, dict):
             return CheckResult(6, "bank", "fail", "invalid receipt effect", "E_BANK_MISMATCH")
@@ -412,6 +520,7 @@ def _check_bank(
             )
         compensation_ref = effect.get("compensating_external_ref")
         if isinstance(compensation_ref, str):
+            expected_comp_key = f"rb-comp:{receipt.get('incident_id')}:{receipt.get('repair_epoch')}:{str(effect.get('ref', ''))[7:]}"
             compensation = next(
                 (
                     entry
@@ -420,13 +529,17 @@ def _check_bank(
                 ),
                 None,
             )
-            if compensation is None or compensation.get("refund_of") != external_ref:
+            if (
+                compensation is None
+                or compensation.get("refund_of") != external_ref
+                or compensation.get("idempotency_key") != expected_comp_key
+            ):
                 return CheckResult(
                     6,
                     "bank",
                     "fail",
-                    f"missing compensation for {external_ref}",
-                    "E_COMPENSATION_MISSING",
+                    f"missing or wrongly keyed compensation for {external_ref}",
+                    "E_COMPENSATION_MISSING" if compensation is None else "E_IDEMPOTENCY_KEY",
                 )
     for entry in entries:
         if isinstance(entry, dict) and entry.get("kind") == "payout":
@@ -524,33 +637,109 @@ def _check_twin(bundle: Bundle, receipt: JsonObject, run_twin: bool) -> CheckRes
     except BundleError as exc:
         return CheckResult(8, "twin", "fail", exc.detail, "E_TWIN_MISMATCH")
     repaired = {
-        line["record_key"]: line.get("value_hash")
+        line["record_key"]: line
         for line in repaired_lines
         if isinstance(line.get("record_key"), str)
     }
     twin = {
-        line["record_key"]: line.get("value_hash")
-        for line in twin_lines
-        if isinstance(line.get("record_key"), str)
+        line["record_key"]: line for line in twin_lines if isinstance(line.get("record_key"), str)
     }
-    differences = sorted(
-        key for key in set(repaired) | set(twin) if repaired.get(key) != twin.get(key)
-    )
     comparison = manifest.get("comparison")
-    if comparison == "exact" and differences:
+    if comparison not in {"exact", "distributional"}:
+        return CheckResult(8, "twin", "fail", "invalid twin comparison", "E_TWIN_MISMATCH")
+    fields = manifest.get("compare_fields", {})
+    differences: list[str] = []
+    classes: dict[str, str] = {}
+    clean_keys = {line.get("record_key") for line in bundle.json_lines("state/clean_after.jsonl")}
+    restored = receipt.get("restored_versions", [])
+    restored_keys = {
+        item.get("record_key")
+        for item in restored
+        if isinstance(item, dict) and item.get("mode") in {"restore", "tombstone"}
+    }
+    rederived_keys = {
+        item.get("record_key")
+        for item in restored
+        if isinstance(item, dict) and item.get("mode") == "rederive"
+    }
+    for key in sorted(set(repaired) | set(twin)):
+        cls = (
+            "clean"
+            if key in clean_keys
+            else "restored"
+            if key in restored_keys
+            else "rederived"
+            if key in rederived_keys
+            else "twin_only"
+        )
+        classes[key] = cls
+        left, right = repaired.get(key), twin.get(key)
+        if comparison == "distributional" and cls in {"rederived", "twin_only"}:
+            table = (left or right or {}).get("table")
+            selected = fields.get(table, []) if isinstance(fields, dict) else []
+            lv = (
+                {
+                    field: (left or {}).get("value", {}).get(field)
+                    if isinstance(field, str)
+                    else None
+                    for field in selected
+                }
+                if isinstance(selected, list)
+                else (left or {}).get("value")
+            )
+            rv = (
+                {
+                    field: (right or {}).get("value", {}).get(field)
+                    if isinstance(field, str)
+                    else None
+                    for field in selected
+                }
+                if isinstance(selected, list)
+                else (right or {}).get("value")
+            )
+            differs = sha256_jcs(lv) != sha256_jcs(rv)
+        else:
+            differs = (left or {}).get("value_hash") != (right or {}).get("value_hash")
+        if differs:
+            differences.append(key)
+    if comparison == "exact":
+        allowed = 0
+        n = len(set(repaired) | set(twin))
+    else:
+        if manifest.get("llm_replay_cache") is not True:
+            return CheckResult(8, "twin", "skipped", "distributional twin has no replay cache")
+        p = manifest.get("self_disagreement")
+        if not isinstance(p, (int, float)) or isinstance(p, bool):
+            return CheckResult(
+                8, "twin", "fail", "distributional twin has no self_disagreement", "E_TWIN_MISMATCH"
+            )
+        p_decimal = Decimal(str(p))
+        n = sum(cls in {"rederived", "twin_only"} for cls in classes.values())
+        allowed = max(
+            0,
+            int(
+                (Decimal(n) * p_decimal / Decimal("0.05")).to_integral_value(rounding=ROUND_CEILING)
+            )
+            - 1,
+        )
+        if any(classes[key] in {"clean", "restored"} for key in differences):
+            allowed = -1
+    receipt_twin = receipt.get("twin")
+    if not isinstance(receipt_twin, dict) or receipt_twin.get("differing_record_keys") != len(
+        differences
+    ):
+        return CheckResult(8, "twin", "fail", "receipt twin counts disagree", "E_TWIN_MISMATCH")
+    if len(differences) > allowed:
         return CheckResult(
             8,
             "twin",
             "fail",
-            f"{len(differences)} twin differences",
+            f"{len(differences)} twin differences exceed tolerance {allowed}",
             "E_TWIN_MISMATCH",
             {"differences": differences},
         )
-    receipt_twin = receipt.get("twin")
-    if not isinstance(receipt_twin, dict):
-        return CheckResult(8, "twin", "fail", "receipt has no twin comparison", "E_TWIN_MISMATCH")
-    if receipt_twin.get("differing_record_keys") != len(differences):
-        return CheckResult(8, "twin", "fail", "receipt twin counts disagree", "E_TWIN_MISMATCH")
+    if comparison == "distributional" and allowed >= n:
+        return CheckResult(8, "twin", "warn", "tolerance admits every rederived key")
     return CheckResult(8, "twin", "pass", f"twin comparison has {len(differences)} differences")
 
 
@@ -582,6 +771,7 @@ def load_and_verify(
     bank_statement: JsonObject | None = None,
     run_twin: bool = False,
     strict_warnings: bool = False,
+    witness_pubkey: str | None = None,
 ) -> VerificationReport:
     try:
         bundle = Bundle.load(Path(path))
@@ -594,4 +784,5 @@ def load_and_verify(
         bank_statement=bank_statement,
         run_twin=run_twin,
         strict_warnings=strict_warnings,
+        witness_pubkey=witness_pubkey,
     )
