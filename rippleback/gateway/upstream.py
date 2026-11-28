@@ -10,6 +10,9 @@ Each client lives in its own owner task inside the pool's task group, because th
 hold task groups that must be entered and exited on one task. Transport failures are turned into
 HTTP 503 responses before they reach the SDK, so an unreachable tool server fails one call with
 RB_UPSTREAM_UNAVAILABLE instead of tearing the client down.
+
+When the connection speaks 2026-07-28, `tools/call` goes out as one POST through
+`ModernCaller` on the same HTTP client (modern_call.py); listing and older revisions use the SDK.
 """
 
 from __future__ import annotations
@@ -26,10 +29,19 @@ import mcp_types as types
 from anyio.abc import TaskGroup, TaskStatus
 from mcp import Client, MCPError
 from mcp.client.streamable_http import streamable_http_client
-from mcp_types import CONNECTION_CLOSED, INVALID_PARAMS, METHOD_NOT_FOUND, RequestParamsMeta
+from mcp.shared.inbound import x_mcp_header_map
+from mcp_types import (
+    CONNECTION_CLOSED,
+    HEADER_MISMATCH,
+    INVALID_PARAMS,
+    METHOD_NOT_FOUND,
+    RequestParamsMeta,
+)
+from mcp_types.version import MODERN_PROTOCOL_VERSIONS
 from pydantic import ValidationError
 
 from .errors import ErrorCode
+from .modern_call import ModernCaller, NoResponse
 from .registry import ToolRegistry
 
 logger = logging.getLogger(__name__)
@@ -87,11 +99,20 @@ def _default_transport(_: UpstreamConfig) -> httpx2.AsyncBaseTransport:
 _ERRORS = (Exception,)
 
 
+def _rpc_error(name: str, error: object) -> UpstreamError:
+    code = error.get("code") if isinstance(error, dict) else None
+    message = error.get("message") if isinstance(error, dict) else None
+    mapped = ErrorCode.INVALID if code in (INVALID_PARAMS, METHOD_NOT_FOUND) else None
+    return UpstreamError(f"{name}: {message or 'error'}", mapped or ErrorCode.UPSTREAM_UNAVAILABLE)
+
+
 class Upstream:
     def __init__(self, config: UpstreamConfig, transport_factory: TransportFactory | None) -> None:
         self.config = config
         self._factory = transport_factory or _default_transport
         self._client: Client | None = None
+        self._modern: ModernCaller | None = None
+        self._header_maps: dict[str, dict[tuple[str, ...], str]] = {}
         self._stop: anyio.Event | None = None
         self.connected = False
         self.last_error: str | None = None
@@ -131,6 +152,8 @@ class Upstream:
                     client_info=types.Implementation(name="rippleback-gateway", version="0.1.0"),
                 )
                 await stack.enter_async_context(client)
+                if client.protocol_version in MODERN_PROTOCOL_VERSIONS:
+                    self._modern = ModernCaller(http, self.config.url, client.protocol_version)
                 self._client, self._stop = client, anyio.Event()
                 started = True
                 task_status.started()
@@ -140,7 +163,7 @@ class Upstream:
                 raise
             logger.warning("tool server client closed with an error", exc_info=True)
         finally:
-            self._client, self._stop, self.connected = None, None, False
+            self._client, self._modern, self._stop, self.connected = None, None, None, False
 
     async def _list_tools(self) -> list[types.Tool]:
         assert self._client is not None
@@ -151,6 +174,8 @@ class Upstream:
             tools.extend(page.tools)
             cursor = page.next_cursor
             if cursor is None:
+                maps = {t.name: x_mcp_header_map(t.input_schema) for t in tools}
+                self._header_maps = {name: m for name, m in maps.items() if m}
                 return tools
         raise RuntimeError("tools/list pagination did not terminate")
 
@@ -160,6 +185,8 @@ class Upstream:
         client = self._client
         if client is None or not self.connected:
             raise UpstreamError(f"tool server {self.config.name} is not connected")
+        if self._modern is not None:
+            return await self._call_modern(self._modern, name, arguments, caller)
         meta = cast(RequestParamsMeta, {"rippleback": dict(caller)}) if caller else None
         try:
             return await client.call_tool(name, dict(arguments), meta=meta)
@@ -169,6 +196,38 @@ class Upstream:
             raise UpstreamError(message, code or ErrorCode.UPSTREAM_UNAVAILABLE) from exc
         except (ValidationError, RuntimeError) as exc:
             raise UpstreamError(f"{self.config.name} returned an unusable result: {exc}") from exc
+
+    async def _call_modern(
+        self,
+        caller_: ModernCaller,
+        name: str,
+        arguments: Mapping[str, Any],
+        caller: Mapping[str, Any] | None,
+    ) -> types.CallToolResult:
+        server = self.config.name
+        for attempt in range(2):
+            try:
+                message = await caller_.call(name, arguments, caller, self._header_maps.get(name))
+            except NoResponse as exc:
+                raise UpstreamError(f"{server}: {exc}") from exc
+            error = message.get("error")
+            if error is None:
+                break
+            if attempt == 0 and isinstance(error, dict) and error.get("code") == HEADER_MISMATCH:
+                # The spec's recovery: the tool's schema changed; re-list and resend once.
+                try:
+                    await self._list_tools()
+                except _ERRORS as exc:
+                    raise _rpc_error(server, error) from exc
+                continue
+            raise _rpc_error(server, error)
+        result = message.get("result")
+        if not isinstance(result, dict) or result.get("resultType", "complete") != "complete":
+            raise UpstreamError(f"{server} returned a result the gateway cannot relay")
+        try:
+            return types.CallToolResult.model_validate(result, by_name=False)
+        except ValidationError as exc:
+            raise UpstreamError(f"{server} returned an unusable result: {exc}") from exc
 
     def stop(self) -> None:
         """Ask the owner task to close the client. Calls fail from now on."""
