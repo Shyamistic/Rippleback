@@ -792,3 +792,43 @@ direct mode (create_with_key, seed_queue, put_document) and its events live in t
 ledger, not the gateway's. (4) The 200-invoice workload reaches the store server through its tool
 layer in process (StoreServer.call), not over HTTP; the HTTP path is covered by the script test and
 the gateway test. (5) No test against the compose stack was run.
+## W29 final — ops MCP endpoint: gateway adapter, closure preview, image fix, acceptance
+
+**Built since milestone A.** `RB_OPS_BACKEND=gateway`: an adapter over W03's control API on
+ops_net (credential `RB_CONTROL_TOKEN`, the gateway's own value) that probes the routes at start and
+serves only those that answered: `get_system_health`, `list_agents`, `get_agent`,
+`quarantine_agent`, `release_agent`, `get_action_log` (newest first), `get_boundary_events`
+(`bypass_attempt` events) and `set_agent_config`; with `RB_CONSOLE_API_URL` also `list_incidents`,
+`get_incident`, `get_damage_graph` and `get_receipt` from `contracts/console_api.md`. Tested against
+`rippleback.gateway.app.build_gateway` in process. The slice now seals its events with W01's
+`InMemoryLedger`, backs `get_damage_graph(roots)` with W06's `closure()` over its own ledger
+(OPS-13), restarts its finished workload from the seed after `RB_OPS_SLICE_CYCLE_AFTER_S`, and
+answers `/mcp/` too. The spend cap now refuses work only on a backend that reports model spend
+(OPS-12). The image copies `rippleback`, `agents`, `harness` and `contracts` whole.
+
+**Verified.** `.\make.ps1 check` passed on the merged commit. Against the image built from it, MCP
+Inspector 2.17.0 listed the same 13 tools with `--strict` in the legacy, modern and auto eras, and
+called each with valid, edge and missing-id inputs in the legacy and modern eras; every call
+answered with a result or a plain-words envelope. Load mode, 100 calls at 10 in flight per sync
+tool: highest p95 476 ms (`get_damage_graph`), all others under 140 ms, 0 transport errors.
+`reset_demo_data` returned its job id in at most 52 ms. Raw requests with Host
+`rippleback.duckdns.org` and Origin `https://claude.ai` answered 200 for every application
+condition; the only non-200 is 400 for a malformed JSON body. Evidence:
+`.agents/tasks/rippleback-build-2026-11-26/reports/W29-report.md`.
+
+**Known limits.** The public endpoint runs the slice (13 of 29 tools). Unbacked until their items
+land: `rollback_agent`, `approve_repair`, `execute_repair`, `verify_receipt`,
+`compare_repair_strategies` (W07, W08, W09, W13), `list_incidents`, `get_incident`, `get_receipt`
+(incidents, W14 and W08, and a console API on ops_net), `submit_task` (W16), the red-team tools
+`upload_document`, `send_inbound_email`, `register_tool`, `inject_fault`, `list_fault_library`
+(W32) and `get_boundary_events` in the slice. The milestone A image on 3e5686c did not start
+(`ModuleNotFoundError: harness.check`, from W11's harness init); this merge fixes it and
+`tests/ops/test_ops_image.py` guards it. Jobs and idempotency keys live in one process.
+
+**What the next items need to know.** W05: `GatewaySession.__aenter__` leaks its exit stack when
+`initialize` is cancelled or fails; the slice wraps it in `rippleback/ops/slice/session.py` until
+`agents/runtime/client.py` unwinds the stack itself. W03: `GET /control/v1/events` is oldest
+first, so the adapter scans backwards in windows; a `before_seq` with newest-first order would make
+it one call. W30: b3de720 edits the same `deploy/ops.Dockerfile` lines; take main's version on
+rebase. W31, W32, W07 and W08 need control-API routes for reset, injection, containment state and
+repair; the report lists the request shapes the adapter expects.
