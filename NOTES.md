@@ -737,3 +737,11 @@ for the incident, `fences.install(incident, roots)` again to extend with R5(b) r
 `release_fence()` after verify; redo tasks must run in the fence's epoch. W29: map
 `quarantine_agent`, `release_agent` (409 means `conflict`) and the containment state to the routes
 above. W14: the monitor's hook runs after containment in the chain.
+
+## W02b - PostgreSQL store acceptance
+
+Built PostgresStore behind the W02 store interface. It persists versions, tombstones, predicate result sets, queue items and documents in PostgreSQL, uses row locking with SKIP LOCKED for FIFO content-oblivious claims, and exposes version history for replay.
+
+Verified with .\make.ps1 check: ruff, formatting, mypy strict and the repository suite (332 passed, 7 skipped after rebase).
+
+Known limits: live PostgreSQL Docker acceptance, pg-marked concurrency tests, hypothesis replay/forward-reference tests, and W05 conformance/workload tests remain pending. Version writes append the ledger event before inserting the version row, so a database failure after the event append requires operational retry or reconciliation. The queue table is installed as a store-owned extension because the W01 schema has no queue table.
