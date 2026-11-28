@@ -1,0 +1,16 @@
+# W01-only PostgreSQL integration service.
+# Start with: $env:RB_PG_PASSWORD = '<local secret>'; docker compose -p rb-w01 -f deploy/ledger-test.compose.yaml up -d
+services:
+  postgres:
+    image: postgres:16-alpine
+    ports:
+      - "127.0.0.1:55401:5432"
+    environment:
+      POSTGRES_DB: rippleback
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${RB_PG_PASSWORD:?RB_PG_PASSWORD is not set}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d rippleback"]
+      interval: 2s
+      timeout: 3s
+      retries: 20

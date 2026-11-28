@@ -34,6 +34,9 @@ dev = [
     "ruff>=0.8",
 ]
 
+[project.scripts]
+ledger = "rippleback.ledger.cli:main"
+
 [build-system]
 requires = ["hatchling>=1.25"]
 build-backend = "hatchling.build"
@@ -71,4 +74,7 @@ disallow_any_explicit = false
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+markers = [
+    "pg: integration tests requiring PostgreSQL via RB_TEST_PG_DSN",
+]
 filterwarnings = ["error"]
