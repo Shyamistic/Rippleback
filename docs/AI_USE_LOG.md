@@ -17,3 +17,4 @@ Append, never rewrite. One line per session, newest at the bottom.
 | 2026-11-27 | W04 | wf-coder | gpt-5.6-luna | SQLite mock bank and HTTP service, injectable-clock effect outbox, Mailpit client, Docker deployment, acceptance tests and RFC 8785 dependency | Shyam Sharma (pending) |
 | 2026-11-27 | W04b | wf-coder | gpt-5.6-luna | Compensable bank transfers with idempotent reversals, outbox compensation and reconciliation, Mailpit clear-response compatibility, live Docker acceptance evidence and transfer handoff | Shyam Sharma (pending) |
 | 2026-11-27 | W11 | wf-coder | gpt-5.6-luna | Sealed manifest loader, W05 four-family fault injector and runner, metrics scorer, runtime red-team surface functions, and rb-check with stopwatch and mutation checks | Shyam Sharma (pending) |
+| 2026-11-28 | X15 | wf-coder | gpt-5.6-luna | Frozen typed statistics module, fixed-seed synthetic campaign, tests, results-table documentation and X15 report | Agnibha (pending) |

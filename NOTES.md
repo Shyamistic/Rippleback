@@ -312,3 +312,14 @@ report holds.
 
 **Handoff.** W12 should consume `LabelledRun.reveal_manifest()` only after the paired twin has stopped and compare twin differences with `RunArtifact` stable states. W13 can use `RunArtifact.clone()` and the receipt-shaped accounting fields to score B1 without changing the harness labels. W14 must keep importing neither `harness.faults` nor any path under it; the sealed manifest public view contains no ground truth. W17 can extend `SUPPORTED_FAMILIES` and the library only with dev families, while keeping held-out families private. W32 should call the transport-free operations and return `InjectionResult.as_dict()`, which keeps manifests sealed and includes `injection_id`, `manifest_id` and `injected_refs`; it must enqueue uploaded documents and inbound messages outside the agent tool surface. The judge-facing red-team service should use the documented operation functions rather than reaching into scenario internals.
 
+## X15 — frozen statistics analysis
+
+**Built.** Added `paper/stats/analysis.py` with typed Wilson, exact Clopper–Pearson, zero-failure sizing,
+exact McNemar, paired intervals, episode-cluster bootstrap, non-inferiority, Cohen's kappa, Holm and
+Benjamini–Hochberg functions. Added the documented CSV results-table format and fixed-seed synthetic
+campaign runner, which writes JSON outputs for X16.
+
+**Verified.** `57/60` Wilson is `[86.3%, 98.3%]`; `190/200` is `[91.0%, 97.3%]`; zero-failure sizing
+uses `ceil(log(.05)/log(.99)) = 299`; exact McNemar `(10, 2)` is `0.03857421875`, or `0.0386` rounded.
+The hand table has kappa `0.6`. `.\make.ps1 check` passes with 36 tests and the synthetic runner completes
+without network access.
