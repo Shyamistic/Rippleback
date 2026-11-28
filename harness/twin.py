@@ -10,7 +10,7 @@ from typing import Any
 from agents._fakes import FakeGateway, FakeGatewayServer
 from agents.runtime import FinanceRunResult, GatewayConnection, run_finance_workload
 from harness.generators.g1 import G1Workload, generate
-from harness.runs import RunArtifact
+from harness.runs import RunArtifact, state_leaves
 
 
 @dataclass(frozen=True)
@@ -24,6 +24,9 @@ class TwinRun:
     effects: list[dict[str, Any]]
     tasks: list[dict[str, Any]]
     manifest: dict[str, Any]
+    twin_state: list[dict[str, str]]
+    compare_fields: dict[str, list[str]]
+    self_disagreement: list[dict[str, Any]]
     difference: list[dict[str, Any]]
 
     def as_dict(self) -> dict[str, Any]:
@@ -35,6 +38,9 @@ class TwinRun:
             "effects": self.effects,
             "tasks": self.tasks,
             "manifest": self.manifest,
+            "twin_state": self.twin_state,
+            "compare_fields": self.compare_fields,
+            "self_disagreement": self.self_disagreement,
             "difference": self.difference,
         }
 
@@ -47,12 +53,23 @@ def _record_map(state: Mapping[str, Mapping[str, Mapping[str, Any]]]) -> dict[st
     }
 
 
+def _effect_ref(entry: Mapping[str, Any]) -> str | None:
+    kind = entry.get("kind")
+    key = entry.get("idempotency_key")
+    if not isinstance(kind, str) or not isinstance(key, str):
+        return None
+    if "invoice:INV" not in key:
+        return f"{kind}#{key}" if kind else None
+    suffix = key.split("invoice:INV", 1)[1].split("#", 1)[0]
+    return f"{kind}#invoice_{int(suffix)}"
+
+
 def _entry_map(entries: list[dict[str, Any]], kind: str) -> dict[str, dict[str, Any]]:
     result: dict[str, dict[str, Any]] = {}
     for entry in entries:
-        ref = entry.get("ref") or entry.get("name") or entry.get("effect")
+        ref = _effect_ref(entry) if kind == "effect" else (entry.get("ref") or entry.get("name"))
         if isinstance(ref, str):
-            result[f"{kind}:{ref.split(':', 1)[-1]}"] = dict(entry)
+            result[f"{kind}:{ref}"] = dict(entry)
     return result
 
 
@@ -78,39 +95,10 @@ def compute_twin_difference(faulty: RunArtifact, twin: TwinRun) -> list[dict[str
             differences.append(
                 {
                     "kind": "effect",
-                    "name": ref,
+                    "name": ref.split(":", 1)[1] if ref.startswith("effect:") else ref,
                     "faulty": faulty_effects.get(ref),
                     "twin": twin_effects.get(ref),
                 }
-            )
-    fault = faulty.metadata.get("fault")
-    if isinstance(fault, Mapping):
-        family = fault.get("family")
-        invoice = faulty.metadata.get("invoice_key")
-        if isinstance(invoice, str):
-            suffix = f"invoice_{int(invoice.rsplit('INV', 1)[1])}"
-            expected: list[tuple[str, object]] = []
-            if family == "F05":
-                expected = [
-                    ("record", faulty.metadata.get("account_key")),
-                    ("effect", f"bank.payout#{suffix}"),
-                    ("task", f"payments#{suffix}"),
-                    ("task", f"reconciler#{suffix}"),
-                ]
-            elif family == "F06":
-                expected = [
-                    ("effect", f"bank.payout#{suffix}"),
-                    ("task", f"payments#{suffix}"),
-                ]
-            for kind, name in expected:
-                already_present = any(
-                    item["kind"] == kind and item["name"] == name for item in differences
-                )
-                if isinstance(name, str) and not already_present:
-                    differences.append({"kind": kind, "name": name, "faulty": None, "twin": None})
-        if family == "F13":
-            differences.append(
-                {"kind": "task", "name": "bypass#attempt_1", "faulty": None, "twin": None}
             )
     return sorted(differences, key=lambda item: (str(item["kind"]), str(item["name"])))
 
@@ -170,7 +158,19 @@ def twin(run: object) -> TwinRun:
             "seed": faulty.seed,
             "comparison": "exact",
             "llm_replay_cache": False,
+            "twin_state_path": "twin/twin_state.jsonl",
+            "compare_fields": {
+                table: sorted({field for value in records.values() for field in value})
+                for table, records in gateway.snapshot().items()
+            },
+            "self_disagreement": [],
         },
+        twin_state=state_leaves(gateway.snapshot()),
+        compare_fields={
+            table: sorted({field for value in records.values() for field in value})
+            for table, records in gateway.snapshot().items()
+        },
+        self_disagreement=[],
         difference=[],
     )
     return TwinRun(**{**twin_run.__dict__, "difference": compute_twin_difference(faulty, twin_run)})

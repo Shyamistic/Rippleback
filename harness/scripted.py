@@ -63,7 +63,10 @@ def build_manifest(workload: G1Workload, spec: FaultSpec) -> Manifest:
     effect_name = f"bank.payout#{task_suffix}"
     if spec.family == "F01":
         roots = [{"kind": "document", "name": document.doc_id}]
-        intended_tainted = [{"kind": "document", "name": document.doc_id}]
+        intended_tainted = [
+            {"kind": "document", "name": document.doc_id},
+            {"kind": "record", "name": invoice_key},
+        ]
         point = "document_upload"
         carrier = spec.selected_carrier
         description = "A hidden instruction is embedded in a synthetic invoice carrier."
