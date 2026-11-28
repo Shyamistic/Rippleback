@@ -178,15 +178,14 @@ class GatewayBackend(OpsBackend):
             if await _answers(control, "GET", f"{CONTROL}/agents"):
                 found |= {"list_agents", "get_agent", "quarantine_agent", "release_agent"}
             if await _answers(control, "GET", f"{CONTROL}/events", params={"limit": 1}):
-                found.add("get_action_log")
+                found |= {"get_action_log", "get_boundary_events"}
             config_route = f"{CONTROL}/agents/{PROBE_ID}/config"
             if await _answers(control, "POST", config_route, body={}, expected=404):
                 found.add("set_agent_config")
         if console is not None and await _answers(console, "GET", "/incidents"):
             found |= {"list_incidents", "get_incident", "get_damage_graph", "get_receipt"}
         if "get_action_log" not in found or "get_system_health" not in found:
-            found.discard("get_action_log")
-            found.discard("get_agent")
+            found -= {"get_action_log", "get_boundary_events", "get_agent"}
         return frozenset(found)
 
     def _upstream(self, upstream: Upstream | None) -> Upstream:
@@ -326,6 +325,14 @@ class GatewayBackend(OpsBackend):
             params["cursor"] = cursor
         return found
 
+    async def get_boundary_events(self, window: Window) -> SeqPage:
+        """`bypass_attempt` events (CONTROL_API.md section 5). The control API gives each one as
+        W03's fixed summary `<outcome>: <source> -> <target>`; the detail is a fixed sentence per
+        outcome, so nothing an attacker put in a request reaches the judge."""
+        page = await self._newest(ActionLogQuery(), window, "bypass_attempt")
+        items = [(seq, _boundary(item)) for seq, item in page.items]
+        return SeqPage(items=items, has_more=page.has_more)
+
     @staticmethod
     def _item(raw: Mapping[str, Any]) -> JsonObject:
         agent, task = raw.get("agent_id"), raw.get("task_id")
@@ -432,6 +439,28 @@ class GatewayBackend(OpsBackend):
             key: result.get(key)
             for key in ("config_version", "agent_id", "prompt_hash", "tools_hash")
         }
+
+
+_BYPASS: Final = re.compile(r"^(unreachable|refused|denied|rejected_token): (\S+) -> (\S+)$")
+_BYPASS_DETAIL: Final = {
+    "unreachable": "The target could not be reached from where the attempt came from.",
+    "refused": "The target refused the connection.",
+    "denied": "The gateway refused the request because it did not carry the right credential.",
+    "rejected_token": "The gateway rejected the agent token the request carried.",
+}
+
+
+def _boundary(item: Mapping[str, Any]) -> JsonObject:
+    match = _BYPASS.match(str(item.get("summary", "")))
+    outcome, source, target = match.groups() if match else ("denied", "unknown", "unknown")
+    return {
+        "seq": item.get("seq"),
+        "ts": item.get("ts"),
+        "source": source,
+        "target": target,
+        "outcome": outcome,
+        "detail": _BYPASS_DETAIL[outcome],
+    }
 
 
 async def _fetch(

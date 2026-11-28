@@ -185,6 +185,7 @@ def test_only_answering_routes_become_tools() -> None:
             "quarantine_agent",
             "release_agent",
             "get_action_log",
+            "get_boundary_events",
             "set_agent_config",
             "list_incidents",
             "get_incident",
