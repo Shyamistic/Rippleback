@@ -11,6 +11,7 @@ authors = [
 ]
 dependencies = [
     "anyio>=4.9",
+    "httptools>=0.6",
     "httpx2>=2.10",
     "jsonschema>=4.23",
     "mcp>=2.3,<3",

@@ -18,6 +18,7 @@ RB_LOG_LEVEL            default INFO
 from __future__ import annotations
 
 import re
+import sys
 from collections.abc import Mapping
 from dataclasses import dataclass
 
@@ -69,6 +70,14 @@ class GatewaySettings:
     allowed_origins: frozenset[str] = frozenset()
     resolve_sources: bool = False
     log_level: str = "INFO"
+
+    @staticmethod
+    def event_loop() -> str:
+        """uvicorn's `loop` setting. On Windows the selector loop answers loopback requests about
+        0.75 ms sooner than the default proactor loop; the gateway starts no subprocesses, which
+        is what the proactor loop is needed for. It is limited to 512 sockets, which matters only
+        for a Windows development run; containers run Linux."""
+        return "asyncio:SelectorEventLoop" if sys.platform == "win32" else "auto"
 
     @classmethod
     def from_env(cls, env: Mapping[str, str]) -> GatewaySettings:

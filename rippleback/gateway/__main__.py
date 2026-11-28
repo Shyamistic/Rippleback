@@ -51,8 +51,16 @@ def main() -> None:
     sockets = [_bind(settings.agent_host, settings.agent_port)]
     if settings.control_token:
         sockets.append(_bind(settings.control_host, settings.control_port))
+    # proxy_headers=False: the gateway decides whose X-Forwarded-For to believe.
     config = uvicorn.Config(
-        gateway.asgi, lifespan="on", log_config=None, access_log=False, timeout_graceful_shutdown=5
+        gateway.asgi,
+        interface="asgi3",
+        loop=settings.event_loop(),
+        lifespan="on",
+        log_config=None,
+        access_log=False,
+        proxy_headers=False,
+        timeout_graceful_shutdown=5,
     )
     uvicorn.Server(config).run(sockets=sockets)
 

@@ -34,14 +34,43 @@ def event_schema() -> dict[str, Any]:
     return schema
 
 
+_DEFS = "#/$defs/"
+
+
+def _inline(node: object, defs: Mapping[str, Any], seen: frozenset[str]) -> object:
+    """Replace local `$ref`s by their targets; a `$ref` with siblings becomes `allOf`.
+
+    Equivalent for non-recursive definitions, and about twice as fast to evaluate, because
+    jsonschema resolves every `$ref` again on each validation.
+    """
+    if isinstance(node, list):
+        return [_inline(item, defs, seen) for item in node]
+    if not isinstance(node, dict):
+        return node
+    ref = node.get("$ref")
+    rest = {str(k): _inline(v, defs, seen) for k, v in node.items() if k != "$ref"}
+    if not (isinstance(ref, str) and ref.startswith(_DEFS)):
+        return {**rest, "$ref": ref} if ref is not None else rest
+    name = ref[len(_DEFS) :]
+    if name in seen:
+        raise ValueError(f"recursive definition {name}")
+    target = _inline(defs[name], defs, seen | {name})
+    return {"allOf": [target, rest]} if rest else target
+
+
 @cache
 def _payload_validator(kind: str) -> Draft202012Validator:
     root = event_schema()
     definition = f"p_{kind}"
     if definition not in root["$defs"]:
         raise KeyError(f"no payload definition for event kind {kind!r}")
-    schema = {"$schema": root["$schema"], "$defs": root["$defs"], "$ref": f"#/$defs/{definition}"}
-    return Draft202012Validator(schema)
+    try:
+        inlined = _inline(root["$defs"][definition], root["$defs"], frozenset({definition}))
+        assert isinstance(inlined, dict)
+        return Draft202012Validator({"$schema": root["$schema"], **inlined})
+    except ValueError:
+        schema = {"$schema": root["$schema"], "$defs": root["$defs"], "$ref": _DEFS + definition}
+        return Draft202012Validator(schema)
 
 
 @cache

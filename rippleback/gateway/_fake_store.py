@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import itertools
 import json
+import sys
 from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
@@ -234,11 +235,15 @@ class FakeStoreServer:
         self.store = store or FakeStore.seeded()
         self.tools = FakeStoreTools(self.store)
         self.calls: list[tuple[str, dict[str, Any], dict[str, Any]]] = []
+        schemas = {tool.name: tool.input_schema for tool in TOOLS}
+        # Without get_tool_input_schema the SDK runs the whole tools/list handler on every
+        # tools/call that has arguments, to check Mcp-Param headers. W02 should set it too.
         self.server: Server[Any] = Server(
             "rippleback-fake-store",
             version="0.1.0",
             on_list_tools=self._list_tools,
             on_call_tool=self._call_tool,
+            get_tool_input_schema=schemas.get,
         )
         self.server.middleware = []
         self.app: Starlette = self.server.streamable_http_app(
@@ -276,7 +281,15 @@ def main() -> None:
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8090)
     args = parser.parse_args()
-    uvicorn.run(FakeStoreServer().app, host=args.host, port=args.port, log_level="warning")
+    loop = "asyncio:SelectorEventLoop" if sys.platform == "win32" else "auto"
+    uvicorn.run(
+        FakeStoreServer().app,
+        host=args.host,
+        port=args.port,
+        loop=loop,
+        log_level="warning",
+        access_log=False,
+    )
 
 
 if __name__ == "__main__":
