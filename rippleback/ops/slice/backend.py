@@ -82,9 +82,6 @@ class SliceBackend(OpsBackend):
     def generation(self) -> int:
         return self._generation
 
-    def llm_spend_used_minor(self) -> int | None:
-        return 0
-
     @asynccontextmanager
     async def running(self) -> AsyncIterator[None]:
         async with self._host.running() as connection, anyio.create_task_group() as group:

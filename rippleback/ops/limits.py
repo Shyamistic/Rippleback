@@ -1,9 +1,10 @@
 """Limits that never look like permission errors (contract section 3, addendum section 2.5).
 
 The global LLM spend cap is shared by every judge. The LLM proxy (W18) enforces it on the model
-calls themselves; the ops server reads how much has been used and refuses to start new work that
-would spend once the cap is reached, with a plain note and `retry_after_seconds`, never an HTTP
-429 or 403. Everything that spends nothing keeps working.
+calls themselves; when the backend reports how much has been used, the ops server refuses to start
+new work that can spend once the cap is reached, with a plain note and `retry_after_seconds`,
+never an HTTP 429 or 403. Everything that spends nothing keeps working, and so does all work on a
+backend with no model in the loop (decision OPS-12).
 """
 
 from __future__ import annotations
@@ -26,8 +27,8 @@ SPEND_CAP_MESSAGE: Final = (
 class SpendCap:
     """The global LLM spend cap in integer minor units of one currency.
 
-    `cap_minor` 0 means no model spend is allowed at all, which is the right setting for the
-    scripted demo slice. `used_minor` is refreshed from the backend (the LLM proxy) when it knows.
+    `cap_minor` 0 means no model spend is allowed at all. `used_minor` is refreshed from the
+    backend (the LLM proxy) when it reports usage.
     """
 
     cap_minor: int

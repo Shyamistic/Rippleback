@@ -150,7 +150,11 @@ class OpsBackend(ABC):
         return 0
 
     def llm_spend_used_minor(self) -> int | None:
-        """Model spend so far in the spend cap's currency, when the backend knows it."""
+        """Model spend so far, in the spend cap's currency.
+
+        None means this backend's work spends no model budget (or reports none), so the global
+        cap never refuses it; the LLM proxy (W18) enforces the cap on model calls themselves.
+        """
         return None
 
     def _unsupported(self, tool: str) -> OpsError:

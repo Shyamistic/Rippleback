@@ -253,8 +253,26 @@ def test_incident_tools_follow_the_console_contract() -> None:
         health = await backend.get_system_health()
         assert health["incidents_open"] == 1
         assert health["ledger"]["witness"] == "unreachable"
+        assert backend.llm_spend_used_minor() is None, "W03's health reports no model spend yet"
 
     run(_backend(control_api(), console_api), check)
+
+
+def test_model_spend_is_read_from_the_gateway_health() -> None:
+    plain = control_api()
+
+    def with_spend(request: httpx2.Request) -> httpx2.Response:
+        response = plain(request)
+        if request.url.path == "/control/v1/health":
+            body = response.json()
+            body["llm_spend"] = {"used_minor": 1250, "cap_minor": 1000, "currency": "USD"}
+            return _json(200, body)
+        return response
+
+    async def check(backend: GatewayBackend) -> None:
+        assert backend.llm_spend_used_minor() == 1250
+
+    run(_backend(with_spend, None), check)
 
 
 def test_upstream_faults_reach_the_judge_as_plain_envelopes() -> None:

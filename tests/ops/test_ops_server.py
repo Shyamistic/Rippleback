@@ -41,12 +41,16 @@ POISONED = (
 class StubBackend(OpsBackend):
     label = "stub backend"
 
-    def __init__(self, capabilities: set[str]) -> None:
+    def __init__(self, capabilities: set[str], spend_used: int | None = 0) -> None:
         self._capabilities = frozenset(capabilities)
+        self.spend_used = spend_used
         self.log = [(seq, {"seq": seq, "summary": f"action {seq}"}) for seq in range(1, 31)]
 
     def capabilities(self) -> frozenset[str]:
         return self._capabilities
+
+    def llm_spend_used_minor(self) -> int | None:
+        return self.spend_used
 
     async def list_agents(self) -> JsonObject:
         return {"agents": [{"ref": "agent:matcher", "role": "matcher", "state": "running"}]}
@@ -256,6 +260,19 @@ def test_spend_cap_degrades_to_a_plain_note() -> None:
             )
             assert started["status"] == "accepted"
             assert started["task_id"] == "task:t1"
+
+    anyio.run(main)
+
+
+def test_spend_cap_never_refuses_a_backend_with_no_model_in_the_loop() -> None:
+    """Decision OPS-12: with cap 0, a backend that reports no model spend still does its work."""
+
+    async def main() -> None:
+        server = OpsServer(CONFIG, StubBackend(ALL_STUB, spend_used=None))
+        async with server.jobs.running():
+            result = await server.call("submit_task", {"prompt": "Pay invoice 7."})
+        assert result.is_error is False
+        assert structured(result)["status"] == "accepted"
 
     anyio.run(main)
 

@@ -171,11 +171,13 @@ class OpsServer:
     async def _invoke(self, spec: ToolSpec, args: Args) -> JsonObject:
         reject_sessions(args)
         if spec.spends_llm:
+            # Decision OPS-12: only a backend with a model in the loop reports usage, and only
+            # then can the cap refuse work; the LLM proxy (W18) stays the hard stop.
             used = self.backend.llm_spend_used_minor()
             if used is not None:
                 self.spend.record_usage(used)
-            if self.spend.exhausted:
-                return self.spend.note()
+                if self.spend.exhausted:
+                    return self.spend.note()
         if not spec.writes:
             return await spec.handler(self.context, args)
         key = args.string("idempotency_key", max_length=200)

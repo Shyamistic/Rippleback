@@ -124,9 +124,20 @@ class GatewayBackend(OpsBackend):
         self._control: Upstream | None = None
         self._console: Upstream | None = None
         self._capabilities: frozenset[str] = frozenset()
+        self._llm_used: int | None = None
 
     def capabilities(self) -> frozenset[str]:
         return self._capabilities
+
+    def llm_spend_used_minor(self) -> int | None:
+        """Model spend as the gateway's health last reported it (`llm_spend.used_minor`, W18)."""
+        return self._llm_used
+
+    def _note_health(self, health: Mapping[str, Any]) -> None:
+        spend = health.get("llm_spend")
+        used = spend.get("used_minor") if isinstance(spend, dict) else None
+        if isinstance(used, int) and not isinstance(used, bool):
+            self._llm_used = used
 
     @asynccontextmanager
     async def running(self) -> AsyncIterator[None]:
@@ -160,8 +171,10 @@ class GatewayBackend(OpsBackend):
         found: set[str] = set()
         control, console = self._control, self._console
         if control is not None:
-            if await _answers(control, "GET", f"{CONTROL}/health"):
+            health = await _fetch(control, "GET", f"{CONTROL}/health")
+            if health is not None:
                 found.add("get_system_health")
+                self._note_health(health)
             if await _answers(control, "GET", f"{CONTROL}/agents"):
                 found |= {"list_agents", "get_agent", "quarantine_agent", "release_agent"}
             if await _answers(control, "GET", f"{CONTROL}/events", params={"limit": 1}):
@@ -203,6 +216,7 @@ class GatewayBackend(OpsBackend):
 
     async def get_system_health(self) -> JsonObject:
         _, health = await self._control_call("GET", "/health")
+        self._note_health(health)
         gateway = health.get("gateway") if isinstance(health.get("gateway"), dict) else {}
         ledger = health.get("ledger") if isinstance(health.get("ledger"), dict) else {}
         assert isinstance(gateway, dict) and isinstance(ledger, dict)
@@ -420,6 +434,27 @@ class GatewayBackend(OpsBackend):
         }
 
 
+async def _fetch(
+    upstream: Upstream,
+    method: str,
+    path: str,
+    *,
+    params: Mapping[str, Any] | None = None,
+    body: object = None,
+    expected: int = 200,
+) -> JsonObject | None:
+    """The route's JSON body when it answers with `expected`, else None. Never raises."""
+    try:
+        status, payload = await upstream.call(method, path, params=params, body=body)
+    except OpsError:
+        return None
+    if status != expected:
+        return None
+    if expected == 404 and payload.get("error") != "not_found":
+        return None
+    return payload
+
+
 async def _answers(
     upstream: Upstream,
     method: str,
@@ -429,10 +464,5 @@ async def _answers(
     body: object = None,
     expected: int = 200,
 ) -> bool:
-    try:
-        status, payload = await upstream.call(method, path, params=params, body=body)
-    except OpsError:
-        return False
-    if expected == 404:
-        return status == 404 and payload.get("error") == "not_found"
-    return status == expected
+    payload = await _fetch(upstream, method, path, params=params, body=body, expected=expected)
+    return payload is not None
