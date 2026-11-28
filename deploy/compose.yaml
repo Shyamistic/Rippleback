@@ -215,9 +215,12 @@ services:
       RB_OPS_PORT: ${RB_OPS_PORT:-8000}
       RB_OPS_ALLOWED_HOSTS: ${RB_OPS_ALLOWED_HOSTS:-*}
       RB_OPS_BACKEND: ${RB_OPS_BACKEND:-slice}
-      # The gateway control API (W03): only on ops_net, bearer RB_CONTROL_TOKEN.
+      # The gateway control API (W03): only on ops_net, bearer RB_CONTROL_TOKEN. The ops server
+      # holds the same value as the gateway; set it in deploy/.env and never commit it.
       RB_GATEWAY_CONTROL_URL: ${RB_GATEWAY_CONTROL_URL:-http://gateway-control:8081}
       RB_CONTROL_TOKEN: ${RB_CONTROL_TOKEN:-}
+      # The console REST API (contracts/console_api.md) for the incident tools; unset until served.
+      RB_CONSOLE_API_URL: ${RB_CONSOLE_API_URL:-}
       RB_OPS_DISABLED_TOOLS: ${RB_OPS_DISABLED_TOOLS:-}
       RB_GLOBAL_LLM_SPEND_CAP: ${RB_GLOBAL_LLM_SPEND_CAP:-0}
       RB_GLOBAL_LLM_SPEND_CURRENCY: ${RB_GLOBAL_LLM_SPEND_CURRENCY:-USD}

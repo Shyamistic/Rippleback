@@ -41,6 +41,7 @@ class OpsConfig:
     allowed_hosts: tuple[str, ...] = ()
     backend: str = "slice"
     gateway_control_url: str | None = None
+    gateway_control_token: str | None = field(default=None, repr=False)
     console_api_url: str | None = None
     disabled_tools: frozenset[str] = frozenset()
     spend_cap_minor: int = 0
@@ -70,6 +71,7 @@ class OpsConfig:
             allowed_hosts=() if hosts in ((), ("*",)) else hosts,
             backend=backend,
             gateway_control_url=reader.optional("RB_GATEWAY_CONTROL_URL"),
+            gateway_control_token=reader.optional("RB_CONTROL_TOKEN"),
             console_api_url=reader.optional("RB_CONSOLE_API_URL"),
             disabled_tools=disabled,
             spend_cap_minor=reader.integer("RB_GLOBAL_LLM_SPEND_CAP", 0, 0, 10**12),

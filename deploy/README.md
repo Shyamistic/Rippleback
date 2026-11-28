@@ -123,9 +123,10 @@ service; `docker compose -f deploy/compose.yaml up -d ops` starts it alone.
 | `RB_OPS_HOST` | `0.0.0.0` in the image, `127.0.0.1` outside it | Bind address. |
 | `RB_OPS_PORT` | `8000` | Port inside `ops_net`; the TLS front proxies to it. |
 | `RB_OPS_ALLOWED_HOSTS` | `*` | `*` turns the SDK's Host and Origin checks off. Keep `*` behind the public front: a comma list of hostnames makes the SDK refuse any other `Host` with 421 and any other browser `Origin` with 403. |
-| `RB_OPS_BACKEND` | `slice` | `slice`, the four-agent demo world. The adapter over the real gateway follows W03's control API. |
+| `RB_OPS_BACKEND` | `slice` | `slice`, the four-agent demo world, or `gateway`, the real gateway. The gateway adapter probes its surfaces at start and lists only the tools whose routes answered. |
 | `RB_GATEWAY_CONTROL_URL` | `http://gateway-control:8081` | The gateway control API on `ops_net`, for the gateway adapter (W03; paths under `/control/v1`, `rippleback/gateway/CONTROL_API.md`). |
-| `RB_CONTROL_TOKEN` | empty | The control API credential, sent as `Authorization: Bearer`; the gateway holds the same value. Empty: the control API is off. |
+| `RB_CONTROL_TOKEN` | empty | The control API credential, sent as `Authorization: Bearer`; the gateway holds the same value. This is the authenticated ops-to-gateway hop; the judge-facing hop has no auth. Empty: the control API is off and the gateway adapter registers no tools. |
+| `RB_CONSOLE_API_URL` | unset | The console REST API (`contracts/console_api.md`) for the incident, damage-graph and receipt tools. Nothing serves it in compose yet, so those tools stay off. |
 | `RB_OPS_DISABLED_TOOLS` | empty | Comma list of tools to switch off; a switched-off tool leaves `tools/list`. |
 | `RB_GLOBAL_LLM_SPEND_CAP` | `0` | Shared model budget in minor units; `0` allows no model spend. When used up, spending tools answer with a plain `limit_reached` note. |
 | `RB_GLOBAL_LLM_SPEND_CURRENCY` | `USD` | 3-letter currency of the cap. |

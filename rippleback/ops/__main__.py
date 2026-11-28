@@ -12,6 +12,8 @@ from .backend import OpsBackend
 from .config import ConfigError, OpsConfig
 from .server import OpsServer
 
+__all__ = ["build_backend", "main"]
+
 
 def build_backend(config: OpsConfig) -> OpsBackend:
     """The configured adapter. Imported lazily so each one loads only what it needs."""
@@ -19,7 +21,9 @@ def build_backend(config: OpsConfig) -> OpsBackend:
         from .slice import SliceBackend
 
         return SliceBackend(config.slice)
-    raise ConfigError(f"RB_OPS_BACKEND={config.backend!r} is not available in this build.")
+    from .gateway_backend import GatewayBackend
+
+    return GatewayBackend(config)
 
 
 def main() -> int:
