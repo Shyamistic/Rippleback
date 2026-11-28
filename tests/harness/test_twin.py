@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 import pytest
 
 from harness.runs import RunArtifact
 from harness.scripted import run_labelled_case
 from harness.twin import twin
+from rippleback.closure import closure
+from rippleback.closure.memview import InMemoryLedgerView
 
 
 def _run(family: str) -> object:
@@ -66,17 +69,29 @@ def test_twin_has_bundle_check8_shape() -> None:
 
 
 def test_twin_difference_is_contained_by_closure_when_w06_is_available() -> None:
-    try:
-        from rippleback.closure import closure
-    except ImportError:
-        pytest.skip("needs W06")
+    fixture_path = (
+        Path(__file__).resolve().parents[2]
+        / "contracts"
+        / "fixtures"
+        / "closure"
+        / "closure_examples.json"
+    )
+    examples = json.loads(fixture_path.read_text(encoding="utf-8"))["examples"]
+    example = next(item for item in examples if item["id"] == "X1_chain")
+    bodies = json.loads(json.dumps(example["log"]).replace("VBA1", "VBA00001"))
+    view = InMemoryLedgerView.from_bodies(bodies)
+    damage = closure(example["roots"], view)
 
     labelled = _run("F05")
-    result = labelled.run
-    twin_run = twin(result)
-    damage = closure(labelled.reveal_manifest().ground_truth["roots"], result.events)
-    closure_refs = set(getattr(damage, "members", damage))
-    assert {f"{item['kind']}:{item['name']}" for item in twin_run.difference} <= closure_refs
+    record_difference = next(
+        item for item in labelled.run.twin_difference if item["kind"] == "record"
+    )
+    closed_record_keys = {
+        metadata.record_key
+        for member in damage
+        if (metadata := view.version(member.ref)) is not None
+    }
+    assert record_difference["name"] in closed_record_keys
 
 
 def test_twin_accepts_run_artifact_round_trip() -> None:

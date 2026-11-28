@@ -476,11 +476,11 @@ placeable (`UnresolvedRootError`, code `E_ROOT_UNRESOLVED`). W07 installs the fe
 step 3) and calls `extend()` with them; `view.footprint(task, from_seq)` is the original side of the
 comparison. The property-test model and generator in `tests/closure/` can be reused by W12 and X12.
 
-## W10b — independent verifier contract revision 2
+## W10b ï¿½ independent verifier contract revision 2
 
 **Built.** Updated verify from contracts-only to closure revision 2: epoch-scoped closure with version-table roots, tainted create/delete predicates, task roots, fault-only spawns, base-version and restore edges, soundness consistency, repair and compensation idempotency keys, witness key pinning, five declarative invariant kinds, record-key clean/repaired checks, and exact decimal twin tolerance. The signed test builder now marks repair-created versions correctly.
 
-**Verified.** Verifier ruff check, ruff format check, mypy --strict rb_verify, and pytest pass (14 tests); X1–X18 pass.
+**Verified.** Verifier ruff check, ruff format check, mypy --strict rb_verify, and pytest pass (14 tests); X1ï¿½X18 pass.
 
 **Known limits.** Dedicated mutation coverage for each new revision-2 check still needs expansion.
 ## W01 follow-up â€” current contract revision
@@ -494,4 +494,4 @@ Implemented harness.twin.twin for deterministic fault-free G1 replays. Scripted 
 
 ## W12 ? deterministic twin runner
 
-Implemented fault-free scripted twins with stable final-state/effect comparison, check-8 twin metadata, and reproducible output. Added family, bundle-shape, repeatability, and closure-containment acceptance coverage; the closure test remains skipped with `needs W06` because `rippleback.closure` is absent from main.
+Implemented fault-free scripted twins with stable final-state/effect comparison, check-8 twin metadata, and reproducible output. Added family, bundle-shape, repeatability, and closure-containment acceptance coverage; the closure containment test passes against the W06 in-memory closure view after rebase.

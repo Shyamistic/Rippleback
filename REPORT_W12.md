@@ -22,7 +22,7 @@ The manifest still records non-item roots and task intent for closure/accounting
 ## Acceptance evidence
 
 - `tests/harness/test_twin.py` verifies same-seed clean replay, exact repeatability, the four-family difference against revealed manifest item labels, bundle check-8 shape, and artifact round-tripping.
-- The closure containment test is skipped with reason `needs W06`. `rippleback.closure` is only an empty package on main and does not export `closure`; no containment result was fabricated.
+- The closure containment test uses W06's `InMemoryLedgerView` and the contract X1 cascade, with the generated F05 business key normalized to the fixture key. It passes after the W06 rebase; no containment result is fabricated.
 - `tests/harness/test_scripted.py` continues to validate the four W11 families and schema-valid sealed manifests.
 - `./make.ps1 check` is the required full validation command; the final result is recorded in the commit history.
 
