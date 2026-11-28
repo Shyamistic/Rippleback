@@ -148,10 +148,22 @@ def test_tool_registry_classification_and_upstreams() -> None:
                 "/control/v1/tools/nope/classify", json={"effect_class": "none"}
             )
             assert ghost.status_code == 404
+            assert tools["web.post"]["stateful"] is True and tools["web.post"]["a2_breach"] is True
+            bad_flag = await control.post(
+                "/control/v1/tools/web.post/classify",
+                json={"effect_class": "none", "stateful": "no"},
+            )
+            assert bad_flag.status_code == 400
             ok = await control.post(
                 "/control/v1/tools/web.post/classify", json={"effect_class": "compensable"}
             )
             assert ok.json()["classified"] and ok.json()["effect_class"] == "compensable"
+            assert ok.json()["stateful"] is True, "an undeclared tool stays stateful"
+            declared = await control.post(
+                "/control/v1/tools/web.search/classify",
+                json={"effect_class": "none", "stateful": False},
+            )
+            assert declared.json()["stateful"] is False and declared.json()["a2_breach"] is False
             posted = await call_via_mcp(r, token, "web.post", {"body": "hi"})
             assert not posted.is_error
             duplicate = await control.post(

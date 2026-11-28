@@ -100,4 +100,17 @@ def test_listing_is_sorted_and_exposes_input_schemas() -> None:
         "effect_class": "none",
         "read_only": True,
         "risk": "low",
+        "stateful": False,
+        "a2_breach": False,
     }
+
+
+def test_unclassified_tools_are_stateful_and_an_unwrapped_stateful_tool_is_an_a2_breach() -> None:
+    registry = ToolRegistry()
+    registry.add_upstream_tools("web", trusted=False, tools=[tool("web.notebook")])
+    entry = registry.get("web.notebook")
+    assert entry is not None and entry.tool_class.stateful
+    assert entry.describe()["a2_breach"] is True
+    stateless = ToolClass(EffectClass.NONE, read_only=True, stateful=False)
+    assert registry.classify("web.notebook", stateless).describe()["a2_breach"] is False
+    assert not any(c.stateful for c in CONTRACT_TOOLS.values())

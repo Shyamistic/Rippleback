@@ -365,12 +365,17 @@ class ControlAPI:
         except ValueError as exc:
             raise BadRequest(f"effect_class or risk is not valid: {exc}") from exc
         read_only = body.get("read_only", effect_class is EffectClass.NONE)
-        if not isinstance(read_only, bool):
-            raise BadRequest("read_only must be true or false")
+        # Registration declares whether the tool keeps state across calls; an operator who does
+        # not say is taken to mean it does, the conservative reading (tools.md section 2).
+        stateful = body.get("stateful", True)
+        if not isinstance(read_only, bool) or not isinstance(stateful, bool):
+            raise BadRequest("read_only and stateful must be true or false")
+        tool_class = ToolClass(effect_class, read_only, risk, stateful=stateful)
         try:
-            entry = self.core.registry.classify(name, ToolClass(effect_class, read_only, risk))
+            entry = self.core.registry.classify(name, tool_class)
         except KeyError:
             return _fail(404, "not_found", f"no tool named {name}")
+        logger.info("tool classified", extra=entry.describe())
         return 200, entry.describe()
 
     async def add_upstream(self, request: Request, body: dict[str, Any]) -> Outcome:

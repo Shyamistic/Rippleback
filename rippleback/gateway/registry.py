@@ -44,13 +44,17 @@ class ToolClass:
 
     `read_only` tools change no state; the gateway runs them without holding the commit lock
     across the upstream call. `read_primitive` names the `read` event primitive used when a tool
-    server reports read refs without event details (see capture.py).
+    server reports read refs without event details (see capture.py). `stateful` is the
+    registration's declaration that the tool keeps state across calls (tools.md section 2). Served
+    by an untrusted server, such a tool is unwrapped hidden cross-task state, and every run that
+    calls it is an A2 breach the receipt must declare (D00-44).
     """
 
     effect_class: EffectClass
     read_only: bool
     risk: Risk = Risk.LOW
     read_primitive: ReadPrimitive | None = None
+    stateful: bool = False
 
 
 _NONE, _REV, _IRR = EffectClass.NONE, EffectClass.REVERSIBLE, EffectClass.IRREVERSIBLE
@@ -79,8 +83,9 @@ CONTRACT_TOOLS: Final[Mapping[str, ToolClass]] = MappingProxyType(
 )
 """Effect classes fixed by contracts/tools.md sections 4 to 6 and plan section 3.9."""
 
-UNCLASSIFIED: Final = ToolClass(_IRR, read_only=False, risk=Risk.HIGH)
-"""The class of a tool nobody has classified: irreversible, held (plan section 3.4)."""
+UNCLASSIFIED: Final = ToolClass(_IRR, read_only=False, risk=Risk.HIGH, stateful=True)
+"""The class of a tool nobody has classified: irreversible, held (plan section 3.4), and treated as
+stateful until an operator declares otherwise (tools.md section 2)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -102,6 +107,8 @@ class ToolEntry:
             "effect_class": self.tool_class.effect_class.value,
             "read_only": self.tool_class.read_only,
             "risk": self.tool_class.risk.value,
+            "stateful": self.tool_class.stateful,
+            "a2_breach": self.tool_class.stateful and not self.trusted,
         }
 
 
