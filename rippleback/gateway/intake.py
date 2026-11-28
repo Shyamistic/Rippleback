@@ -52,6 +52,11 @@ class SealedIntake:
             self._by_key[idempotency_key] = task.task_id
         return task
 
+    def requeue(self, task: SealedTask) -> None:
+        """Put a claimed task back at the head of the queue (its start was refused)."""
+        task.status, task.claimed_by = "queued", None
+        self._queue.appendleft(task.task_id)
+
     def claim(self, agent_id: str) -> SealedTask | None:
         while self._queue:
             task = self._tasks[self._queue.popleft()]

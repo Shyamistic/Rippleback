@@ -1,9 +1,10 @@
 """The policy hook, and the views of a call that hooks see.
 
 This is the interface containment (W07), the monitor (W14) and hold windows (W19) plug into.
-`PolicyHook.pre(call)` runs before the gateway forwards a call. `PolicyHook.post(call, result)`
-runs after the tool server answered, before the result reaches the agent or the ledger. Both return
-a `Decision`:
+`PolicyHook.start(task)` runs under the commit lock before a task's `task_start` is appended; a
+refusal means the task is never opened. `PolicyHook.pre(call)` runs before the gateway forwards a
+call. `PolicyHook.post(call, result)` runs after the tool server answered, before the result
+reaches the agent or the ledger. All three return a `Decision`:
 
 - allow: forward the call, or return the result.
 - hold: the call is not executed now and the agent gets a retryable RB_HELD. Routing a held
@@ -133,6 +134,22 @@ class ToolEvent:
 
 
 @dataclass(frozen=True, slots=True)
+class TaskView:
+    """A task the gateway is about to open. `start` sees it before `task_start` is appended, so
+    the fence can refuse a task under a tainted configuration (tools.md section 10, rule 1)."""
+
+    task_id: str
+    agent_id: str
+    role: str
+    epoch: int
+    config_version: str
+    context_id: str
+    parent_message: str | None
+    redo_of: str | None
+    spec_hash: str | None
+
+
+@dataclass(frozen=True, slots=True)
 class CallView:
     """A call as the gateway is about to run it. `arguments` is a read-only copy."""
 
@@ -175,19 +192,36 @@ class ResultView:
 
 
 class PolicyHook(Protocol):
+    async def start(self, task: TaskView) -> Decision: ...
+
     async def pre(self, call: CallView) -> Decision: ...
 
     async def post(self, call: CallView, result: ResultView) -> Decision: ...
 
 
 class AllowAll:
-    """The default hook: every call is allowed and nothing is signalled."""
+    """The default hook: every task and call is allowed and nothing is signalled."""
+
+    async def start(self, task: TaskView) -> Decision:
+        return Decision()
 
     async def pre(self, call: CallView) -> Decision:
         return Decision()
 
     async def post(self, call: CallView, result: ResultView) -> Decision:
         return Decision()
+
+
+_DEFAULT_CODE: Final = {
+    Action.HOLD: ErrorCode.HELD,
+    Action.DENY: ErrorCode.DENIED,
+    Action.QUARANTINE: ErrorCode.QUARANTINED,
+}
+
+
+def refusal_code(decision: Decision) -> ErrorCode:
+    """The error code a refusal gives: the hook's own, else the action's default."""
+    return decision.error_code or _DEFAULT_CODE[decision.action]
 
 
 def combine(decisions: Sequence[Decision]) -> Decision:
@@ -210,6 +244,9 @@ class PolicyChain:
 
     def __init__(self, hooks: Sequence[PolicyHook]) -> None:
         self._hooks = tuple(hooks)
+
+    async def start(self, task: TaskView) -> Decision:
+        return combine([await hook.start(task) for hook in self._hooks])
 
     async def pre(self, call: CallView) -> Decision:
         return combine([await hook.pre(call) for hook in self._hooks])

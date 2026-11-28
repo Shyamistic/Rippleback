@@ -19,7 +19,17 @@ from . import events
 from .capture import Caller, Capture, capture_trusted, capture_untrusted, result_json, stable_hash
 from .errors import ErrorCode, error_result
 from .events import PendingEvent
-from .policy import Action, CallView, Decision, ResultView, Signal, Strength, ToolEvent, combine
+from .policy import (
+    Action,
+    CallView,
+    Decision,
+    ResultView,
+    Signal,
+    Strength,
+    ToolEvent,
+    combine,
+    refusal_code,
+)
 from .registry import ToolEntry
 from .tasks import TaskRecord
 from .upstream import UpstreamError
@@ -29,11 +39,6 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-_DECISION_CODE = {
-    Action.HOLD: ErrorCode.HELD,
-    Action.DENY: ErrorCode.DENIED,
-    Action.QUARANTINE: ErrorCode.QUARANTINED,
-}
 Status = Literal["ok", "error"]
 
 
@@ -202,7 +207,7 @@ class CallPipeline:
     def _decided(self, decision: Decision, agent_id: str) -> types.CallToolResult:
         if decision.action is Action.QUARANTINE:
             self.core.tokens.suspend(agent_id)
-        code = decision.error_code or _DECISION_CODE[decision.action]
+        code = refusal_code(decision)
         reason = decision.reason or f"the call was refused ({decision.action.value})"
         if decision.action is Action.HOLD:
             return error_result(code, reason, queued=False)

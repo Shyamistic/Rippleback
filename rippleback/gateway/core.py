@@ -26,11 +26,11 @@ import mcp_types as types
 from . import events
 from .approvals import Approvals
 from .canonical import json_hash, sha256_hex
-from .errors import ErrorCode, error_result
+from .errors import RETRYABLE, ErrorCode, error_payload, error_result
 from .events import DocumentStore, EventRefLike, LedgerWriter, PendingEvent
 from .intake import SealedIntake, SealedTask
 from .pipeline import CallPipeline
-from .policy import AllowAll, PolicyHook
+from .policy import Action, AllowAll, Decision, PolicyHook, TaskView, refusal_code
 from .registry import ToolRegistry
 from .sources import Clock, IdSource, rfc3339
 from .tasks import BypassLimiter, LatencyWindow, TaskRecord, TaskRegistry
@@ -42,6 +42,27 @@ logger = logging.getLogger(__name__)
 
 class LedgerUnavailable(Exception):
     """The ledger refused an append; the gateway stops serving calls."""
+
+
+class TaskRefused(Exception):
+    """The policy hook refused to open a task; nothing was appended."""
+
+    def __init__(self, decision: Decision) -> None:
+        super().__init__(decision.reason or f"task start refused ({decision.action.value})")
+        self.decision = decision
+        self.code = refusal_code(decision)
+
+    @property
+    def http_status(self) -> int:
+        """409 for a retryable refusal (RB_FENCED, RB_HELD), 403 otherwise."""
+        return 409 if self.code in RETRYABLE else 403
+
+    def payload(self) -> dict[str, object]:
+        return error_payload(self.code, str(self))
+
+
+def _why(decision: Decision) -> dict[str, object]:
+    return {"action": decision.action.value, "reason": decision.reason}
 
 
 @dataclass(frozen=True, slots=True)
@@ -170,10 +191,12 @@ class GatewayCore:
             spec_hash = sealed.spec_hash
         version = config_version or info.config_version or self._default_config
         context = context_id or self.mint("ctx")
-        task_id = sealed.task_id if sealed else None
-        record = self.tasks.create(agent_id, role, version, context, epoch, task_id)
+        task_id = sealed.task_id if sealed else self.tasks.mint()
+        view = TaskView(
+            task_id, agent_id, role, epoch, version, context, parent_message, redo_of, spec_hash
+        )
         payload = events.task_start(
-            task_id=record.task_id,
+            task_id=task_id,
             role=role,
             config_version=version,
             context_id=context,
@@ -182,6 +205,15 @@ class GatewayCore:
             spec_hash=spec_hash,
         )
         async with self.commit_lock:
+            decision = await self.policy.start(view)
+            if decision.action is not Action.ALLOW:
+                if decision.action is Action.QUARANTINE:
+                    self.tokens.suspend(agent_id)
+                if sealed is not None:
+                    self.intake.requeue(sealed)
+                logger.warning("task start refused", extra={"task_id": task_id, **_why(decision)})
+                raise TaskRefused(decision)
+            record = self.tasks.create(agent_id, role, version, context, epoch, task_id)
             await self.append_locked(
                 [PendingEvent("task_start", payload, agent_id, record.task_id, epoch)]
             )

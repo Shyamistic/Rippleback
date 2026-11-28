@@ -14,6 +14,7 @@ from rippleback.gateway.policy import (
     ResultView,
     Signal,
     Strength,
+    TaskView,
     ToolEvent,
     combine,
 )
@@ -58,6 +59,10 @@ class Recorder:
     def __init__(self, pre: Decision, post: Decision) -> None:
         self.calls = 0
         self._pre, self._post = pre, post
+
+    async def start(self, task: TaskView) -> Decision:
+        self.calls += 1
+        return self._pre
 
     async def pre(self, call: CallView) -> Decision:
         self.calls += 1

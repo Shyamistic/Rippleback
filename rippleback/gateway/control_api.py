@@ -21,7 +21,7 @@ from starlette.routing import Route
 from starlette.types import Receive, Scope, Send
 
 from . import action_log, control_incidents
-from .core import GatewayCore
+from .core import GatewayCore, TaskRefused
 from .net import BadRequest, NetPolicy, SourceResolver, bearer, read_json, send_json
 from .registry import EffectClass, Risk, ToolClass
 from .tasks import MESSAGE_REF, SHA256, TASK_REF
@@ -257,17 +257,20 @@ class ControlAPI:
         epoch = body.get("epoch", 0)
         if not isinstance(epoch, int) or epoch < 0:
             raise BadRequest("epoch must be a non-negative integer")
-        grant = await self.core.start_task(
-            agent_id,
-            role,
-            parent_message=_match(body, "parent_message", MESSAGE_REF),
-            redo_of=_match(body, "redo_of", TASK_REF),
-            spec_hash=_match(body, "spec_hash", SHA256),
-            context_id=_ident(body, "context_id"),
-            config_version=_ident(body, "config_version"),
-            epoch=epoch,
-            ttl_seconds=_ttl(body),
-        )
+        try:
+            grant = await self.core.start_task(
+                agent_id,
+                role,
+                parent_message=_match(body, "parent_message", MESSAGE_REF),
+                redo_of=_match(body, "redo_of", TASK_REF),
+                spec_hash=_match(body, "spec_hash", SHA256),
+                context_id=_ident(body, "context_id"),
+                config_version=_ident(body, "config_version"),
+                epoch=epoch,
+                ttl_seconds=_ttl(body),
+            )
+        except TaskRefused as exc:
+            return exc.http_status, exc.payload()
         assert grant is not None
         return 201, {
             "task_id": grant.task_id,

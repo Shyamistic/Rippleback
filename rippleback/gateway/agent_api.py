@@ -20,7 +20,7 @@ from typing import Any, Final
 from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
 from starlette.types import Receive, Scope, Send
 
-from .core import GatewayCore
+from .core import GatewayCore, TaskRefused
 from .mcp_server import IDENTITY_KEY
 from .net import BadRequest, NetPolicy, SourceResolver, bearer, origin_allowed, read_json, send_json
 from .tasks import MESSAGE_REF, SHA256, TASK_REF
@@ -144,15 +144,19 @@ class AgentAPI:
         intake = body.get("intake", False)
         if not isinstance(intake, bool):
             raise BadRequest("intake must be true or false")
-        grant = await self.core.start_task(
-            identity.agent_id,
-            identity.role,
-            parent_message=_optional(body, "parent_message", MESSAGE_REF),
-            redo_of=_optional(body, "redo_of", TASK_REF),
-            spec_hash=_optional(body, "spec_hash", SHA256),
-            context_id=_optional(body, "context_id", IDENTIFIER),
-            intake=intake,
-        )
+        try:
+            grant = await self.core.start_task(
+                identity.agent_id,
+                identity.role,
+                parent_message=_optional(body, "parent_message", MESSAGE_REF),
+                redo_of=_optional(body, "redo_of", TASK_REF),
+                spec_hash=_optional(body, "spec_hash", SHA256),
+                context_id=_optional(body, "context_id", IDENTIFIER),
+                intake=intake,
+            )
+        except TaskRefused as exc:
+            await send_json(send, exc.http_status, exc.payload())
+            return
         if grant is None:
             await send_json(send, 200, {"task_id": None, "message": "no sealed task is waiting"})
             return

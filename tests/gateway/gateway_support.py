@@ -20,7 +20,7 @@ from rippleback.gateway._fakes import FakeDocumentStore, FakeLedger, ManualClock
 from rippleback.gateway.app import Gateway, build_gateway
 from rippleback.gateway.config import GatewaySettings
 from rippleback.gateway.core import GatewayCore
-from rippleback.gateway.policy import CallView, Decision, PolicyHook, ResultView
+from rippleback.gateway.policy import CallView, Decision, PolicyHook, ResultView, TaskView
 from rippleback.gateway.registry import ToolRegistry
 from rippleback.gateway.schema import event_errors
 from rippleback.gateway.sources import IdSource
@@ -70,12 +70,21 @@ class Recorder:
     """A policy hook that records what it saw and returns scripted decisions."""
 
     def __init__(self, core_ref: list[GatewayCore] | None = None) -> None:
+        self.start_views: list[TaskView] = []
         self.pre_views: list[CallView] = []
         self.post_views: list[tuple[CallView, ResultView]] = []
+        self.start_decision = Decision()
         self.pre_decision = Decision()
         self.post_decision = Decision()
+        self.lock_held_in_start: list[bool] = []
         self.lock_held_in_pre: list[bool] = []
         self.core_ref = core_ref or []
+
+    async def start(self, task: TaskView) -> Decision:
+        self.start_views.append(task)
+        if self.core_ref:
+            self.lock_held_in_start.append(self.core_ref[0].commit_lock.locked())
+        return self.start_decision
 
     async def pre(self, call: CallView) -> Decision:
         self.pre_views.append(call)
