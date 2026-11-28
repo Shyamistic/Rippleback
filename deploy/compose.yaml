@@ -1,4 +1,4 @@
-# Rippleback deployment (W00 skeleton; gateway, store stand-in and ops_net from W03).
+# Rippleback deployment (W00 skeleton; gateway, store and ops_net).
 #
 # Four networks, and that is the point of this file:
 #   agent_net   agents and the gateway. internal, so no agent has internet access.
@@ -81,13 +81,30 @@ services:
     restart: unless-stopped
 
   store:
-    # Stand-in for the W02 store tool server: the fake from rippleback/gateway/_fake_store.py,
-    # in-memory records, same image as the gateway. W02 replaces the command (or the service).
+    # The W02 store tool server on PostgreSQL (rippleback.store). It returns the Rippleback block in
+    # the MCP result's _meta and appends no events itself: the gateway is the only writer (A4).
+    # DNS-rebinding protection is on for the one Host the gateway uses.
     build:
       context: ..
       dockerfile: deploy/gateway.Dockerfile
     networks: [data_net]
-    command: ["python", "-m", "rippleback.gateway._fake_store", "--host", "0.0.0.0", "--port", "8090"]
+    environment:
+      RB_STORE_DSN: postgresql://rippleback:${RB_PG_PASSWORD:?RB_PG_PASSWORD is not set}@postgres:5432/rippleback
+    command:
+      - python
+      - -m
+      - rippleback.store
+      - --backend
+      - postgres
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8090"
+      - --allowed-host
+      - store:8090
+    depends_on:
+      postgres:
+        condition: service_healthy
     read_only: true
     tmpfs:
       - /tmp

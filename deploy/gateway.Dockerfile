@@ -1,7 +1,7 @@
 # The Rippleback gateway (W03). Build context: the repository root.
 #
 # Dependencies are installed from uv.lock, so the image runs the pinned resolution. The same image
-# runs the fake store tool server (rippleback.gateway._fake_store) until W02 lands.
+# also runs the store tool server (python -m rippleback.store).
 FROM python:3.13-slim
 
 WORKDIR /srv
