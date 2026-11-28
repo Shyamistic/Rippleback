@@ -495,3 +495,6 @@ Implemented harness.twin.twin for deterministic fault-free G1 replays. Scripted 
 ## W12 ? deterministic twin runner
 
 Implemented fault-free scripted twins with stable final-state/effect comparison, check-8 twin metadata, and reproducible output. Added family, bundle-shape, repeatability, and closure-containment acceptance coverage; the closure containment test passes against the W06 in-memory closure view after rebase.
+
+## W02 store tool server
+Implemented the versioned store server with base-version conflict checks, tombstone deletes, provenance metadata, predicate reads, content-oblivious FIFO queue claims, document and memory tools, replay helper, and MCP adapter. Verification: .\make.ps1 setup; .\make.ps1 check passed (331 tests, 7 skipped).
