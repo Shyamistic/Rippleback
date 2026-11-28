@@ -8,6 +8,7 @@ plain words. Unknown arguments are ignored.
 
 from __future__ import annotations
 
+import math
 import re
 from collections.abc import Mapping, Sequence
 from typing import Any, Final
@@ -126,6 +127,32 @@ class Args:
                 return option
         listed = ", ".join(f"'{option}'" for option in choices)
         raise invalid_input(f"The argument '{name}' must be one of {listed}.")
+
+    def number(self, name: str, *, minimum: float | None = None) -> float | None:
+        value = self._raw.get(name)
+        if value is None:
+            return None
+        number: float | None = None
+        if isinstance(value, int | float) and not isinstance(value, bool):
+            number = float(value)
+        elif isinstance(value, str):
+            try:
+                number = float(value.strip())
+            except ValueError:
+                number = None
+        if number is None or not math.isfinite(number):
+            raise invalid_input(f"The argument '{name}' must be a number.")
+        if minimum is not None and number < minimum:
+            raise invalid_input(f"The argument '{name}' must be at least {minimum:g}.")
+        return number
+
+    def mapping(self, name: str) -> dict[str, Any]:
+        value = self._raw.get(name)
+        if value is None:
+            return {}
+        if not isinstance(value, Mapping):
+            raise invalid_input(f"The argument '{name}' must be an object.")
+        return {str(key): item for key, item in value.items()}
 
     def string_list(self, name: str, *, max_items: int = 50, max_length: int = 160) -> list[str]:
         value = self._raw.get(name)
