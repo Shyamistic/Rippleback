@@ -1,0 +1,73 @@
+# contracts/CHANGELOG.md — contract revisions and who must act
+
+Newest first. A revision is approved by the owners named in `RULES.md` section 3. Each entry says
+what changed and which work items must change code or tests because of it.
+
+---
+
+## Revision 2 — C01, 28 Nov 2026
+
+Approved through the orchestrator by Shyam (events, tools, closure, receipt, strategy) and Agnibha
+(bundle, manifest); the invariants schema and the console API change belong to the approved bundle
+and approval-event items. Sources: the T01 report and
+`paper/theory/theory.tex` section 10, the W10 and W15 reports, W06's three counterexamples and
+W04b's `bank.transfer`. Decisions D00-32 to D00-55; `paper/theory/theory.tex` supersedes plan
+sections 1.4 and 1.5 where they differ (D00-32). Revision 1 was the W00 set (D00-01 to D00-31).
+
+### What changed
+
+- `closure_spec.md`: soundness claimed over the commission-fault class (A10) and minimality at the
+  granularity of the view; R3 defines fault-only by a tainted spawn and adds the base-version edge
+  (repair writes exempt, restores via `restored_from`); R4(b) fires for a tainted create or delete
+  whatever the fields; R5 makes task roots propagate and adds the repair-time extension; the view
+  excludes the repair's own epoch and resolves pre-existing version roots from
+  `state/versions.jsonl`; the one-pass reason is corrected; vectors X11 to X18.
+- `events.schema.json`: `approval` event kind; `p_fence.cutoff_seq`; `p_write.restored_from`;
+  `p_repair_step` `from_seq`, `redo_task`, `round` and the `extend` step; error results carry
+  `derived_from`; reads list keys not found.
+- `tools.md`: the fence (section 10); `derived_from` per error code; FIFO claim order (A9′);
+  repair keys `rb-repair:<incident>:<epoch>:<task>:<k>` and `rb-comp:<incident>:<epoch>:<effect>`;
+  hold windows from covering latency; stateful third-party tools; currency required (INR in G1);
+  bank transfer, reversal and statement shapes.
+- `receipt.schema.json`: `repair_epoch`, `soundness`, `named_by: "repair_extension"`, witness
+  checkpoint `gateway_id`, effect `covered_at` and `covering_latency_seconds`,
+  `unmediated_channels[].assumption`, `as_of_seq` as the suffix-redo start, twin classes and
+  tolerance.
+- `bundle.md`: witness trust root (`--witness-pubkey`); check 8 criterion and tolerance; invariant
+  evaluation rules; soundness consistency; clean and repaired sets by record key; `op` in
+  `state/versions.jsonl`; new codes `E_ROOT_UNRESOLVED`, `E_SOUNDNESS_MISMATCH`,
+  `E_WITNESS_KEY_MISMATCH`, `E_WITNESS_SIGNATURE_INVALID`, `E_REDO_POSITION`,
+  `E_COVERING_MISMATCH`, `E_IDEMPOTENCY_KEY`; contracts named `@2`.
+- `invariants.schema.json` (new): field schemas for the five invariant kinds.
+- `strategy.md`: `RepairContext.redo(specs)` replaces `redo_task(task, as_of_seq)`; `extend`;
+  `Footprint`, `RedoSpec`, `RedoOutcome`, `VersionMeta`; `LedgerView.version` and `footprint`;
+  rules 7 to 9 (suffix redo in event order, approval, R5 loop); repair keys.
+- `console_api.md`: `POST /approve` returns the `approval` event's ts, seq and hash
+  (`approval_event`).
+- Fixtures: the event fixture has 17 events (approval at seq 9, fence `cutoff_seq` 7, redo steps
+  with `from_seq`, restore with `restored_from`), new head `3b180144…`; the receipt fixture follows;
+  `closure_examples.json` gains X11 to X18; new `invariants/invariants_finance.json` and
+  `invariant_vectors.json`.
+- Code changed in C01: the console recorded-run fake (`approval_event`); `rippleback/effects/`
+  (currency required, no USD default); W05's invariant evaluator (integer sums, wrong-typed values
+  fail instead of raising).
+
+### Who must act
+
+| Item | Must do |
+|---|---|
+| W06 closure | Implement the revised R3 (fault-only by tainted spawn, base-version edge, epoch-1+ exemption, `restored_from`), R4(b) for create and delete, R5(a) task roots, the epoch-scoped view and version table with `E_ROOT_UNRESOLVED`; pass X1 to X18; retire the three xfails: the create case is X11/X12, the pre-existing root is X17 (it needs the version table, else `E_ROOT_UNRESOLVED`), and the mixed predicate is X16, which decides the opposite of that test's assertion (the query stays tainted, D00-41); add `LedgerView.version` and `footprint`. |
+| W07 fence | Build `tools.md` section 10: `cutoff_seq` under the commit lock, refuse tainted inputs of every kind and outputs of tasks with a tainted input, `RB_FENCED` with `derived_from`, extend on growth, release after verify. |
+| W08 repair | Suffix redo with aligned interleaving (`RepairContext.redo`), R5(b) loop and `extend` steps, repair and compensation keys, approval gating, `restored_from` on restores, receipt-ready `as_of_seq` and `covered_at`. |
+| W02 store and queue | FIFO claim order by enqueue position; `read` events for missing keys with `record_keys`; `op` and `writer_event_seq` in the version export. |
+| W03 gateway | `derived_from` on error results per code; append `approval` events from the admin API; `stateful` flag in tool registration. |
+| W04 effects | Done in C01 for currency. Still open: the statement export must carry each entry's `idempotency_key` (the outbox key, not the bank's internal `:authorize`/`:capture` keys) and `refund_of`. |
+| W09 receipt | Emit the new receipt fields, the record-key clean/repaired partition, `op` in `state/versions.jsonl`, checkpoint `gateway_id`, the twin block, and `@2` in `bundle.json`. |
+| W10 verifier | Implement revision 2 from the contracts: closure rules and X11 to X18, version table, epochs, sections 6 and 7.1 to 7.4, `--witness-pubkey`, the new codes. The current verifier fails X11 to X18. |
+| W12 twins | Produce `twin/twin_manifest.json` and `twin_state.jsonl`, `compare_fields` per table, and `self_disagreement` from fault-free replicate pairs. |
+| W19 hold windows | Size H per class from covering latencies with the order-statistic rule (`tools.md` section 6.2). |
+| W05 evaluators | Done in C01. Keep `finance_invariant_definitions()` equal to the fixture. |
+| W11 harness | `rb-check` prints the soundness line; scorer uses `bundle.md` section 7.3 for LLM twins. |
+| W13, W20 baselines | Use `RepairContext.redo`; B3 and B5 rerun from each task's first event. |
+| W01 ledger | Accept the `approval` kind and new fields; the event fixture head is now `3b180144…`. |
+| W21 console | Show `approval_event` from the live gateway; never a browser clock. |

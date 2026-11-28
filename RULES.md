@@ -89,7 +89,7 @@ python3.13 -m venv .venv
 |---|---|---|
 | `events.schema.json` | the event record, the hash chain rule, object reference grammar | Shyam |
 | `tools.md` | the MCP tool surface, `_meta.rippleback`, error codes, event emission per tool | Shyam |
-| `closure_spec.md` | rules R1–R4, the `queue.claim` refinement, worked examples | Shyam |
+| `closure_spec.md` | rules R1–R5, the `queue.claim` refinement, worked examples | Shyam |
 | `receipt.schema.json` | the receipt | Shyam |
 | `bundle.md` | the export bundle and the `rb-verify` CLI and report | Agnibha |
 | `console_api.md` | the operator console WebSocket stream and REST API | Agnibha |
@@ -97,6 +97,7 @@ python3.13 -m venv .venv
 | `invariants.schema.json` | the declarative business invariants of the bundle (`state/invariants.json`) | Agnibha |
 | `strategy.md` | `RepairStrategy`, shared by repair and every baseline | Shyam |
 | `DECISIONS.md` | every place the plan was ambiguous and what we chose | both |
+| `CHANGELOG.md` | each contract revision and the work items that must act on it | both |
 
 Do not change a contract file without its owner's approval. Code against the contract and use a
 fake when your dependency has not landed; `contracts/fixtures/` holds valid examples you can load
