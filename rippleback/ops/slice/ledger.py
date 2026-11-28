@@ -1,41 +1,24 @@
-"""A small hash-chained event log for the demo slice, in the shape of contracts/events.schema.json.
+"""The demo slice's event log: W01's in-memory ledger, plus the event rate for the health view.
 
-The real ledger is W01's. Until the slice runs through the real gateway, this log records what the
-fake gateway saw as sealed contract events, so `get_system_health` reports a real head hash and a
-later closure engine can read the same events. The chain rule is decision D00-01:
-`hash = sha256(ascii(prev_hash) + JCS(event without hash))`, genesis `prev_hash` 64 zeros.
+Events are sealed by `rippleback.ledger` (W01) with the chain rule of decision D00-01, so the
+slice's head hash and chain come from the same code as the real ledger, and W06's closure reads
+the same events.
 """
 
 from __future__ import annotations
 
-import hashlib
 import time
 from collections import deque
-from typing import Any, Final, cast
+from typing import Any
 
-import rfc8785
+from rippleback.ledger import GENESIS_HASH, EventIn, InMemoryLedger, payload_hash
 
 from ..clock import Clock, rfc3339
 
-GENESIS: Final = "0" * 64
-
-
-def sha256_hex(data: bytes) -> str:
-    return hashlib.sha256(data).hexdigest()
-
 
 def jcs_hash(value: object) -> str:
-    """Lowercase hex SHA-256 of the RFC 8785 encoding of `value`."""
-    return sha256_hex(rfc8785.dumps(cast(Any, value)))
-
-
-def seal(body: dict[str, Any], prev_hash: str) -> dict[str, Any]:
-    sealed = dict(body)
-    sealed["payload_hash"] = jcs_hash(sealed["payload"])
-    sealed["payload_ref"] = None
-    sealed["prev_hash"] = prev_hash
-    sealed["hash"] = sha256_hex(prev_hash.encode("ascii") + rfc8785.dumps(sealed))
-    return sealed
+    """Lowercase hex SHA-256 of the RFC 8785 encoding of `value` (decision D00-02)."""
+    return payload_hash(value)
 
 
 class SliceLedger:
@@ -43,7 +26,7 @@ class SliceLedger:
 
     def __init__(self, clock: Clock) -> None:
         self._clock = clock
-        self._events: list[dict[str, Any]] = []
+        self._ledger = InMemoryLedger()
         self._recent: deque[float] = deque()
 
     def append(
@@ -54,33 +37,28 @@ class SliceLedger:
         agent_id: str | None = None,
         task_id: str | None = None,
     ) -> dict[str, Any]:
-        body: dict[str, Any] = {
-            "seq": len(self._events) + 1,
-            "ts": rfc3339(self._clock.now()),
-            "agent_id": agent_id,
-            "task_id": task_id,
-            "kind": kind,
-            "epoch": 0,
-            "payload": payload,
-        }
-        sealed = seal(body, self.head_hash)
-        self._events.append(sealed)
+        """Seal and append one event; returns its `seq`, `ts` and `hash`."""
+        ts = rfc3339(self._clock.now())
+        event = EventIn(ts=ts, kind=kind, payload=payload, agent_id=agent_id, task_id=task_id)
+        ref = self._ledger.append(event)
         now = time.monotonic()
         self._recent.append(now)
         while self._recent and now - self._recent[0] > 60.0:
             self._recent.popleft()
-        return sealed
+        return {"seq": ref.seq, "ts": ts, "hash": ref.hash}
 
     @property
     def head_seq(self) -> int:
-        return len(self._events)
+        head = self._ledger.head
+        return head.seq if head is not None else 0
 
     @property
     def head_hash(self) -> str:
-        return str(self._events[-1]["hash"]) if self._events else GENESIS
+        head = self._ledger.head
+        return head.hash if head is not None else GENESIS_HASH
 
-    def events(self) -> list[dict[str, Any]]:
-        return list(self._events)
+    def events(self) -> list[dict[str, object]]:
+        return list(self._ledger.events())
 
     def events_per_second(self) -> float:
         now = time.monotonic()
@@ -88,15 +66,5 @@ class SliceLedger:
         return round(recent / 60.0, 2)
 
     def verify(self) -> bool:
-        """Recompute the whole chain; True when every stored hash matches."""
-        prev = GENESIS
-        for event in self._events:
-            body = {
-                key: value
-                for key, value in event.items()
-                if key not in ("payload_hash", "payload_ref", "prev_hash", "hash")
-            }
-            if seal(body, prev) != event:
-                return False
-            prev = str(event["hash"])
-        return True
+        """W01's chain verification over the whole log."""
+        return self._ledger.verify_chain().valid
