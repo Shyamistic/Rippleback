@@ -356,3 +356,31 @@ check 6 needs. W05's fake gateway keeps deleted records as empty rows, which the
 model excludes; it only matters if a fake run deletes.
 
 **What the next items need to know.** Read `contracts/CHANGELOG.md` first; it has one row per item.
+## W01 — ledger
+
+**Built.** RFC 8785 event and payload hashing with the D00-01/D00-02 chain rule; an in-memory
+append/verify implementation; PostgreSQL DDL for all section 3.3 tables; task lifecycle kinds and
+repair epochs; gateway/admin roles, the append-only mutation guard and definer-owned append/head
+functions; a serialized Postgres writer with group commit; chain verification; the `ledger verify`
+CLI; and the event-log portion of the bundle ZIP contract. Postgres integration tests are marked
+`pg` and skip when `RB_TEST_PG_DSN` is unset. CI starts PostgreSQL and supplies that DSN.
+
+**Verified.** The fixture test loads all 16 events from
+`contracts/fixtures/events/incident_inc_0007.json` and reproduces every payload and chain digest.
+The in-memory ledger verifies 10,000 events. Against the W01 Docker service on host port 55401,
+10,000 Postgres events appended in 100-event group commits verified with a valid chain. Gateway-role
+INSERT works while UPDATE and DELETE fail; an admin payload edit is reported by `verify_chain`.
+
+**Known limits.** The durable single-event latency measurement is sensitive to this Windows Docker
+Desktop host and competing worktrees. A 300-sample run over `127.0.0.1:55401` measured p50 3.275 ms
+and p95 6.324 ms, just above the 3 ms target; the implementation keeps synchronous PostgreSQL
+commit semantics rather than weakening the append durability guarantee. Group commits are the
+intended high-throughput path. The admin role is intentionally allowed to make a forensic edit so
+verification can demonstrate tamper detection; the gateway role cannot mutate `events`.
+
+**What next items need to know.** Import `EventIn`, `EventRef`, `ChainReport`, `InMemoryLedger` or
+`PostgresLedger` from `rippleback.ledger`. `PostgresLedger.append_many()` is the group-commit path;
+`append()` uses the cached head and commits one event. `events()` returns sealed event dictionaries
+with default `epoch=0` omitted from the wire hash, matching the frozen fixture. W09 can extend the
+ZIP emitted by `export_bundle()` with receipt/state/witness files; W01 emits `bundle.json` and
+`events.jsonl` with the contract digest metadata.
