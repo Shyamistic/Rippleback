@@ -2,3 +2,8 @@
 # rebase, so parallel work items never conflict on them.
 NOTES.md merge=union
 docs/AI_USE_LOG.md merge=union
+
+# Linux VM scripts must keep LF endings when checked out on Windows.
+deploy/prod/*.sh text eol=lf
+deploy/prod/**/*.sh text eol=lf
+deploy/prod/*.service text eol=lf

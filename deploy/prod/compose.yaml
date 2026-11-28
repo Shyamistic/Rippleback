@@ -19,6 +19,14 @@ services:
   postgres:
     container_name: ${RB_CONTAINER_PREFIX:-rb-prod}-postgres
 
+  bank:
+    container_name: ${RB_CONTAINER_PREFIX:-rb-prod}-bank
+    ports: !reset []
+
+  mailpit:
+    container_name: ${RB_CONTAINER_PREFIX:-rb-prod}-mailpit
+    ports: !reset []
+
   gateway:
     container_name: ${RB_CONTAINER_PREFIX:-rb-prod}-gateway
     # The gateway is reached by agents and the private ops control plane, never by
@@ -90,5 +98,6 @@ services:
       - caddy_config:/config
       - ./prod/Caddyfile.template:/etc/caddy/Caddyfile.template:ro
       - ./prod/caddy-entrypoint.sh:/usr/local/bin/rb-caddy-entrypoint.sh:ro
-    command: ["/bin/sh", "/usr/local/bin/rb-caddy-entrypoint.sh"]
+    # The tr wrapper tolerates a Windows checkout during local rehearsal; Linux VM clones use LF.
+    command: ["/bin/sh", "-c", "tr -d '\\r' < /usr/local/bin/rb-caddy-entrypoint.sh | /bin/sh"]
     restart: unless-stopped
