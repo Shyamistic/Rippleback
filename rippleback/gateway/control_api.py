@@ -20,6 +20,8 @@ from starlette.responses import JSONResponse
 from starlette.routing import Route
 from starlette.types import Receive, Scope, Send
 
+from rippleback.contain.control import ContainmentControl
+
 from . import action_log, control_incidents
 from .core import GatewayCore, TaskRefused
 from .net import BadRequest, NetPolicy, SourceResolver, bearer, read_json, send_json
@@ -81,14 +83,6 @@ class ControlAPI:
                 f"{PREFIX}/agents/{{agent_id}}/tasks", self._post(self.start_task), methods=["POST"]
             ),
             Route(
-                f"{PREFIX}/agents/{{agent_id}}/quarantine",
-                self._post(self.quarantine),
-                methods=["POST"],
-            ),
-            Route(
-                f"{PREFIX}/agents/{{agent_id}}/release", self._post(self.release), methods=["POST"]
-            ),
-            Route(
                 f"{PREFIX}/agents/{{agent_id}}/config", self._post(self.config), methods=["POST"]
             ),
             Route(
@@ -116,6 +110,8 @@ class ControlAPI:
                 f"{PREFIX}/upstreams/{{name}}/refresh", self._post(self.refresh), methods=["POST"]
             ),
         ]
+        # Quarantine, freeze, release, holds, halt and fences (W07, rippleback/contain/control.py).
+        routes += ContainmentControl(core.containment).routes(PREFIX, self._get, self._post)
         self._app = Starlette(routes=routes)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
@@ -198,6 +194,7 @@ class ControlAPI:
                     "ref": f"agent:{agent_id}",
                     "role": info.role,
                     "state": self.core.agent_state(agent_id),
+                    "fenced_by": self.core.containment.covering(agent_id),
                     "in_flight_tasks": len(self.core.tasks.open_for(agent_id)),
                     "last_action_seq": info.last_action_seq,
                     "config_version": info.config_version,
@@ -293,27 +290,6 @@ class ControlAPI:
             prompt, sealed=sealed, idempotency_key=key if isinstance(key, str) else None
         )
         return 202, {**task.describe(), "status": task.status}
-
-    async def quarantine(self, request: Request, body: dict[str, Any]) -> Outcome:
-        agent_id = self._known(request)
-        if agent_id is None:
-            return _fail(
-                404, "not_found", "no agent with that id; GET /control/v1/agents lists them"
-            )
-        paused = self.core.quarantine(agent_id)
-        logger.warning(
-            "agent quarantined", extra={"agent_id": agent_id, "reason": body.get("reason")}
-        )
-        return 200, {"ref": f"agent:{agent_id}", "state": "quarantined", "paused_tasks": paused}
-
-    async def release(self, request: Request, body: dict[str, Any]) -> Outcome:
-        agent_id = self._known(request)
-        if agent_id is None:
-            return _fail(
-                404, "not_found", "no agent with that id; GET /control/v1/agents lists them"
-            )
-        resumed = self.core.release(agent_id)
-        return 200, {"ref": f"agent:{agent_id}", "state": "running", "resumed_tasks": resumed}
 
     async def config(self, request: Request, body: dict[str, Any]) -> Outcome:
         agent_id = self._known(request)
