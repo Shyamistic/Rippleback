@@ -106,14 +106,23 @@ def _ok(payload: dict[str, Any], block: dict[str, Any]) -> types.CallToolResult:
     )
 
 
-def _err(code: ErrorCode, message: str) -> types.CallToolResult:
+def _err(
+    code: ErrorCode, message: str, block: dict[str, Any] | None = None
+) -> types.CallToolResult:
+    """An error result. `block` names what decided the error (contracts/tools.md section 3)."""
     payload = error_payload(code, message)
     return types.CallToolResult(
         content=[types.TextContent(type="text", text=json.dumps(payload, sort_keys=True))],
         structured_content=payload,
         is_error=True,
-        _meta={"rippleback": {"reads": [], "writes": []}},
+        _meta={"rippleback": block or {"reads": [], "writes": []}},
     )
+
+
+def _missing(key: str) -> types.CallToolResult:
+    """RB_NOT_FOUND for a key that never existed: a read listing the key, nothing derived."""
+    block = {"reads": [], "events": [_read("key_lookup", [], record_keys=[key])]}
+    return _err(ErrorCode.NOT_FOUND, f"no record {key}", block)
 
 
 def _read(primitive: str, versions: list[str], **extra: object) -> dict[str, Any]:
@@ -141,7 +150,7 @@ class FakeStoreTools:
     def get(self, args: Mapping[str, Any], caller: Mapping[str, Any]) -> types.CallToolResult:
         live = self.store.live(str(args.get("key")))
         if live is None:
-            return _err(ErrorCode.NOT_FOUND, f"no record {args.get('key')}")
+            return _missing(str(args.get("key")))
         ref = f"version:{live[0]}"
         record = {"key": args["key"], "version": ref, "value": live[1]}
         return _ok({"record": record}, {"reads": [ref], "events": [_read("key_lookup", [ref])]})
@@ -150,10 +159,12 @@ class FakeStoreTools:
         key, value = str(args.get("key")), args.get("value")
         live = self.store.live(key)
         if live is None:
-            return _err(ErrorCode.NOT_FOUND, f"no record {key}")
+            return _missing(key)
         base = f"version:{live[0]}"
         if args.get("base_version") != base:
-            return _err(ErrorCode.CONFLICT, f"base_version is not the live version of {key}")
+            # The live version decided the conflict, so the error result derives from it.
+            message = f"base_version is not the live version of {key}"
+            return _err(ErrorCode.CONFLICT, message, {"reads": [base], "writes": []})
         if not isinstance(value, dict):
             return _err(ErrorCode.INVALID, "value must be an object")
         version = self.store._mint("v")

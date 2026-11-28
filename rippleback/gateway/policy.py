@@ -73,22 +73,40 @@ class Decision:
     reason: str = ""
     signals: tuple[Signal, ...] = ()
     error_code: ErrorCode | None = None
+    derived_from: tuple[str, ...] = ()
+    """For a refusal, the objects whose state decided it (contracts/tools.md section 3): the fence
+    names the damage-set members that made the call fenced, an invariant check the versions it
+    read. Recorded as the refused call's `tool_result.derived_from`, so the refusal is an input."""
 
     @classmethod
     def allow(cls, *signals: Signal) -> Decision:
         return cls(Action.ALLOW, signals=signals)
 
     @classmethod
-    def hold(cls, reason: str, *signals: Signal, code: ErrorCode | None = None) -> Decision:
-        return cls(Action.HOLD, reason, signals, code)
+    def hold(
+        cls,
+        reason: str,
+        *signals: Signal,
+        code: ErrorCode | None = None,
+        derived_from: Sequence[str] = (),
+    ) -> Decision:
+        return cls(Action.HOLD, reason, signals, code, tuple(derived_from))
 
     @classmethod
-    def deny(cls, reason: str, *signals: Signal, code: ErrorCode | None = None) -> Decision:
-        return cls(Action.DENY, reason, signals, code)
+    def deny(
+        cls,
+        reason: str,
+        *signals: Signal,
+        code: ErrorCode | None = None,
+        derived_from: Sequence[str] = (),
+    ) -> Decision:
+        return cls(Action.DENY, reason, signals, code, tuple(derived_from))
 
     @classmethod
-    def quarantine(cls, reason: str, *signals: Signal) -> Decision:
-        return cls(Action.QUARANTINE, reason, signals)
+    def quarantine(
+        cls, reason: str, *signals: Signal, derived_from: Sequence[str] = ()
+    ) -> Decision:
+        return cls(Action.QUARANTINE, reason, signals, None, tuple(derived_from))
 
 
 ToolEventKind = Literal[
@@ -173,7 +191,8 @@ class AllowAll:
 
 
 def combine(decisions: Sequence[Decision]) -> Decision:
-    """The most severe decision (the first among equals), carrying every hook's signals."""
+    """The most severe decision (the first among equals), carrying every hook's signals and the
+    `derived_from` of every refusal, so the record names whatever any refusing hook read."""
     if not decisions:
         return Decision()
     worst = decisions[0]
@@ -181,7 +200,9 @@ def combine(decisions: Sequence[Decision]) -> Decision:
         if _SEVERITY[decision.action] > _SEVERITY[worst.action]:
             worst = decision
     signals = tuple(signal for decision in decisions for signal in decision.signals)
-    return Decision(worst.action, worst.reason, signals, worst.error_code)
+    refusals = [decision for decision in decisions if decision.action is not Action.ALLOW]
+    derived = tuple(dict.fromkeys(ref for decision in refusals for ref in decision.derived_from))
+    return Decision(worst.action, worst.reason, signals, worst.error_code, derived)
 
 
 class PolicyChain:

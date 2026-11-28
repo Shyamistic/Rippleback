@@ -175,9 +175,10 @@ def test_pre_deny_stops_the_call_before_the_tool_server() -> None:
     anyio.run(run)
 
 
-def test_fenced_read_fails_fast_and_records_no_read() -> None:
+def test_fenced_read_fails_fast_records_no_read_and_names_the_fenced_members() -> None:
     hook = Recorder()
-    hook.post_decision = Decision.deny("version is fenced", code=ErrorCode.FENCED)
+    members = ("version:v-1",)
+    hook.post_decision = Decision.deny("fenced", code=ErrorCode.FENCED, derived_from=members)
 
     async def run() -> None:
         async with rig(hook) as r:
@@ -187,8 +188,10 @@ def test_fenced_read_fails_fast_and_records_no_read() -> None:
             )
             content = structured(result)
             assert content["error"] == "RB_FENCED" and content["retryable"] is True
+            assert "derived_from" not in content
             assert r.kinds()[1:] == ["tool_call", "tool_result"]
-            assert r.events()[2]["payload"]["derived_from"] == []
+            done = r.events()[2]["payload"]
+            assert done["error_code"] == "RB_FENCED" and done["derived_from"] == list(members)
             _, seen = hook.post_views[-1]
             assert seen.derived_from and seen.events[0].kind == "read"
             r.assert_contract()

@@ -194,7 +194,9 @@ class CallPipeline:
             return outcome.result
         result = self._decided(final, call.task.agent_id)
         kept = () if read_only else outcome.events
-        await self._commit(call, final, kept, result, "error", _code(result))
+        await self._commit(
+            call, final, kept, result, "error", _code(result), derived=final.derived_from
+        )
         return result
 
     def _decided(self, decision: Decision, agent_id: str) -> types.CallToolResult:
@@ -211,10 +213,20 @@ class CallPipeline:
     ) -> types.CallToolResult:
         result = self._decided(decision, call.task.agent_id)
         if locked:
-            await self._commit(call, decision, (), result, "error", _code(result))
+            await self._commit(
+                call, decision, (), result, "error", _code(result), derived=decision.derived_from
+            )
         else:
             async with self.core.commit_lock:
-                await self._commit(call, decision, (), result, "error", _code(result))
+                await self._commit(
+                    call,
+                    decision,
+                    (),
+                    result,
+                    "error",
+                    _code(result),
+                    derived=decision.derived_from,
+                )
         return result
 
     async def _commit(

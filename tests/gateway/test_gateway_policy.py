@@ -68,6 +68,18 @@ class Recorder:
         return self._post
 
 
+def test_combine_carries_derived_from_of_every_refusal_only() -> None:
+    combined = combine(
+        [
+            Decision(derived_from=("version:ignored",)),
+            Decision.deny("fenced", code=ErrorCode.FENCED, derived_from=["version:a", "version:b"]),
+            Decision.hold("held", derived_from=["version:b", "document:" + "c" * 64]),
+        ]
+    )
+    assert combined.derived_from == ("version:a", "version:b", "document:" + "c" * 64)
+    assert combine([Decision.allow()]).derived_from == ()
+
+
 def test_combine_keeps_the_most_severe_decision_and_every_signal() -> None:
     decisions = [
         Decision.allow(SOFT),
