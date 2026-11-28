@@ -108,6 +108,11 @@ class SliceLog:
         self.latency_ms: deque[float] = deque(maxlen=2048)
         self.last_seq: dict[str, int] = {}
         self.recent: dict[str, deque[JsonObject]] = {}
+        # Seeded versions the agents read: version ref -> record key. They are written before the
+        # log starts, so the closure's version table needs them to accept one as a root.
+        self.seeded_versions: dict[str, str] = {}
+        # Every object reference the log mentions, so a damage-graph root can be checked.
+        self.known_refs: set[str] = set()
         self._flagged: set[str] = set()
         self._calls = 0
         self._effects: dict[str, int] = {}
@@ -139,6 +144,10 @@ class SliceLog:
             **fields,
         }
         self.actions.append((int(event["seq"]), item))
+        self.known_refs.update(item["reads"])
+        self.known_refs.update(item["writes"])
+        if item["task"] is not None:
+            self.known_refs.add(item["task"])
 
     def task_start(self, caller: Caller, config_version: str) -> None:
         payload = {
@@ -150,6 +159,7 @@ class SliceLog:
         event = self._append(caller, "task_start", payload)
         summary = f"{caller.agent_id} started task {caller.task_id}"
         self._item(event, caller, kind="task_start", summary=summary)
+        self.known_refs.add(f"config:{config_version}")
 
     def task_end(self, caller: Caller, status: str, code: str | None = None) -> None:
         payload: dict[str, Any] = {"task": f"task:{caller.task_id}", "status": status}
@@ -280,9 +290,15 @@ def _records(result: Map) -> list[Map]:
     return [record for record in records if isinstance(record, Mapping)]
 
 
+def _note_seeded(log: SliceLog, raw_version: object, key: str) -> None:
+    if str(raw_version).startswith("version:initial:"):
+        log.seeded_versions[ref("version", raw_version)] = key
+
+
 def _store_get(log: SliceLog, c: Caller, args: Map, res: Map) -> Recorded:
     key = str(args.get("key", ""))
     version = ref("version", res.get("version"))
+    _note_seeded(log, res.get("version"), key)
     read = {"primitive": "key_lookup", "versions": [version], "record_keys": [key]}
     return Recorded("read", f"{c.agent_id} read {safe(key)}", [version], [], [("read", read)])
 
@@ -291,6 +307,8 @@ def _store_get_many(log: SliceLog, c: Caller, args: Map, res: Map) -> Recorded:
     records = _records(res)
     versions = sorted({ref("version", record.get("version")) for record in records})
     keys = [str(record.get("key", "")) for record in records]
+    for record in records:
+        _note_seeded(log, record.get("version"), str(record.get("key", "")))
     read = {"primitive": "key_lookup", "versions": versions, "record_keys": keys}
     summary = f"{c.agent_id} read {len(records)} records"
     return Recorded("read", summary, versions, [], [("read", read)])
@@ -451,6 +469,10 @@ class RecordingGateway(FakeGateway):
         self.log = log
         self.caller: Caller | None = None
         self.protocol_version: str | None = None
+
+    def live_versions(self) -> dict[str, str]:
+        """The live version ref of every record, keyed by record key."""
+        return {key: ref("version", stored.version) for key, stored in self._records.items()}
 
     def invoke(self, name: str, arguments: Mapping[str, Any]) -> dict[str, Any]:
         caller = self.caller

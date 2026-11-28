@@ -1,9 +1,10 @@
 """The ops backend over the four-agent demo slice (W05 agents, fake gateway, G1 workload).
 
 Serves the tools this slice can really back: watching agents and their actions, alerts from the
-stand-in document scanner, health, quarantine and release, tasks, documents, and a known-state
-reset. Incidents, damage sets, repair, receipts and the red-team surfaces need the real gateway,
-closure, containment and repair items (W03, W06 to W09) and are not offered here (OPS-03).
+stand-in document scanner, health, quarantine and release, tasks, documents, a damage-set preview
+from named roots (W06's closure over the slice ledger), and a known-state reset. Incidents, repair,
+receipts and the red-team surfaces need the real gateway, containment, repair and harness wiring
+(W03, W07 to W09, W32) and are not offered here (OPS-03).
 """
 
 from __future__ import annotations
@@ -21,9 +22,10 @@ from agents.runtime import GatewayConnection
 from ..backend import ActionLogQuery, OpsBackend, StoredDocument
 from ..clock import Clock, SystemClock
 from ..config import SliceSettings
-from ..envelope import JsonObject, not_found
+from ..envelope import JsonObject, invalid_input, not_found, quote_id
 from ..jobs import JobWork, ProgressFn
 from ..pagination import SeqPage, Window, slice_newest_first
+from .damage import DamagePreview, SliceFacts, UnknownRootError
 from .driver import AGENT_IDS, SliceDriver, config_version
 from .host import SliceHost
 from .recorder import RecordingGateway, SliceLog, safe
@@ -39,6 +41,7 @@ CAPABILITIES: Final = frozenset(
         "get_alerts",
         "get_system_health",
         "get_document",
+        "get_damage_graph",
         "get_task_status",
         "get_task_result",
         "quarantine_agent",
@@ -75,6 +78,7 @@ class SliceBackend(OpsBackend):
         self._loop_scope: anyio.CancelScope | None = None
         self._loop_done: anyio.Event | None = None
         self._reset_lock = anyio.Lock()
+        self._damage = DamagePreview()
 
     def capabilities(self) -> frozenset[str]:
         return CAPABILITIES
@@ -326,6 +330,41 @@ class SliceBackend(OpsBackend):
             "status": "queued",
             "waiting_for": "the agent's release from quarantine" if held else "its turn",
         }
+
+    async def get_damage_graph(self, incident_id: str | None, roots: tuple[str, ...]) -> JsonObject:
+        if incident_id is not None:
+            raise not_found(
+                "incident",
+                incident_id,
+                "The demo slice records no incidents yet; give roots instead, for example "
+                "'agent:payments' or a version from get_action_log.",
+            )
+        resolved: list[str] = []
+        for root in roots:
+            if root.startswith("agent:"):
+                agent_id = self._agent(root.split(":", 1)[1])
+                resolved.append(f"config:{config_version(agent_id)}")
+            else:
+                resolved.append(root)
+        log, gateway = self._log, self._gateway
+        facts = SliceFacts(
+            generation=self._generation,
+            head_seq=log.ledger.head_seq,
+            known_refs=frozenset(log.known_refs),
+            seeded_versions=dict(log.seeded_versions),
+            live_versions=frozenset(gateway.live_versions().values()),
+        )
+        try:
+            graph = await anyio.to_thread.run_sync(
+                self._damage.graph, list(dict.fromkeys(resolved)), facts, log.ledger.events
+            )
+        except UnknownRootError as error:
+            raise invalid_input(
+                f"The ledger has no object {quote_id(error.root)} to start from. Use refs that "
+                "appear in get_action_log, or 'agent:<id>' from list_agents."
+            ) from None
+        graph["roots"] = list(roots)
+        return graph
 
     async def get_task_result(self, task_id: str) -> JsonObject:
         status = await self.get_task_status(task_id)

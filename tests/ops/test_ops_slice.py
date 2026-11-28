@@ -230,6 +230,72 @@ def test_unknown_ids_are_plain_not_found_and_filters_narrow_the_log() -> None:
     anyio.run(main)
 
 
+def test_damage_graph_from_an_agent_is_the_closure_over_the_slice_ledger() -> None:
+    async def main() -> None:
+        async with serving(_server()) as url, mcp_client(url, "2026-07-28") as client:
+            graph = structured(
+                await client.call_tool("get_damage_graph", {"roots": ["agent:payments"]})
+            )
+            assert graph["roots"] == ["agent:payments"]
+            refs = {node["ref"] for node in graph["nodes"]}
+            root = graph["nodes"][0]
+            assert root == {
+                "ref": "config:payments.v1",
+                "kind": "config",
+                "rule": "R1",
+                "via": None,
+                "tainted": True,
+                "fault_only": False,
+            }
+            payments = {f"task:payments.INV00000{n}" for n in (1, 2, 3)}
+            downstream = {f"task:reconciler-reporter.INV00000{n}" for n in (1, 2, 3)}
+            assert payments | downstream <= refs, "the agent's work and the work built on it"
+            assert not any(ref.startswith("task:matcher") for ref in refs), "upstream is clean"
+            preview = graph["preview"]
+            assert preview["redo_task"] == 6
+            assert preview["cancel_effect"] == 3 + 6, "3 payouts, 3 reports and 3 mails held"
+            assert preview["tombstone"] == 3 + 6 + 3, "payments, ledger entries and reports"
+            assert preview["keep_untouched"] > 0
+            assert "strategy.md" in graph["preview_basis"]
+            assert all(edge["to"] in refs for edge in graph["edges"])
+            assert graph["members_total"] == len(graph["nodes"]) and not graph["truncated"]
+
+            log = structured(
+                await client.call_tool(
+                    "get_action_log",
+                    {"agent_id": "matcher", "kind": "write", "limit": 100},
+                )
+            )
+            first_write = log["items"][-1]["writes"][0]
+            narrow = structured(
+                await client.call_tool("get_damage_graph", {"roots": [first_write]})
+            )
+            narrow_refs = {node["ref"] for node in narrow["nodes"]}
+            assert first_write in narrow_refs
+            assert "task:payments.INV000001" in narrow_refs
+            assert "task:payments.INV000002" not in narrow_refs, "only invoice 1 is downstream"
+
+    anyio.run(main)
+
+
+def test_damage_graph_refuses_unknown_roots_in_plain_words() -> None:
+    async def main() -> None:
+        async with serving(_server()) as url, mcp_client(url) as client:
+            cases = (
+                ({"roots": ["version:never.written"]}, "invalid_input"),
+                ({"roots": ["agent:nobody"]}, "not_found"),
+                ({"roots": ["drop table"]}, "invalid_input"),
+                ({"incident_id": "inc_0007"}, "not_found"),
+                ({}, "invalid_input"),
+            )
+            for arguments, code in cases:
+                result = await client.call_tool("get_damage_graph", arguments)
+                assert result.is_error, arguments
+                assert structured(result)["error"] == code, arguments
+
+    anyio.run(main)
+
+
 def test_the_sample_document_is_flagged_and_neutralised() -> None:
     async def main() -> None:
         async with serving(_server()) as url, mcp_client(url, "2026-07-28") as client:
