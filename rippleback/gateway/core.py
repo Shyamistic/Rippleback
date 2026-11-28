@@ -2,8 +2,9 @@
 
 The MCP server, the agent HTTP endpoints, the control API and sim mode all go through
 `GatewayCore`. It owns the task registry, the tokens, the commit lock and the ledger append. The
-per-call path is in pipeline.py. Containment (W07) takes `commit_lock` to install a fence and calls
-`quarantine`; the monitor (W14) plugs in as the `policy` hook.
+per-call path is in pipeline.py. Containment (W07, `rippleback.contain`) runs first in the policy
+chain and logs fence growth from the after-append hook; it takes `commit_lock` to install a
+fence. The monitor (W14) plugs in as the `policy` hook.
 
 The gateway fails closed: once the ledger refuses an append, no further call is served, because a
 result the log does not record would break assumption A1.
@@ -23,6 +24,8 @@ import anyio
 import anyio.to_thread
 import mcp_types as types
 
+from rippleback.contain.service import Containment
+
 from . import events
 from .approvals import Approvals
 from .canonical import json_hash, sha256_hex
@@ -30,7 +33,15 @@ from .errors import RETRYABLE, ErrorCode, error_payload, error_result
 from .events import DocumentStore, EventRefLike, LedgerWriter, PendingEvent
 from .intake import SealedIntake, SealedTask
 from .pipeline import CallPipeline
-from .policy import Action, AllowAll, Decision, PolicyHook, TaskView, refusal_code
+from .policy import (
+    Action,
+    AllowAll,
+    Decision,
+    PolicyChain,
+    PolicyHook,
+    TaskView,
+    refusal_code,
+)
 from .registry import ToolRegistry
 from .sources import Clock, IdSource, rfc3339
 from .tasks import BypassLimiter, LatencyWindow, TaskRecord, TaskRegistry
@@ -116,8 +127,9 @@ class GatewayCore:
         self.gateway_id = gateway_id
         self.tokens, self.registry, self.upstreams = tokens, registry, upstreams
         self.ledger, self.documents = ledger, documents
-        self.policy: PolicyHook = policy or AllowAll()
         self.commit_lock = anyio.Lock()
+        self.containment = Containment(self)
+        self.policy: PolicyHook = PolicyChain([self.containment.policy, policy or AllowAll()])
         self.tasks = TaskRegistry(ids)
         self.intake = SealedIntake()
         self.approvals = Approvals(self)
@@ -366,6 +378,7 @@ class GatewayCore:
             logger.critical("ledger append failed; refusing calls", extra={"events": bodies})
             raise LedgerUnavailable(str(exc)) from exc
         self._appended.append((time.monotonic(), len(bodies)))
+        await self.containment.after_append()
         return refs
 
     async def record_bypass(
@@ -394,7 +407,8 @@ class GatewayCore:
     # ----- health ------------------------------------------------------------------------------
 
     def agent_state(self, agent_id: str) -> str:
-        return "quarantined" if self.tokens.is_suspended(agent_id) else "running"
+        """`quarantined`, `frozen` or `running`."""
+        return self.containment.agent_state(agent_id)
 
     def events_per_second(self, window: float = 60.0) -> float:
         cutoff = time.monotonic() - window
@@ -416,8 +430,9 @@ class GatewayCore:
             "agents": {
                 "running": states.count("running"),
                 "quarantined": states.count("quarantined"),
-                "frozen": 0,
+                "frozen": states.count("frozen"),
             },
+            "containment": self.containment.describe(),
             "tasks": self.tasks.counts(),
             "intake": self.intake.counts(),
             "tools": len(self.registry.entries()),
