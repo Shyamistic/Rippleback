@@ -63,8 +63,9 @@ that calls it is declared an A2 breach in the receipt (tools.md section 2, D00-4
 | `POST /control/v1/tokens` | `{agent_id, role, ttl_seconds?}` (ttl at most 900) | 201 `{agent_id, role, token, expires_at}` | none |
 | `POST /control/v1/agents/{id}/tasks` | `{role?, parent_message?, redo_of?, spec_hash?, context_id?, config_version?, epoch?, ttl_seconds?}` | 201 `{task_id, task, token, expires_at, context_id, config_version, epoch}` | `task_start` |
 | `POST /control/v1/sealed-tasks` | `{prompt, sealed?: true, idempotency_key?}` | 202 `{task_id, status: "queued", spec_hash, doc_id, sealed, claimed_by}` | none until an agent takes it |
-| `POST /control/v1/agents/{id}/quarantine` | `{reason?}` | 200 `{ref, state: "quarantined", paused_tasks}` | none (W07 adds containment events) |
-| `POST /control/v1/agents/{id}/release` | `{}` | 200 `{ref, state: "running", resumed_tasks}` | none |
+| `POST /control/v1/agents/{id}/quarantine` | `{reason?}` | 200 `{ref, state: "quarantined", paused_tasks, incident_id?}` | none |
+| `POST /control/v1/agents/{id}/freeze` | `{reason?}` | 200 `{ref, state: "frozen", held_tasks, incident_id?}` | none |
+| `POST /control/v1/agents/{id}/release` | `{}` | 200 `{ref, state: "running", resumed_tasks}`; 409 `{error: "conflict", message, incident_ids}` while an open fence covers the agent | none |
 | `POST /control/v1/agents/{id}/config` | `{prompt?, tools?, model_id?, temperature?, changed_by?}` | 201 `{config_version: "config:<v>", agent_id, prompt_hash, tools_hash, model_id}` | `config_change` |
 | `POST /control/v1/incidents/{id}/approve` | `{approved_by, damage_set_hash, decision?: "granted"\|"refused", scope?: "plan"\|"open_item", target?}` | 201 (new) or 200 (repeat) `{incident_id, status, approval_id, approved_by, approved_at, scope, target, damage_set_hash, approval_event: {seq, hash}, ledger_head}` | `approval` |
 | `POST /control/v1/tools/{name}/classify` | `{effect_class, read_only?, risk?, stateful?: true}` | 200 the tool's registry entry | none |
@@ -76,8 +77,11 @@ that calls it is declared an A2 breach in the receipt (tools.md section 2, D00-4
 Notes:
 
 - Quarantine suspends every token of the agent at once: its open tasks fail their next call with
-  `RB_QUARANTINED` and it cannot start tasks. Release restores them. Both are idempotent. Freeze,
-  the fence and the release rule "refuse while an open fence covers the agent's work" are W07's.
+  `RB_QUARANTINED`, it cannot start tasks, and claims from its inbox (`inbox.<id>`) are held.
+  Freeze holds the agent's state-changing calls with `RB_HELD` and keeps its reads. Release
+  lifts both, and is refused in plain words while an open fence covers the agent's work. All
+  three are idempotent. The rest of the containment surface (capability freeze, holds, halt,
+  fences) is section 3.1.
 - A config change versions the agent's prompt, tool list and model; omitted fields keep their
   previous value; every task started afterwards records the new `config_version` (D00-08). The
   prompt is stored as a content-addressed document.
@@ -87,6 +91,22 @@ Notes:
 - Classification without `stateful` keeps the tool stateful, the conservative reading. Registering
   a tool for the ops `register_tool` call is `POST /upstreams` (a new server) followed by
   `classify`; a tool nobody classified is held with `RB_UNCLASSIFIED_EFFECT`.
+
+### 3.1 Containment (W07, `rippleback/contain/control.py`)
+
+| Method and path | Body | Answer | Ledger |
+|---|---|---|---|
+| `GET /control/v1/containment` | | 200 `{halted, holds, frozen_capabilities, quarantined_agents, frozen_agents, incidents_open, fences}` | |
+| `POST /control/v1/capabilities/freeze` and `/unfreeze` | `{tool?, effect_class?, agent_id?}` (at least one) | 200 `{capability, state, changed}` | none |
+| `POST /control/v1/holds` and `/holds/release` | `{task_id, tool?}` | 200 `{task, tool, state, changed}` | none |
+| `POST /control/v1/halt` and `/resume` | `{}` | 200 `{halted, changed}` | none |
+| `POST /control/v1/incidents/{id}/fence` | `{roots?: [obj_ref], agent_id?, since_seq?}` | 201 on install, 200 on extend or repeat: the fence | `fence` install or extend |
+| `GET /control/v1/incidents/{id}/fence` | | 200 `{fence_id, incident_id, status, epoch, roots, cutoff_seq, install_seq, members, damage_set_hash, agents}` | |
+| `POST /control/v1/incidents/{id}/fence/release` | `{}` | 200 the fence with `changed` | `fence` release |
+
+A fence with `agent_id` is rooted at that agent's tasks (what `rollback_agent` contains). An
+unresolvable version root answers 422 with `code: "E_ROOT_UNRESOLVED"`. `GET /agents` adds
+`fenced_by` per agent and `GET /health` counts frozen agents and carries `containment`.
 
 ## 4. Agent endpoints (for agent runtimes: W05, W16, I01)
 

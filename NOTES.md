@@ -687,3 +687,53 @@ orchestrator's separate check.
 (chain it with the fence through `PolicyChain`). `Monitor.alerts` holds the alerts in order;
 `RootRanker.select()` returns the top candidate only when it carries a hard signal, a scanner hit
 or a changed configuration. Signal subjects are object refs, so the closure can take them as roots.
+
+## W07 — containment ladder and the fence
+
+**Built.** `rippleback/contain/`: the ladder of plan section 3.6 (hold one action, quarantine one
+agent, freeze a capability or one agent, safe-point halt) and the fence of `tools.md` section 10.
+`FenceManager` installs under the gateway's commit lock, reads `cutoff_seq` under it, computes the
+closure over the events up to it in the epochs below the coming repair, and appends `fence`
+(install, extend, release) with `damage_set_hash`, `members_added` and `roots`. `ContainmentPolicy`
+runs first in the gateway's policy chain: `start` refuses a task under a fenced configuration, a
+halt or a quarantine; `pre` refuses every output of a task already in C and a write or delete on a
+tainted base before the store runs (rule 2); `post` withholds every tainted input of any kind: key,
+document, memory and claim reads, deliveries, R4(a) and phantom R4(b) predicate reads, and
+`tool_result.derived_from` (rule 1). A refused task joins C and an `extend` is appended right after
+the refusal, so every fence event's hash is the closure at its own cutoff. `effect_releasable()` is
+rule 3 for the outbox. `closure_for_agent` / `agent_roots` root the closure at an agent's tasks for
+`rollback_agent`; `fence_agent` fences it. Control API routes in `rippleback/gateway/CONTROL_API.md`
+section 3.1.
+
+**Gateway changes (W03 code).** `core.py` only: build `Containment`, put its policy first in a
+`PolicyChain`, call `containment.after_append(bodies, refs)` at the end of `append_locked`, take
+`agent_state` and the health block from containment. `control_api.py`: the quarantine and release
+handlers are replaced by `rippleback/contain/control.py` routes (same response shape), and `/agents`
+gains `fenced_by`. W03's `PolicyHook.start` and `Decision.derived_from` are used as they are.
+
+**Verified.** `.\make.ps1 check` before every commit. Acceptance: 1,000 randomised trials with four
+concurrent workers and random upstream delays around the install, zero tainted commits (the oracle
+recomputes the closure over the whole log; every fence event's hash is the closure at its cutoff;
+a mutant without rule 1 fails 46 of 100 trials); install on a 15,000-event log with a 4,856-member
+damage set takes about 0.2 s (test bound 1 s); a hold on one branch plus the fence holds the sibling
+branch's payout and leaves a clean branch paying; a phantom predicate read is refused; quarantining
+one agent leaves a clean lane running; release is refused in plain words while a fence is open;
+every control operation is idempotent.
+
+**Known limits.** (1) A `queue.claim` is not read-only, so a tainted item is already handed out when
+`post` refuses it: the claim is logged, the agent never sees the item, and the item is stuck with
+that task until repair redoes it. W02 should let the gateway exclude fenced items from a claim.
+(2) The outbox is not wired to the gateway yet; `effect_releasable()` is the gate W04/W19 must call
+before `release_due` dispatches. (3) Fence and ladder state live in one gateway process and are lost
+on restart; the ledger keeps the fence events, not the ladder. (4) The fence trusts repair-epoch
+work (epoch at or above the fence's epoch) and does not judge it, per D00-38. (5) Seeded version
+roots need a version table (`Containment(versions=...)`); without one they are refused with
+`E_ROOT_UNRESOLVED`. (6) The inbox queue name is the fake store's `inbox.<agent>`; W02 must keep it
+or pass `inbox_queue`. (7) Only `store.write` and `store.delete` are checked for a tainted
+`base_version` in `pre`; a future tool that reads and writes in one call must be added there.
+
+**What the next items need to know.** W08: call `containment.fence_agent()` or `install_fence()`
+for the incident, `fences.install(incident, roots)` again to extend with R5(b) roots, and
+`release_fence()` after verify; redo tasks must run in the fence's epoch. W29: map
+`quarantine_agent`, `release_agent` (409 means `conflict`) and the containment state to the routes
+above. W14: the monitor's hook runs after containment in the chain.
