@@ -69,15 +69,19 @@ if [[ "${state:-}" != "running" ]]; then
     exit 10
 fi
 
-aws_lightsail create-static-ip --static-ip-name "$static_ip_name"
+aws_lightsail allocate-static-ip --static-ip-name "$static_ip_name"
 aws_lightsail attach-static-ip \
     --static-ip-name "$static_ip_name" \
     --instance-name "$instance_name"
 
-# Replace the default public rule set with the exact four approved ingress rules.
+# Replace the default public rule set with the exact approved ingress rules. Lightsail may not
+# have a single all-ports rule on a fresh instance, so close that optional rule and port 22 explicitly.
 aws_lightsail close-instance-public-ports \
     --instance-name "$instance_name" \
-    --port-info fromPort=0,toPort=65535,protocol=all,cidrs=0.0.0.0/0
+    --port-info fromPort=0,toPort=65535,protocol=all,cidrs=0.0.0.0/0 || true
+aws_lightsail close-instance-public-ports \
+    --instance-name "$instance_name" \
+    --port-info fromPort=22,toPort=22,protocol=tcp,cidrs=0.0.0.0/0 || true
 aws_lightsail open-instance-public-ports \
     --instance-name "$instance_name" \
     --port-info fromPort=80,toPort=80,protocol=tcp,cidrs=0.0.0.0/0
@@ -87,6 +91,9 @@ aws_lightsail open-instance-public-ports \
 aws_lightsail open-instance-public-ports \
     --instance-name "$instance_name" \
     --port-info fromPort=22,toPort=22,protocol=tcp,cidrs="$ssh_cidr"
+aws_lightsail close-instance-public-ports \
+    --instance-name "$instance_name" \
+    --port-info fromPort=22,toPort=22,protocol=tcp,ipv6Cidrs=::/0 || true
 
 ip="$(aws_lightsail get-static-ip --static-ip-name "$static_ip_name" --query 'staticIp.ipAddress' --output text)"
 printf 'instance=%s\nstatic_ip_name=%s\nstatic_ip=%s\nhostname=rippleback-%s.sslip.io\n' \
