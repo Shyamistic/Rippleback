@@ -1,0 +1,9 @@
+# W13 report
+
+B1 (`AgentOnlyUndo`) selects writes and effects from the root agent at or after onset. It restores prior versions or tombstones creates, cancels held effects, compensates released reversible/compensable effects, and opens released irreversible effects. It does not touch downstream tasks or redo work. B2 (`SnapshotRestore`) applies the same state/effect handling to every event after onset and does not rerun any work. Both set `uses_closure = False`, and the import-boundary test rejects closure imports.
+
+The fake executor in `baselines/_fakes.py` applies plans to in-memory records/effects and deduplicates operations. Compensation keys use `rb-comp:<incident_id>:<epoch>:<effect_id>`. The strategies do not redo tasks, so the `rb-repair:<incident_id>:<epoch>:<original_task_id>:<k>` format is documented for W08's redo executor.
+
+Acceptance evidence: `./make.ps1 check` passed with 76 tests passed and 1 skipped. The fixture cascade test proves B1 plans only the vendor-master write and leaves payment, ledger, and report references untouched, representing at least three wrong downstream records. The B2 fixture test plans all three post-onset writes and confirms a second fake execution is a no-op. The Rippleback side of the cascade integration remains skipped with exactly `needs W08`.
+
+No semantic difference was found between strategy.md and experiment plan section 5 for B1 or B2. The experiment plan's B2 label says “snapshot restore, no rerun,” matching strategy.md. The real W08 executor must provide epoch-aware prior-version lookup, effect release classification, repair-step logging, approval handling, and the exact compensation key. W20 can import the shared strategy types and use the README's row format; B3 should add rerun after B2, while B4-B7 must preserve their separately specified closure/quarantine semantics.

@@ -1,18 +1,10 @@
-# baselines
+# Baselines B1 and B2
 
-One file per strategy, all implementing `RepairStrategy` from `contracts/strategy.md`. Each runs on
-the same gateway and store as Rippleback, on its own fork of the database taken at the fence.
+| Strategy | Semantics |
+|---|---|
+| B1, agent-only undo | Starting at `incident.onset_seq`, restore or tombstone writes by the root task's agent, cancel its held effects, compensate its released reversible/compensable effects, and open items for its released irreversible effects. Downstream work is left untouched and nothing is re-run. `uses_closure = False`. |
+| B2, snapshot restore | Starting at `incident.onset_seq`, restore or tombstone every write after the onset and cancel, compensate, or open-item every effect submitted after it. No downstream work is re-run. `uses_closure = False`. |
 
-| id | Name | Status | Reads to decide | Work item |
-|---|---|---|---|---|
-| B1 | agent-only undo | not started | writes of the quarantined agent | W13 |
-| B2 | snapshot restore, no rerun | not started | onset sequence number | W13 |
-| B3 | snapshot restore plus rerun | not started | onset sequence number, tasks after onset | W20 |
-| B4 | quarantine the branch | not started | closure (allowed) | W20 |
-| B5 | quarantine plus rerun | not started | closure (allowed) | W20 |
-| B6 | source-only cancel | not started | pending effects of the faulty action | W20 |
-| B7 | time-travel rerun | not started | the external app's own checkpoints | W20 |
+Both plans are pure and execute only through `RepairContext`. The fake context in `_fakes.py` is intentionally small and is replaced by W08's executor at integration time. Compensation keys use `rb-comp:<incident_id>:<epoch>:<effect_id>` in the real executor; redone-task keys use `rb-repair:<incident_id>:<epoch>:<original_task_id>:<k>`. These baselines do not redo tasks, so only compensation keys are emitted here.
 
-Fill in "Reads to decide" with the exact event kinds and queries when you implement the strategy. A
-baseline that needs the damage set but is not marked `uses_closure` is a bug in the comparison, not
-a convenience.
+The experiment-plan table describes B2 as “snapshot restore, no rerun”; strategy.md uses the same semantics. No difference was found for these two strategies.

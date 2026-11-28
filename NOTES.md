@@ -1,7 +1,4 @@
-# NOTES.md
 
-One entry per work item: what was built, known limits, what the next item needs to know. Append,
-newest at the bottom.
 
 ---
 
@@ -390,3 +387,5 @@ ZIP emitted by `export_bundle()` with receipt/state/witness files; W01 emits `bu
 `synchronous_commit=True` when WAL-flush acknowledgement is required. A fresh 300-sample run with
 the default measured p50 1.860 ms and p95 4.288 ms over `127.0.0.1:55401`. The earlier durable
 3.275/6.324 ms measurement remains recorded above for comparison.
+## W13 baselines B1 and B2
+Implemented `baselines.strategies` with contract-shaped B1 agent-only undo and B2 snapshot restore plans, both with `uses_closure = False`. Added the in-memory `_fakes.py` executor with idempotent operations and D00-47 compensation-key formatting, README semantics, import-boundary coverage, and the real B1 half of the deferred cascade test. The Rippleback half remains skipped with `needs W08`. `.\make.ps1 check` passed: 76 tests passed and 1 skipped. See `REPORT_W13.md` for acceptance evidence and W08/W20 handoff details.

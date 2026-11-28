@@ -25,6 +25,8 @@ MONITOR = REPO / "rippleback" / "monitor"
 
 FORBIDDEN_IN_VERIFY = ("rippleback",)
 FORBIDDEN_FAULT_PATHS = ("harness/faults", "harness\\faults", "harness.faults")
+BASELINES = REPO / "baselines"
+FORBIDDEN_BASELINE_IMPORTS = ("rippleback.closure", "closure")
 
 
 def python_files(root: Path) -> Iterator[Path]:
@@ -100,7 +102,15 @@ def test_monitor_does_not_read_harness_faults() -> None:
     assert not offenders, "the monitor must not see fault definitions: " + "; ".join(offenders)
 
 
-def test_boundary_test_can_see_both_trees() -> None:
+def test_baselines_do_not_import_closure() -> None:
+    offenders: list[str] = []
+    for path in python_files(BASELINES):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for module in imported_modules(tree):
+            if module == "rippleback.closure" or top_level(module) == "closure":
+                offenders.append(f"{path.relative_to(REPO)} imports {module}")
+    assert not offenders, "B1 and B2 must not use closure(): " + "; ".join(offenders)
+
     """Guard against the tests passing because they looked at nothing."""
     assert list(python_files(VERIFY)), "no Python files found under verify/"
     assert list(python_files(MONITOR)), "no Python files found under rippleback/monitor/"
