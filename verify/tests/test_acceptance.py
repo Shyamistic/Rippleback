@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from rb_verify.canonical import jcs, sha256_bytes, sha256_jcs
 from rb_verify.cli import main
 from rb_verify.models import JsonObject, VerificationReport
 from rb_verify.verifier import load_and_verify
@@ -146,6 +147,84 @@ def test_bank_statement_disagreement_fails_bank_check(honest: BuiltBundle, tmp_p
 
     report = _verify_mutation(honest, tmp_path / "bank.zip", mutate)
     assert _code(report, 6) == "E_BANK_EXTRA_ENTRY"
+
+
+def test_honest_bundle_passes_pinned_witness(honest: BuiltBundle) -> None:
+    report = load_and_verify(
+        str(honest.path), honest.public_key, witness_pubkey=honest.witness_public_key
+    )
+    assert report.verdict == "pass"
+    assert _code(report, 1) is None
+
+
+def test_wrong_compensation_key_fails_bank_check(honest: BuiltBundle, tmp_path: Path) -> None:
+    def mutate(files: dict[str, bytes], receipt: dict[str, object]) -> None:
+        effects = receipt["effects"]
+        assert isinstance(effects, list)
+        effect = dict(effects[0])
+        effect["compensating_external_ref"] = "bank:comp-1"
+        effects[0] = effect
+        files["bank/statement.json"] = _json(
+            {
+                "schema_version": 1,
+                "entries": [
+                    {
+                        "kind": "refund",
+                        "bank_ref": "bank:comp-1",
+                        "refund_of": None,
+                        "idempotency_key": "wrong",
+                    }
+                ],
+            }
+        )
+
+    report = _verify_mutation(honest, tmp_path / "bad-compensation.zip", mutate, resign=True)
+    assert _code(report, 6) == "E_IDEMPOTENCY_KEY"
+
+
+def test_soundness_class_cannot_be_wider(honest: BuiltBundle, tmp_path: Path) -> None:
+    def mutate(_: dict[str, bytes], receipt: dict[str, object]) -> None:
+        soundness = receipt["soundness"]
+        assert isinstance(soundness, dict)
+        soundness["class"] = "unclaimed"
+
+    report = _verify_mutation(honest, tmp_path / "wide-soundness.zip", mutate, resign=True)
+    assert _code(report, 3) == "E_SOUNDNESS_MISMATCH"
+
+
+def test_repaired_set_cannot_mix_clean_record_keys(honest: BuiltBundle, tmp_path: Path) -> None:
+    def mutate(files: dict[str, bytes], _: dict[str, object]) -> None:
+        lines = [json.loads(line) for line in files["state/repaired_after.jsonl"].splitlines()]
+        lines[0]["record_key"] = "invoice:INV7"
+        files["state/repaired_after.jsonl"] = _jsonl(lines)
+
+    report = _verify_mutation(honest, tmp_path / "mixed-repaired.zip", mutate)
+    assert _code(report, 4) == "E_CLEAN_SET_CONTAMINATED"
+
+
+def test_forward_reference_fails_chain_check(honest: BuiltBundle, tmp_path: Path) -> None:
+    def mutate(files: dict[str, bytes], receipt: dict[str, object]) -> None:
+        lines = [json.loads(line) for line in files["events.jsonl"].splitlines()]
+        lines[1]["payload"]["versions"] = ["version:v_pmt1"]
+        lines[1]["payload_hash"] = sha256_jcs(lines[1]["payload"])
+        _reseal_events(lines)
+        chain = receipt["chain"]
+        assert isinstance(chain, dict)
+        chain["head_hash"] = lines[-1]["hash"]
+        files["events.jsonl"] = _jsonl(lines)
+
+    report = _verify_mutation(honest, tmp_path / "forward-ref.zip", mutate, resign=True)
+    assert _code(report, 1) == "E_FORWARD_REF"
+
+
+def _reseal_events(events: list[dict[str, object]]) -> None:
+    previous = "0" * 64
+    for event in events:
+        event["prev_hash"] = previous
+        unsigned = dict(event)
+        unsigned.pop("hash", None)
+        event["hash"] = sha256_bytes(previous.encode("ascii") + jcs(unsigned))
+        previous = event["hash"]
 
 
 def _verify_mutation(

@@ -22,6 +22,8 @@ class BuiltBundle:
     path: Path
     public_key: str
     private_key: Ed25519PrivateKey
+    witness_public_key: str
+    witness_private_key: Ed25519PrivateKey
 
 
 def build_honest_bundle(tmp_path: Path, *, open_item: bool = False) -> BuiltBundle:
@@ -113,11 +115,18 @@ def build_honest_bundle(tmp_path: Path, *, open_item: bool = False) -> BuiltBund
         receipt["counts"]["effects_cancelled"] = 0
         receipt["counts"]["open_items"] = 1
 
+    witness_private_key = Ed25519PrivateKey.generate()
+    witness_public_key = encode_base64(witness_private_key.public_key().public_bytes_raw())
+    witness = []
+    for checkpoint in receipt["witness_checkpoints"]:
+        signed = dict(
+            checkpoint, gateway_id=receipt["gateway_id"], witness_public_key=witness_public_key
+        )
+        signed.pop("signature", None)
+        signed["signature"] = encode_base64(witness_private_key.sign(jcs(signed)))
+        witness.append(signed)
+    receipt["witness_checkpoints"] = witness
     receipt["signature"] = _signature(receipt, private_key)
-    witness = [
-        dict(checkpoint, gateway_id=receipt["gateway_id"])
-        for checkpoint in receipt["witness_checkpoints"]
-    ]
     files: dict[str, bytes] = {
         "receipt.json": _json_bytes(receipt),
         "pubkey.ed25519.b64": (public_key + "\n").encode("ascii"),
@@ -132,7 +141,7 @@ def build_honest_bundle(tmp_path: Path, *, open_item: bool = False) -> BuiltBund
     }
     path = tmp_path / ("honest-open.zip" if open_item else "honest.zip")
     _write_bundle(path, receipt, files)
-    return BuiltBundle(path, public_key, private_key)
+    return BuiltBundle(path, public_key, private_key, witness_public_key, witness_private_key)
 
 
 def mutate_bundle(

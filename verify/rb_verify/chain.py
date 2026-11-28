@@ -130,6 +130,9 @@ def check_chain(
             "E_CHAIN_BROKEN", "receipt head hash does not match the recomputed head"
         ), ChainView(events, hashes)
 
+    forward_error = _forward_reference_error(bundle, events)
+    if forward_error is not None:
+        return _failure("E_FORWARD_REF", forward_error), ChainView(events, hashes)
     witness_error = _witness_error(
         bundle, receipt, checkpoints, hashes, from_seq, to_seq, witness_pubkey
     )
@@ -153,6 +156,39 @@ def check_chain(
         ),
         ChainView(events, hashes),
     )
+
+
+def _forward_reference_error(bundle: Bundle, events: list[JsonObject]) -> str | None:
+    try:
+        versions = bundle.json_lines("state/versions.jsonl")
+    except BundleError:
+        return None
+    table_ids = {
+        version.get("version_id"): version
+        for version in versions
+        if isinstance(version.get("version_id"), str)
+    }
+    written_at = {
+        event.get("payload", {}).get("version"): event.get("seq")
+        for event in events
+        if event.get("kind") == "write" and isinstance(event.get("payload"), dict)
+    }
+    for event in events:
+        payload = event.get("payload")
+        if not isinstance(payload, dict):
+            continue
+        refs: list[str] = []
+        if event.get("kind") == "read":
+            refs = [ref for ref in payload.get("versions", []) if isinstance(ref, str)]
+        elif event.get("kind") == "predicate_read":
+            refs = [ref for ref in payload.get("result_versions", []) if isinstance(ref, str)]
+        for ref in refs:
+            if ref not in table_ids:
+                continue
+            write_seq = written_at.get(ref)
+            if isinstance(write_seq, int) and write_seq >= event.get("seq", 0):
+                return f"{event.get('kind')} at seq {event.get('seq')} names {ref} written at seq {write_seq}"
+    return None
 
 
 def _witness_error(

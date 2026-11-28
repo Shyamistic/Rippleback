@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime
 from decimal import ROUND_CEILING, Decimal
 from pathlib import Path
@@ -281,7 +282,23 @@ def _check_clean_set(bundle: Bundle, receipt: JsonObject) -> CheckResult:
     try:
         repaired = bundle.json_lines("state/repaired_after.jsonl")
     except BundleError as exc:
-        return CheckResult(4, "clean_set", "fail", exc.detail, "E_MERKLE_MISMATCH")
+        return CheckResult(4, "clean_set", "fail", exc.detail, exc.code)
+    repaired_record_keys: set[str] = {
+        value for line in repaired if isinstance(value := line.get("record_key"), str)
+    }
+    clean_record_keys: set[str] = {
+        value for line in before if isinstance(value := line.get("record_key"), str)
+    }
+    overlap = sorted(repaired_record_keys & clean_record_keys)
+    if overlap:
+        return CheckResult(
+            4,
+            "clean_set",
+            "fail",
+            "clean and repaired sets contain the same record key",
+            "E_CLEAN_SET_CONTAMINATED",
+            {"contaminated": overlap},
+        )
     repaired_meta = receipt.get("repaired_set_merkle")
     if not isinstance(repaired_meta, dict):
         return CheckResult(
@@ -451,6 +468,9 @@ def _check_bank(
         )
     submitted: dict[str, JsonObject] = {}
     duplicate_keys: set[str] = set()
+    repair_key_pattern = re.compile(
+        rf"^rb-repair:{re.escape(str(receipt.get('incident_id')))}:{re.escape(str(receipt.get('repair_epoch')))}:[^:]+:[1-9][0-9]*$"
+    )
     for event in chain_view.events:
         if event.get("kind") != "effect_submit":
             continue
@@ -480,7 +500,7 @@ def _check_bank(
             key = payload.get("idempotency_key")
             redo_ordinals[task_ref] = redo_ordinals.get(task_ref, 0) + 1
             expected_key = f"rb-repair:{receipt.get('incident_id')}:{receipt.get('repair_epoch')}:{task_ref[5:]}:{redo_ordinals[task_ref]}"
-            if key != expected_key:
+            if key != expected_key or not repair_key_pattern.fullmatch(str(key)):
                 return CheckResult(
                     6,
                     "bank",
