@@ -4,35 +4,28 @@
 # run .\make.ps1 <target> instead, which runs exactly the same commands.
 #
 # PY points at the project virtual environment created by `make setup`.
-
 PY ?= .venv/bin/python
 PYTHON ?= python3.13
-
-.PHONY: setup lint format types test check compose-config clean
-
+.PHONY: setup lint format types test check e4x compose-config clean
 setup:
 	$(PYTHON) -m venv .venv
 	$(PY) -m pip install --upgrade pip
 	$(PY) -m pip install -e ".[dev]"
-
 lint:
 	$(PY) -m ruff check .
 	$(PY) -m ruff format --check .
-
 types:
 	$(PY) -m mypy --strict rippleback
-
 test:
 	$(PY) -m pytest
-
 check: lint types test
-
+	$(PY) paper/e4x/checker.py
+e4x:
+	$(PY) paper/e4x/checker.py --full --write
 compose-config:
 	docker compose -f deploy/compose.yaml config --quiet
-
 format:
 	$(PY) -m ruff format .
 	$(PY) -m ruff check --fix .
-
 clean:
 	rm -rf .pytest_cache .mypy_cache .ruff_cache

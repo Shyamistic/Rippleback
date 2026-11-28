@@ -1,0 +1,41 @@
+{
+  "experiment": "E4-X",
+  "revision": "2",
+  "bound": {
+    "tasks": 3,
+    "records": 3,
+    "fields": 2,
+    "events": 6,
+    "roots": 1,
+    "event_kinds": [
+      "task_start",
+      "read",
+      "predicate_read",
+      "msg_deliver",
+      "tool_result",
+      "write",
+      "msg_send",
+      "effect_submit",
+      "spawn"
+    ]
+  },
+  "logs": 9,
+  "behaviours_checked": 52,
+  "violations": [],
+  "engine_verify_disagreements": [],
+  "revision_1": {
+    "violations": 2,
+    "counterexamples": {
+      "omission": {
+        "log": "omission-X",
+        "outside": "task:reconciler"
+      },
+      "create": {
+        "log": "create-X11",
+        "outside": "task:report"
+      }
+    }
+  },
+  "runtime_seconds": 0.002293,
+  "deterministic": true
+}

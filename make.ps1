@@ -8,7 +8,7 @@
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('setup', 'lint', 'format', 'types', 'test', 'check', 'compose-config', 'clean')]
+    [ValidateSet('setup', 'lint', 'format', 'types', 'test', 'check', 'e4x', 'compose-config', 'clean')]
     [string]$Target = 'check'
 )
 
@@ -65,7 +65,12 @@ switch ($Target) {
         Invoke-Step 'ruff format --check' { & $py -m ruff format --check . }
         Invoke-Step 'mypy --strict rippleback' { & $py -m mypy --strict rippleback }
         Invoke-Step 'pytest' { & $py -m pytest }
+        Invoke-Step 'e4x quick' { & $py paper\e4x\checker.py }
         Write-Host 'check: OK' -ForegroundColor Green
+    }
+    'e4x' {
+        Assert-Venv
+        Invoke-Step 'e4x full' { & $py paper\e4x\checker.py --full --write }
     }
     'compose-config' {
         Invoke-Step 'docker compose config' {
