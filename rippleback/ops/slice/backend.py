@@ -105,11 +105,23 @@ class SliceBackend(OpsBackend):
         self._loop_done = None
 
     async def _loop(self, driver: SliceDriver, scope: anyio.CancelScope, done: anyio.Event) -> None:
+        cycle = False
         try:
             with scope:
                 await driver.run_forever(self.settings.interval_s)
+                await anyio.sleep(self.settings.cycle_after_s)
+                cycle = True
         finally:
             done.set()
+        if cycle and self._group is not None:
+            self._group.start_soon(self._cycle)
+
+    async def _cycle(self) -> None:
+        """Start the finished workload again from the seed, so the endpoint never goes idle."""
+        async with self._reset_lock:
+            if self._driver is not None and self._driver.finished:
+                logger.info("demo workload finished; restarting it from %s", DEMO_SEED_NAME)
+                await self._rebuild(lambda line: None)
 
     async def _rebuild(self, progress: ProgressFn) -> JsonObject:
         assert self._connection is not None
@@ -235,7 +247,12 @@ class SliceBackend(OpsBackend):
         quarantined = len(driver.state.holds)
         live = self._loop_scope is not None and not driver.finished
         notes = ["No witness is configured for the demo slice, so the witness reads unreachable."]
-        if driver.finished:
+        if driver.finished and self.settings.driver:
+            notes.append(
+                "The demo workload has finished and starts again from the seed within about "
+                f"{int(self.settings.cycle_after_s)} seconds; reset_demo_data restarts it now."
+            )
+        elif driver.finished:
             notes.append("The demo workload has finished; call reset_demo_data to run it again.")
         elif not live:
             notes.append("The continuous workload is off; call reset_demo_data to restart it.")

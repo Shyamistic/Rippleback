@@ -264,3 +264,39 @@ def test_the_continuous_driver_releases_invoices_over_time() -> None:
             assert len(page.items) == 16
 
     anyio.run(main)
+
+
+def test_a_finished_workload_starts_again_from_the_seed() -> None:
+    settings = SliceSettings(
+        seed=7, invoices=2, vendors=2, baseline_invoices=1, interval_s=0.05, cycle_after_s=0.2
+    )
+
+    async def main() -> None:
+        backend = SliceBackend(settings)
+        async with backend.running():
+            assert backend.generation() == 1
+            deadline = time.monotonic() + 20
+            while backend.generation() < 2:
+                assert time.monotonic() < deadline, "the finished workload did not start again"
+                await anyio.sleep(0.05)
+            health = await backend.get_system_health()
+            assert health["workload"]["invoices_released"] >= 1
+            assert backend._log.ledger.verify()
+
+    anyio.run(main)
+
+
+def test_a_quarantined_agent_keeps_the_workload_from_restarting_under_the_judge() -> None:
+    settings = SliceSettings(
+        seed=7, invoices=2, vendors=2, baseline_invoices=0, interval_s=0.05, cycle_after_s=0.05
+    )
+
+    async def main() -> None:
+        backend = SliceBackend(settings)
+        async with backend.running():
+            await backend.quarantine_agent("payments", None)
+            await anyio.sleep(1.0)
+            assert backend.generation() == 1, "a world with held work is not finished"
+            assert (await backend.get_agent("payments"))["state"] == "quarantined"
+
+    anyio.run(main)

@@ -134,6 +134,7 @@ service; `docker compose -f deploy/compose.yaml up -d ops` starts it alone.
 | `RB_OPS_MAX_RUNNING_JOBS`, `RB_OPS_MAX_QUEUED_JOBS` | `4`, `32` | Job concurrency caps; past them a tool answers with a plain `busy` note. |
 | `RB_OPS_SLICE_SEED`, `RB_OPS_SLICE_INVOICES`, `RB_OPS_SLICE_VENDORS` | `2026`, `200`, `40` | The demo slice's G1 workload (`demo-seed-01`). |
 | `RB_OPS_SLICE_BASELINE_INVOICES`, `RB_OPS_SLICE_INTERVAL_S`, `RB_OPS_SLICE_DRIVER` | `6`, `20`, `true` | Invoices processed at reset, seconds between new invoices, and whether the continuous workload runs. |
+| `RB_OPS_SLICE_CYCLE_AFTER_S` | `300` | Once every invoice is done (about 67 minutes with the defaults), the slice waits this long and starts again from the seed, so the endpoint never goes idle. A quarantined agent holds work back, so the world never restarts under a judge who is holding an agent. |
 | `RB_OPS_LOG_LEVEL` | `INFO` | One JSON line per tool call with the negotiated protocol revision. |
 
 Health: `GET /healthz` answers `{"status":"ok",...}` while the process serves (the container

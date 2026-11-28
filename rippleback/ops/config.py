@@ -32,6 +32,7 @@ class SliceSettings:
     baseline_invoices: int = 6
     interval_s: float = 20.0
     driver: bool = True
+    cycle_after_s: float = 300.0
 
 
 @dataclass(frozen=True)
@@ -89,6 +90,7 @@ class OpsConfig:
                 baseline_invoices=reader.integer("RB_OPS_SLICE_BASELINE_INVOICES", 6, 0, 200),
                 interval_s=reader.number("RB_OPS_SLICE_INTERVAL_S", 20.0),
                 driver=reader.flag("RB_OPS_SLICE_DRIVER", True),
+                cycle_after_s=reader.number("RB_OPS_SLICE_CYCLE_AFTER_S", 300.0),
             ),
         )
 

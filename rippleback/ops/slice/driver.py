@@ -155,10 +155,13 @@ class SliceDriver:
         return ran
 
     async def run_forever(self, interval_s: float) -> None:
-        """Release one invoice per interval and run what becomes ready; wake early on release."""
+        """Release one invoice per interval and run what becomes ready, until every invoice is
+        done. A release from quarantine wakes it early."""
         next_release = time.monotonic() + interval_s
         while True:
             await self.run_ready()
+            if self.finished:
+                return
             self._wake = anyio.Event()
             with anyio.move_on_after(max(0.0, next_release - time.monotonic())):
                 await self._wake.wait()
