@@ -504,3 +504,98 @@ Implemented deterministic quick/full E4-X enumeration under paper/e4x/, with bru
 Implemented D00-56 forward-reference rejection, pinned witness generation in the honest test builder, revision-2 mutation coverage, record-key partition enforcement, and repair-key validation. Verifier checks: ruff, format, mypy --strict, pytest (19 passed). Root make.ps1 check still reports the pre-existing ModuleNotFoundError: tests.baselines in 	ests/integration/test_baseline_cascade.py.
 
 Root make.ps1 check was rerun on the W10c worktree: 331 passed, 7 skipped; the earlier W10b baseline-import blocker is resolved on current main.
+## W03 — gateway core
+
+**Built.** `rippleback/gateway/`: the MCP server agents connect to over Streamable HTTP (SDK 2.3.0
+low-level `Server`, stateless, JSON responses; one endpoint serves revision 2026-07-28 and every
+handshake revision up to 2025-11-25, and `tool_call.protocol_version` records the revision of each
+call); Ed25519 agent tokens (`agent_id`, `role`, `aud`, `task_id` when task-scoped, `exp` at most
+15 minutes) with rejection reasons; the upstream MCP client pool (one SDK client per tool server;
+on 2026-07-28 a `tools/call` goes out as one POST with the spec's envelope and headers); the tool
+registry with effect classes, a held irreversible default for unknown tools and the revision-2
+`stateful` flag; capture of `_meta.rippleback` into `read`, `predicate_read`, `write`, `msg_send`,
+`msg_deliver`, `effect_submit` and `spawn` events, stripped before the result reaches the agent,
+with the plan 3.4 document fallback for third-party tools; the `PolicyHook` interface (`start`,
+`pre`, `post`; allow, hold, deny, quarantine; `derived_from` on refusals); `bypass_attempt` events
+for rejected tokens, control paths requested on the agent listener and control requests without
+the credential, rate-limited per source; `approval` events; sealed-prompt intake; config changes;
+the control API on its own listener (`CONTROL_API.md`, written for W29); a loopback latency
+benchmark; `deploy/gateway.Dockerfile` and the compose wiring (the gateway on four networks, the
+control API bound to its `ops_net` alias `gateway-control:8081`, the fake store as `store`).
+
+**Verified.** `.\make.ps1 check`: 471 passed, 8 skipped. Acceptance, `tests/gateway/`:
+`test_gateway_acceptance.py` lists and calls tools with an SDK client on 2026-07-28, an SDK client
+in legacy mode (2025-11-25) and a raw JSON-RPC 2025-11-25 client, and checks the revision logged
+per call; expired, wrong-audience, other-agent and forged tokens get 401 or 403 and one
+`bypass_attempt` each. Latency, `RB_LATENCY_TEST=1 pytest tests/gateway/test_gateway_latency.py`
+(method in `bench.py`: store and gateway as separate processes on 127.0.0.1, SDK clients on
+2026-07-28, 1,000 direct and 1,000 gateway calls per tool, interleaved, warm-up discarded; Windows
+11, Python 3.13.9, other agents running): added p50 4.16 ms for `store.get` and 4.02 ms for
+`store.write`, p95 5.56 and 5.37 ms (per-round paired p95 6.41 and 6.28 ms); an earlier run gave
+p50 3.46 and 3.86 ms. Targets p50 < 5 ms, p95 < 20 ms. Of the added time, the gateway's own work is
+p50 0.6 ms; the rest is the second loopback hop (a bare HTTP round trip is 1.1 to 1.6 ms here) and
+the SDK's server path. Docker, project `rb-w03`: from the agent container `gateway-control`,
+`postgres`, `store` and `bank` do not resolve, `gateway:8081` refuses, `1.1.1.1` is unreachable; the
+control API answers 401 without the credential and 200 with it from `ops_net`; a task token calls
+`store.get` through the gateway; quarantine through the control API turns the next call into 403
+`RB_QUARANTINED`; bypass attempts carry sources such as `rb-w03-agent.rb-w03_agent_net
+(172.27.0.3)`. Everything `rb-w03` was removed afterwards.
+
+**Known limits.**
+
+1. Tool calls need a task token: `POST /agents/{id}/tasks` with the agent token, then MCP with the
+   returned token, then `.../end`. The W05 runtime opens MCP sessions with one bearer token and
+   never starts a task, so through this gateway every call would be `RB_DENIED`; its `run_task`
+   needs about ten lines (`CONTROL_API.md` section 4). The four-agent slice has therefore not run
+   through the real gateway; it also needs W02's store tools and W04's effects behind it (I01).
+2. The ledger defaults to W01's `InMemoryLedger`; the Postgres ledger (`RB_PG_DSN`) is not wired
+   (I01). Admin state is in memory and lost on restart: classifications, approvals, sealed intake,
+   suspensions, idempotency keys. Without `RB_SIGNING_KEY` tokens die with the process.
+3. A bypass that fails inside Docker's network layer (a name that does not resolve, a refused
+   connection, no route) never reaches the gateway, so the gateway cannot log it. Plan 3.11 asks
+   for both "agents cannot resolve data_net names" and "every failed bypass is logged"; only a
+   sensor in the agent's network namespace (or a logging firewall rule) can give both. Attempts
+   that do reach the gateway are logged.
+4. A hold refuses the call with `RB_HELD` (`queued: false`); routing a held effect into the outbox
+   is W04 and W19's. A classified third-party effect runs inline and is recorded as
+   `effect_submit` plus `effect_release`, with no hold window yet.
+5. The one-POST upstream path refuses `input_required` (MRTR) results, so a tool server that needs
+   elicitation or sampling cannot be relayed.
+6. Hook signals (and capture's soft signals) are carried in `Decision` and `ResultView` but the
+   gateway appends no `alert` events; that is the monitor's (W14).
+7. On Windows the gateway runs the selector event loop (0.75 ms faster on loopback, 512 sockets at
+   most); containers run Linux and are unaffected.
+
+**Contract problems found (raised with the owner, Shyam).**
+
+1. `tools.md` section 2 gives `_meta.rippleback` only summary lists, which cannot carry what a
+   `write` (`record_key`, `table`, `op`, `base_version`, `value_hash`) or a `predicate_read` needs.
+   The gateway reads an extra `events` list of `{kind, payload}` with events.schema.json payloads
+   and checks each against the schema; listed refs that no event covers become a synthesized `read`
+   (an over-approximation, so sound). W02 must emit `events`; the contract should say so.
+2. `RB_UPSTREAM_UNAVAILABLE` (the tool server did not answer, or the ledger refused an append) is
+   not in `tools.md` section 3.
+3. Plan 3.2 types `PolicyHook.post` as returning signals; here it returns a `Decision`, which
+   carries signals, so `post` can also withhold a fenced read.
+
+**What the next items need to know.**
+
+- W07 fence: implement `PolicyHook` (`start`, `pre`, `post`) and pass it as `policy` (combine with
+  W14 through `PolicyChain`). Install a fence under `core.commit_lock`, read
+  `core.ledger.head.seq` as `cutoff_seq`, and append with `core.append_locked`. A call that is not
+  read-only holds the lock from `pre` to its append; a read-only call holds it from `post` to its
+  append, and a `post` refusal records no read. Refuse with
+  `Decision.deny(..., code=ErrorCode.FENCED, derived_from=members)`; `ResultView.derived_from`
+  lists the inputs a result would give. `core.quarantine(agent)` suspends tokens.
+- W02 store: answer every result with `_meta.rippleback` including `events`; put the version that
+  decided an error in `reads`; read the caller from `params._meta.rippleback` (`agent_id`,
+  `task_id`, `role`, `call_id`, `epoch`); set `get_tool_input_schema` on the server, or the SDK
+  runs the whole `tools/list` handler on every call.
+- W05, W16, I01: the task flow above; MCP at `/agents/{agent_id}/mcp`.
+- W29, W30: control base URL `http://gateway-control:8081/control/v1` with
+  `Authorization: Bearer $RB_CONTROL_TOKEN`; compose passes both to the `ops` service. Rollback and
+  execute answer 501 until W08; approve needs `damage_set_hash` until W08 can look up a plan.
+- W09 receipt: `core.approvals.for_incident()` and the registry's `a2_breach` flag (an unwrapped
+  stateful tool, D00-44) are there to read.
+- W18 LLM proxy: verify agents with `core.tokens.verify(token, declared_agent=...)`; same audience
+  and same rules.
