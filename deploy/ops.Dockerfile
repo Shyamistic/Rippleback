@@ -1,8 +1,13 @@
 # The public ops MCP endpoint (W29). Build from the repository root:
 #   docker build -f deploy/ops.Dockerfile -t rb-ops:local .
 #
-# The image carries the ops server, the W05 agents and the G1 generator for the demo slice. It
-# carries no fault payloads (harness/faults is not copied) and no credentials.
+# The image carries the ops server and every first-party package it imports, copied whole:
+# `rippleback`, `agents` (the W05 runtime the demo slice drives) and `harness` (G1 and the dev
+# fault families; `agents.runtime` imports `harness`, whose package init imports its scorer and
+# checks). `contracts/` is copied because `harness.manifest` reads its schema from the source tree.
+# tests/ops/test_ops_image.py fails when the ops code imports a package this file does not copy.
+# Held-out fault families live in a separate private repository and are never in this image, and
+# the image holds no credentials.
 FROM python:3.13-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -15,8 +20,8 @@ COPY pyproject.toml README.md /srv/
 COPY rippleback /srv/rippleback
 RUN python -m pip install --no-cache-dir /srv
 COPY agents /srv/agents
-COPY harness/__init__.py /srv/harness/__init__.py
-COPY harness/generators /srv/harness/generators
+COPY harness /srv/harness
+COPY contracts /srv/contracts
 
 RUN adduser --system --uid 10001 --no-create-home rippleback
 USER rippleback
