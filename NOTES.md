@@ -422,3 +422,54 @@ Quarantine takes effect between tasks: a task already running finishes its last 
 `RB_OPS_ALLOWED_HOSTS=*`, proxy `/mcp` to `ops:8000`, and put Caddy on `ops_net` plus a
 non-internal network, because a port published from a container that is only on an internal
 network is not reachable. Use `/health` with keyword `"status":"ok"` for the uptime monitor.
+
+---
+
+## W06 — closure engine
+
+**Built.** `rippleback/closure/`: object references, typed event bodies with the input/output split
+of `closure_spec.md` sections 2 and 4, the `LedgerView` protocol of `strategy.md` revision 2
+(`epoch`, `version()` and `footprint()` included) extended by `ClosureView` with the staged lookups
+the engine uses, `InMemoryLedgerView` from event bodies or a bundle zip (`events.jsonl`,
+`payloads/`, and `state/versions.jsonl` as the version table, with an epoch filter), and the pure
+`closure(roots, view) -> DamageSet` implementing revision 2: R1, R2, R3(a) products, R3(b)
+fault-only only through a tainted spawn, R3(c) base-version edge (a repair restore through
+`restored_from`, other repair writes exempt), R4(a), R4(b) for mutable-field predicates and for
+tainted creates and deletes whatever the fields, the `queue.claim` refinement (P2), and R5(a) task
+roots. Attribution follows D00-13 and is computed after the fixed point, so it does not depend on
+iteration order. `extend(previous, roots, view)` is the entry point for incident roots and R5(b)
+task roots and returns the members it adds. `damage_set_hash` uses `rfc8785`.
+
+**Verified.** `.\make.ps1 check` green (232 passed, 1 skipped outside W06). All 18 vectors X1 to X18
+pass, loaded from the fixture file. The receipt fixture's members, edges and `damage_set_hash` are
+recomputed from the epoch-0 view. Hypothesis soundness (6 random black-box functions per log over
+the commission class, A10) and minimality (one witness per member) pass at 300 examples each in
+`make check` and at 2,000 by hand. Three mutants (no R3(c), no R4(b) membership limb, no R5(a)) are
+each caught by the oracle. 15,000-event closure on an AMD Ryzen 7 7735HS, Python 3.13.9, Windows 11:
+best 9.1 ms for a 1,078-member set and 48.7 ms for a full over-taint scan with 5,380 members. Building
+the view takes about 0.45 s and is outside the timed closure.
+
+**Known limits.**
+
+1. A schema-valid but store-impossible view, where a predicate result names a version written
+   later, breaks the single-pass claim of D00-39; the fixed point handles it
+   (`test_fixed_point_reaches_an_input_logged_before_its_cause`). An implementation that relies on
+   one pass (W10) can disagree with W06 on such a view.
+2. Minimality is tested with the world's own predicate constants and values, so the property test
+   leaves out the shapes where it holds only at view granularity (X16 mixed predicates,
+   immutable-field queries after a tainted delete, base edges without a logged read). The soundness
+   test covers all of them.
+3. `footprint()` matches a returned version to its key through the view's version index; a version
+   the view cannot place is paired with the unmatched keys in listed order. This is exact for bundle
+   views, where `state/versions.jsonl` lists every version.
+4. A `tool_result` whose `derived_from` names a `task:` reference is tainted whenever that task is
+   in C, even if the task's first tainted input came after the result. The spec allows it; it is
+   minor over-taint, not unsoundness.
+
+**What the next items need to know.** Build views with
+`InMemoryLedgerView.from_bundle(path, below_epoch=e)` or
+`InMemoryLedgerView.from_bodies(log, versions=rows, below_epoch=e)`. Version roots must be
+placeable (`UnresolvedRootError`, code `E_ROOT_UNRESOLVED`). W07 installs the fence from the
+`DamageSet` and from `extend()`'s added members. W08 finds the R5(b) observers itself (section 5.1
+step 3) and calls `extend()` with them; `view.footprint(task, from_seq)` is the original side of the
+comparison. The property-test model and generator in `tests/closure/` can be reused by W12 and X12.
