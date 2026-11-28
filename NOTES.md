@@ -490,3 +490,8 @@ includes `approval` and the PostgreSQL integration suite stores and verifies an 
 
 ## W12 twin runner
 Implemented harness.twin.twin for deterministic fault-free G1 replays. Scripted labelled runs now carry the twin final state, event log, manifest metadata, and computed difference for check 8 and scorer healthy-retention. W06 closure containment remains skipped with the required reason needs W06 because the closure engine was not present at implementation time. Verification: make.ps1 setup; make.ps1 check; targeted scripted/scorer tests; strict mypy and ruff checks.
+
+
+## W12 ? deterministic twin runner
+
+Implemented fault-free scripted twins with stable final-state/effect comparison, check-8 twin metadata, and reproducible output. Added family, bundle-shape, repeatability, and closure-containment acceptance coverage; the closure test remains skipped with `needs W06` because `rippleback.closure` is absent from main.
