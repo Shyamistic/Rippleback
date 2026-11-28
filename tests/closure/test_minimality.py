@@ -28,6 +28,7 @@ EXAMPLES = int(os.environ.get("RB_CLOSURE_EXAMPLES", "300"))
 @given(st.randoms(use_true_random=False))
 def test_every_member_has_a_witness(rng: random.Random) -> None:
     world = generate(rng)
-    damage = closure(world.roots, InMemoryLedgerView.from_bodies(world.events))
+    view = InMemoryLedgerView.from_bodies(world.events, versions=world.version_table())
+    damage = closure(world.roots, view)
     real = simulate(world, RealPolicy(world), {})
     assert unwitnessed(world, damage, real) == [], f"roots {world.roots}"

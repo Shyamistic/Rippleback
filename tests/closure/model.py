@@ -63,6 +63,19 @@ class World:
     roots: tuple[str, ...] = ()
     clean: dict[str, Any] = field(default_factory=dict)
 
+    def version_table(self) -> list[dict[str, Any]]:
+        """The version table of the view: seeded rows, created before the log."""
+        return [
+            {
+                "version_id": version,
+                "record_key": key,
+                "table": key.split(":", 1)[0],
+                "op": "create",
+                "writer_event_seq": None,
+            }
+            for key, version in sorted(self.preexisting.items())
+        ]
+
     def live_version(self, record_key: str, before_seq: int) -> str | None:
         """The version of `record_key` live just before `before_seq` (structural)."""
         live = self.preexisting.get(record_key)

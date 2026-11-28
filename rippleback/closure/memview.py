@@ -1,20 +1,23 @@
-"""An in-memory `LedgerView` built from event bodies or from an exported bundle.
+"""An in-memory `ClosureView` built from event bodies or from an exported bundle.
 
-All indexes are built once in the constructor, so every view method is a dictionary hit or a
-binary search: `inputs_touching` by reference and by `(table, seq)` for rule R4 case b, and
-`outputs_after` by `(task_id, seq)`. These are the three indexes plan section 3.7 names.
+All indexes are built once in the constructor and frozen, so every view method is a dictionary
+hit, a binary search or a slice: inputs by reference, predicate reads by `(table, seq)` for rule
+R4 case b, writes by base version for rule R3(c), and outputs by `(task_id, seq)`. These are the
+indexes plan section 3.7 names.
+
+A view holds the events of one run, optionally only those of epochs below a repair's epoch
+(closure_spec.md section 2), plus a version table for versions the events do not write.
 """
 
 from __future__ import annotations
 
-import json
-import zipfile
 from bisect import bisect_right
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from itertools import pairwise
 from pathlib import Path
 
+from rippleback.closure.bundle import BundleError, read_bundle, version_meta
 from rippleback.closure.events import (
     JsonValue,
     LedgerEvent,
@@ -26,15 +29,13 @@ from rippleback.closure.events import (
     task_output,
 )
 from rippleback.closure.refs import InvalidRefError, ObjRef, check_ref
-from rippleback.closure.view import EffectInfo, TaskInfo, VersionInfo
+from rippleback.closure.view import EffectInfo, TaskInfo, VersionInfo, VersionMeta, VersionSite
+
+_EMPTY: tuple[tuple[int, ...], tuple[TaskInput, ...]] = ((), ())
 
 
 class ViewError(ValueError):
     """The events cannot form a view: for example two events share a `seq`."""
-
-
-class BundleError(ViewError):
-    """An exported bundle cannot be read as a view."""
 
 
 @dataclass(slots=True)
@@ -60,18 +61,30 @@ class _TaskFacts:
 
 
 class InMemoryLedgerView:
-    """A `LedgerView` over a list of events held in memory."""
+    """A `ClosureView` over events held in memory.
 
-    def __init__(self, events: Iterable[LedgerEvent]) -> None:
-        ordered = sorted(events, key=lambda e: e.seq)
+    `below_epoch`, when given, keeps only events of epochs below it: the view of a repair in that
+    epoch. `versions` is the version table; an entry for a version the events write is ignored,
+    because the writing event is authoritative.
+    """
+
+    def __init__(
+        self,
+        events: Iterable[LedgerEvent],
+        *,
+        versions: Iterable[VersionMeta] = (),
+        below_epoch: int | None = None,
+    ) -> None:
+        kept = (e for e in events if below_epoch is None or e.epoch < below_epoch)
+        ordered = sorted(kept, key=lambda e: e.seq)
         for before, after in pairwise(ordered):
             if before.seq == after.seq:
                 raise ViewError(f"two events share seq {after.seq}")
         self._events: tuple[LedgerEvent, ...] = tuple(ordered)
         self._direct: dict[ObjRef, list[TaskInput]] = {}
-        self._phantom_seqs: dict[str, list[int]] = {}
-        self._phantom: dict[str, list[TaskInput]] = {}
-        self._site: dict[ObjRef, tuple[str, int]] = {}
+        self._predicates: dict[tuple[str, bool], tuple[list[int], list[TaskInput]]] = {}
+        self._site: dict[ObjRef, VersionSite] = {}
+        self._based_on: dict[ObjRef, list[TaskOutput]] = {}
         self._writes: dict[ObjRef, list[VersionInfo]] = {}
         self._by_key: dict[str, list[VersionInfo]] = {}
         self._output_seqs: dict[str, list[int]] = {}
@@ -81,44 +94,33 @@ class InMemoryLedgerView:
         self._facts: dict[str, _TaskFacts] = {}
         for event in self._events:
             self._index(event)
+        for meta in versions:
+            self._site.setdefault(meta.version_id, VersionSite(meta.table, 0, meta.op))
+        self._frozen_predicates = {
+            key: (tuple(seqs), tuple(reads)) for key, (seqs, reads) in self._predicates.items()
+        }
 
     @classmethod
-    def from_bodies(cls, bodies: Iterable[Mapping[str, object]]) -> InMemoryLedgerView:
-        """Build a view from event bodies, for example a closure test vector's `log`."""
-        return cls(parse_event(body) for body in bodies)
+    def from_bodies(
+        cls,
+        bodies: Iterable[Mapping[str, object]],
+        *,
+        versions: Iterable[Mapping[str, object] | VersionMeta] = (),
+        below_epoch: int | None = None,
+    ) -> InMemoryLedgerView:
+        """Build a view from event bodies and version-table rows, for example a closure test
+        vector's `log` and `versions`."""
+        metas = [row if isinstance(row, VersionMeta) else version_meta(row) for row in versions]
+        return cls((parse_event(body) for body in bodies), versions=metas, below_epoch=below_epoch)
 
     @classmethod
-    def from_bundle(cls, path: Path) -> InMemoryLedgerView:
-        """Build a view from `events.jsonl` in a bundle zip (contracts/bundle.md section 1).
+    def from_bundle(cls, path: Path, *, below_epoch: int | None = None) -> InMemoryLedgerView:
+        """Build a view from a bundle zip: `events.jsonl`, out-of-line payloads and the version
+        table in `state/versions.jsonl` (contracts/bundle.md). Raises `BundleError`."""
+        bodies, versions = read_bundle(path)
+        return cls.from_bodies(bodies, versions=versions, below_epoch=below_epoch)
 
-        An event whose `payload_ref` is set takes its payload from `payloads/<sha256>.json`.
-        This reads the bundle and nothing else; it does not verify digests or the chain.
-        """
-        try:
-            with zipfile.ZipFile(path) as bundle:
-                names = set(bundle.namelist())
-                if "events.jsonl" not in names:
-                    raise BundleError(f"{path}: no events.jsonl")
-                bodies: list[Mapping[str, object]] = []
-                text = bundle.read("events.jsonl").decode("utf-8")
-                for number, line in enumerate(text.splitlines(), start=1):
-                    if not line.strip():
-                        continue
-                    body = json.loads(line)
-                    if not isinstance(body, dict):
-                        raise BundleError(f"{path}: events.jsonl line {number} is not an object")
-                    ref = body.get("payload_ref")
-                    if ref is not None:
-                        member = _payload_member(ref)
-                        if member not in names:
-                            raise BundleError(f"{path}: missing {member} for line {number}")
-                        body = {**body, "payload": json.loads(bundle.read(member))}
-                    bodies.append(body)
-        except (OSError, zipfile.BadZipFile, UnicodeDecodeError, json.JSONDecodeError) as exc:
-            raise BundleError(f"{path}: {exc}") from exc
-        return cls.from_bodies(bodies)
-
-    # --- LedgerView ---------------------------------------------------------------------------
+    # --- ClosureView --------------------------------------------------------------------------
 
     def events_in_seq_order(self) -> Sequence[LedgerEvent]:
         return self._events
@@ -126,28 +128,29 @@ class InMemoryLedgerView:
     def direct_inputs(self, ref: ObjRef) -> Sequence[TaskInput]:
         return tuple(self._direct.get(ref, ()))
 
-    def version_site(self, ref: ObjRef) -> tuple[str, int] | None:
+    def version_site(self, ref: ObjRef) -> VersionSite | None:
         return self._site.get(ref)
 
-    def phantom_predicate_reads(self, table: str) -> tuple[Sequence[int], Sequence[TaskInput]]:
-        return tuple(self._phantom_seqs.get(table, ())), tuple(self._phantom.get(table, ()))
+    def predicate_reads(
+        self, table: str, *, mutable_only: bool
+    ) -> tuple[Sequence[int], Sequence[TaskInput]]:
+        return self._frozen_predicates.get((table, mutable_only), _EMPTY)
+
+    def writes_based_on(self, ref: ObjRef) -> Sequence[TaskOutput]:
+        return tuple(self._based_on.get(ref, ()))
 
     def inputs_touching(self, ref: ObjRef) -> Sequence[TaskInput]:
-        """Direct readers of `ref` and, if `ref` is a version written in the view, the R4(b)
-        phantom predicate reads of its table logged after it. `closure()` uses the staged methods
-        above instead; this is kept for the strategy.md `LedgerView` interface and ad-hoc callers.
-        """
+        """Direct readers of `ref` and, for a version with a site, the R4(b) predicate reads of
+        its table logged after its write. `closure()` uses the staged methods above; this is the
+        strategy.md `LedgerView` form for other callers."""
         direct = self._direct.get(ref, [])
         site = self._site.get(ref)
         if site is None:
             return tuple(direct)
-        table, write_seq = site
-        seqs = self._phantom_seqs.get(table)
-        if seqs is None:
-            return tuple(direct)
-        readers = self._phantom[table][bisect_right(seqs, write_seq) :]
+        mutable_only = site.op == "update"
+        seqs, reads = self.predicate_reads(site.table, mutable_only=mutable_only)
         merged = {inp.seq: inp for inp in direct}
-        for inp in readers:
+        for inp in reads[bisect_right(seqs, site.write_seq) :]:
             merged.setdefault(inp.seq, inp)
         return tuple(merged[seq] for seq in sorted(merged))
 
@@ -204,9 +207,11 @@ class InMemoryLedgerView:
     def _index_input(self, event: LedgerEvent, inp: TaskInput) -> None:
         for ref in dict.fromkeys(inp.refs):
             self._direct.setdefault(ref, []).append(inp)
-        if inp.phantom and inp.table is not None:
-            self._phantom_seqs.setdefault(inp.table, []).append(inp.seq)
-            self._phantom.setdefault(inp.table, []).append(inp)
+        if inp.kind == "predicate_read" and inp.table is not None:
+            for mutable_only in (False, True) if inp.phantom else (False,):
+                seqs, reads = self._predicates.setdefault((inp.table, mutable_only), ([], []))
+                seqs.append(inp.seq)
+                reads.append(inp)
         facts = self._fact(inp.task_id)
         facts.saw(event.seq, event.agent_id)
         if event.kind == "task_start":
@@ -222,24 +227,30 @@ class InMemoryLedgerView:
         self._outputs.setdefault(out.task_id, []).append(out)
         self._fact(out.task_id).saw(event.seq, event.agent_id)
         if out.kind == "write":
-            assert out.table is not None and out.record_key is not None and out.op is not None
-            version = VersionInfo(
-                ref=out.product,
-                record_key=out.record_key,
-                table=out.table,
-                op=out.op,
-                base_version=out.base_version,
-                write_seq=out.seq,
-                task_id=out.task_id,
-                epoch=event.epoch,
-            )
-            self._writes.setdefault(out.product, []).append(version)
-            self._by_key.setdefault(out.record_key, []).append(version)
-            self._site[out.product] = (out.table, out.seq)
+            self._index_write(event, out)
         elif out.kind == "effect_submit":
             self._effects.setdefault(out.task_id, []).append(_effect(event, out))
         elif out.kind == "spawn":
             self._fact(out.product.split(":", 1)[1]).spawned_at.append(out.seq)
+
+    def _index_write(self, event: LedgerEvent, out: TaskOutput) -> None:
+        assert out.table is not None and out.record_key is not None and out.op is not None
+        version = VersionInfo(
+            ref=out.product,
+            record_key=out.record_key,
+            table=out.table,
+            op=out.op,
+            base_version=out.base_version,
+            write_seq=out.seq,
+            task_id=out.task_id,
+            epoch=event.epoch,
+        )
+        self._writes.setdefault(out.product, []).append(version)
+        self._by_key.setdefault(out.record_key, []).append(version)
+        self._site[out.product] = VersionSite(out.table, out.seq, out.op)
+        source = out.base_version if out.epoch == 0 else out.restored_from
+        if source is not None:
+            self._based_on.setdefault(source, []).append(out)
 
     def _index_lifecycle(self, event: LedgerEvent) -> None:
         p = event.payload
@@ -281,13 +292,6 @@ class InMemoryLedgerView:
         )
 
 
-def _payload_member(ref: object) -> str:
-    if not isinstance(ref, str) or not ref:
-        raise BundleError(f"payload_ref must be a non-empty string, got {ref!r}")
-    name = ref.removeprefix("payloads/").removesuffix(".json")
-    return f"payloads/{name}.json"
-
-
 def _effect(event: LedgerEvent, out: TaskOutput) -> EffectInfo:
     p = event.payload
     amount = p.get("amount_minor")
@@ -319,3 +323,6 @@ def _opt_ref(p: Mapping[str, JsonValue], key: str, seq: int) -> ObjRef | None:
         return check_ref(value)
     except InvalidRefError as exc:
         raise MalformedEventError(f"event {seq}: {key}: {exc}") from exc
+
+
+__all__ = ["BundleError", "InMemoryLedgerView", "ViewError"]

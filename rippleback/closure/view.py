@@ -1,8 +1,11 @@
-"""The `LedgerView` read interface of contracts/strategy.md section 1.
+"""The `LedgerView` read interface of contracts/strategy.md section 1, and the `ClosureView`
+lookups `closure()` uses.
 
-Read-only access to an exported log: no write methods, no clock, no network. `closure()` uses only
-`events_in_seq_order`, `inputs_touching` and `outputs_after`, so any implementation of this
-protocol (in memory, or backed by the ledger database) gives the same damage set.
+Read-only access to an exported log: no write methods, no clock, no network. A view is the event
+bodies of one run in `log_range` (optionally only the epochs below a repair's epoch), plus a
+version table for versions the events do not write (closure_spec.md section 2). Any
+implementation of `ClosureView` (in memory, or backed by the ledger database) gives the same
+damage set.
 """
 
 from __future__ import annotations
@@ -13,6 +16,29 @@ from typing import Protocol
 
 from rippleback.closure.events import LedgerEvent, TaskInput, TaskOutput, WriteOp
 from rippleback.closure.refs import ObjRef
+
+
+@dataclass(frozen=True, slots=True)
+class VersionMeta:
+    """One row of the version table: a version written before the view (seeded state, or a write
+    before `log_range.from_seq`), with what rule R4(b) needs (closure_spec.md section 2)."""
+
+    version_id: ObjRef
+    record_key: str
+    table: str
+    op: WriteOp
+    writer_event_seq: int | None
+
+
+@dataclass(frozen=True, slots=True)
+class VersionSite:
+    """Where a version comes from, for rule R4(b): its table, its write operation and its write
+    position. A version from the version table has `write_seq` 0: it counts as written before
+    every event of the view."""
+
+    table: str
+    write_seq: int
+    op: WriteOp
 
 
 @dataclass(frozen=True, slots=True)
@@ -110,24 +136,35 @@ class LedgerView(Protocol):
 
 
 class ClosureView(LedgerView, Protocol):
-    """A `LedgerView` plus the three lookups `closure()` uses to stage rule R4 by table instead of
-    rebuilding phantom-reader lists per version. `inputs_touching(ref)` equals
-    `direct_inputs(ref)` together with the phantom reads of `version_site(ref)`'s table; the staged
-    form keeps the closure linear when many versions of one table are tainted.
+    """A `LedgerView` plus the lookups `closure()` uses to stage rule R4 by table instead of
+    rebuilding phantom-reader lists per version, and to follow the base-version edge of R3(c).
+
+    `inputs_touching(ref)` equals `direct_inputs(ref)` together with the R4(b) readers of
+    `version_site(ref)`'s table logged after the write: every predicate read on the table when the
+    version is a create or delete, otherwise those that refer to a mutable field. The staged form
+    keeps the closure linear when many versions of one table are tainted.
     """
 
     def direct_inputs(self, ref: ObjRef) -> Sequence[TaskInput]:
         """Input events that name `ref` directly (closure_spec.md section 4), excluding the R4(b)
         phantom case: key/doc/memory reads returning `ref`, a queue claim of `ref`, a delivery of
-        `ref`, a tool result derived from `ref`, a task start under `ref`, and predicate reads whose
-        result set contains `ref` (rule R4 case a)."""
+        `ref`, a tool result (ok or error) derived from `ref`, a task start under `ref`, and
+        predicate reads whose result set contains `ref` (rule R4 case a)."""
         ...
 
-    def version_site(self, ref: ObjRef) -> tuple[str, int] | None:
-        """`(table, write_seq)` if `ref` is a record version written in the view, else `None`."""
+    def version_site(self, ref: ObjRef) -> VersionSite | None:
+        """Table, write position and operation of a version written in the view or listed in the
+        version table; `None` for anything else."""
         ...
 
-    def phantom_predicate_reads(self, table: str) -> tuple[Sequence[int], Sequence[TaskInput]]:
-        """The predicate reads on `table` that refer to a mutable field (the R4(b) candidates),
-        as parallel sequences of `seq` and input, both in increasing `seq` order."""
+    def predicate_reads(
+        self, table: str, *, mutable_only: bool
+    ) -> tuple[Sequence[int], Sequence[TaskInput]]:
+        """The predicate reads on `table` (with `mutable_only`, those whose predicate refers to a
+        mutable field), as parallel sequences of `seq` and input in increasing `seq` order."""
+        ...
+
+    def writes_based_on(self, ref: ObjRef) -> Sequence[TaskOutput]:
+        """The writes rule R3(c) reaches from `ref`: epoch-0 writes whose `base_version` is `ref`,
+        and repair writes (epoch 1 and above) whose `restored_from` is `ref`, by `seq`."""
         ...

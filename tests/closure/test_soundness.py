@@ -33,7 +33,8 @@ SETTINGS = settings(max_examples=EXAMPLES, deadline=None, derandomize=True, data
 @given(st.randoms(use_true_random=False), st.integers(min_value=0, max_value=2**32 - 1))
 def test_counterfactual_difference_is_inside_the_closure(rng: random.Random, fn_seed: int) -> None:
     world = generate(rng)
-    damage = closure(world.roots, InMemoryLedgerView.from_bodies(world.events))
+    view = InMemoryLedgerView.from_bodies(world.events, versions=world.version_table())
+    damage = closure(world.roots, view)
     real = simulate(world, RealPolicy(world), {})
     assert real.out == world.real_out, "the real run must reproduce the log"
     for i in range(FUNCTIONS_PER_LOG):

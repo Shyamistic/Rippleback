@@ -7,15 +7,44 @@ is checked against events.schema.json first, so each case is a log the contract 
 
 from __future__ import annotations
 
-from rippleback.closure import DamageSet, InMemoryLedgerView, Member, Via, closure
+from collections.abc import Sequence
+from typing import Any
+
+import pytest
+
+from rippleback.closure import (
+    DamageSet,
+    ExtensionError,
+    InMemoryLedgerView,
+    Member,
+    Via,
+    closure,
+    extend,
+)
 
 from .logbuilder import LogBuilder
 from .schema import schema_errors
 
 
-def run(b: LogBuilder, *roots: str) -> DamageSet:
+def run(b: LogBuilder, *roots: str, versions: Sequence[dict[str, Any]] = ()) -> DamageSet:
     assert schema_errors(b.events) == []
-    return closure(roots, InMemoryLedgerView.from_bodies(b.events))
+    return closure(roots, InMemoryLedgerView.from_bodies(b.events, versions=versions))
+
+
+def seeded(*refs: str, table: str = "vendor", op: str = "update") -> list[dict[str, Any]]:
+    """Version-table rows for version roots written before the log (closure_spec.md section 2).
+    Revision 2 requires every version root to be resolvable; these tests seed theirs in a table
+    no predicate in the test reads, so rule R4(b) adds nothing."""
+    return [
+        {
+            "version_id": ref,
+            "record_key": f"{table}:{ref.split(':', 1)[1]}",
+            "table": table,
+            "op": op,
+            "writer_event_seq": None,
+        }
+        for ref in refs
+    ]
 
 
 def edge(damage: DamageSet, ref: str) -> tuple[str, str | None, int | None]:
@@ -62,7 +91,7 @@ def test_diamond_merges_and_r2_is_positional() -> None:
     b.write("t_j", "version:v_pre", "report:R0", op="create")  # 5: before t_j's tainted read
     b.read("t_j", ["version:v_rr", "version:v_l"])  # 6: two tainted versions in one read
     b.write("t_j", "version:v_j", "payment:P1", op="create")  # 7
-    damage = run(b, "version:v_r")
+    damage = run(b, "version:v_r", versions=seeded("version:v_r"))
     assert damage.refs == {
         "version:v_r",
         "task:t_l",
@@ -83,7 +112,7 @@ def test_fan_out_keeps_the_clean_lane() -> None:
         b.write(f"t{i}", f"version:v_out{i}", f"invoice:I{i}", base=f"version:v_in{i}")
     b.read("t_clean", ["version:v_other"])
     b.write("t_clean", "version:v_clean", "invoice:I9", base="version:v_in9")
-    damage = run(b, "version:v_r")
+    damage = run(b, "version:v_r", versions=seeded("version:v_r"))
     assert damage.refs == {"version:v_r"} | {f"task:t{i}" for i in range(3)} | {
         f"version:v_out{i}" for i in range(3)
     }
@@ -133,7 +162,7 @@ def test_spawn_child_is_fault_only_with_every_output_tainted() -> None:
     b.spawn("t_c", "t_gc")  # 7: a grandchild
     b.effect("t_gc", "effect:e_gc")  # 8
     b.write("t_before", "version:v_b", "report:R2", op="create")  # 9
-    damage = run(b, "version:v_r")
+    damage = run(b, "version:v_r", versions=seeded("version:v_r"))
     assert damage.member("task:t_c") == Member(
         "task:t_c", "R3", Via("task:t_o", 4), fault_only=True
     )
@@ -226,14 +255,20 @@ def test_queue_item_root_taints_only_its_claimer() -> None:
 
 
 def test_fixed_point_reaches_an_input_logged_before_its_cause() -> None:
-    """A predicate read whose result set names a version written later in the log. A single
-    forward pass sees the read before the version is tainted; the fixed point does not."""
+    """A predicate read whose result set names a version written later in the log.
+
+    The store never produces this (a result can only hold versions that already exist), but
+    events.schema.json does not forbid it, so it is a view the contract admits. Revision 2 says a
+    single `seq`-ordered pass computes the closure because every cause precedes its effect
+    (`theory.tex` Lemma 2); that holds for logs the store produces and not for this one, where a
+    single pass sees the read before `v_late` is tainted. The fixed point gets it right. Reported
+    to the contract owner so `rb-verify` does not rely on a single pass for such views."""
     b = LogBuilder()
     b.query("t_q", "invoice", ["invoice_number"], ["version:v_late"])  # 1
     b.write("t_q", "version:v_q", "report:R1", op="create")  # 2
     b.read("t_x", ["version:v_root"])  # 3
     b.write("t_x", "version:v_late", "invoice:I1", op="create")  # 4
-    damage = run(b, "version:v_root")
+    damage = run(b, "version:v_root", versions=seeded("version:v_root"))
     assert damage.refs == {
         "version:v_root",
         "task:t_x",
@@ -265,6 +300,43 @@ def test_config_root_and_tool_result_and_unread_roots() -> None:
     assert edge(damage, "document:d_never_read") == ("R1", None, None)
 
 
+def test_extend_grows_monotonically_and_reports_the_added_members() -> None:
+    """Root growth during an incident and the R5(b) task roots both go through `extend`: the new
+    set is a superset, and the added members are what the fence extends with."""
+    b = LogBuilder()
+    b.doc_get("t_a", ["document:d1"])  # 1
+    b.write("t_a", "version:v_a", "report:R1", op="create")  # 2
+    b.doc_get("t_b", ["document:d2"])  # 3
+    b.send("t_b", "message:m_b")  # 4
+    view = InMemoryLedgerView.from_bodies(b.events)
+    first = closure(["document:d1"], view)
+    second, added = extend(first, ["document:d2"], view)
+    assert first.refs < second.refs
+    assert added == {"document:d2", "task:t_b", "message:m_b"}
+    again, nothing = extend(second, ["document:d1"], view)
+    assert again == second and nothing == frozenset()
+    smaller = InMemoryLedgerView.from_bodies(b.events[2:])
+    with pytest.raises(ExtensionError):
+        extend(first, [], smaller)
+
+
+def test_task_root_without_a_task_start_taints_every_output() -> None:
+    """R5(a): with no `task_start` in the view, the task's first event stands in for it, so even
+    an output logged first is tainted; the task stays R1 and is not fault-only."""
+    b = LogBuilder()
+    b.write("t_rogue", "version:v_first", "report:R1", op="create")  # 1: before any input
+    b.read("t_rogue", ["version:v_clean"])  # 2
+    b.spawn("t_rogue", "t_child")  # 3
+    b.write("t_child", "version:v_child", "report:R2", op="create")  # 4
+    damage = run(b, "task:t_rogue")
+    assert edge(damage, "version:v_first") == ("R3", "task:t_rogue", 1)
+    assert damage.member("task:t_rogue") == Member("task:t_rogue", "R1", None)
+    assert damage.member("task:t_child") == Member(
+        "task:t_child", "R3", Via("task:t_rogue", 3), fault_only=True
+    )
+    assert "version:v_child" in damage and "version:v_clean" not in damage
+
+
 def test_attribution_takes_the_earliest_edge_and_roots_stay_r1() -> None:
     b = LogBuilder()
     b.read("t", ["version:v_z"])  # 1
@@ -272,7 +344,13 @@ def test_attribution_takes_the_earliest_edge_and_roots_stay_r1() -> None:
     b.write("t", "version:v_out", "report:R1", op="create")  # 3
     b.read("u", ["version:v_out"])  # 4: u also reads a root later
     b.read("u", ["version:v_a"])  # 5
-    damage = run(b, "version:v_z", "version:v_a", "version:v_out")
+    damage = run(
+        b,
+        "version:v_z",
+        "version:v_a",
+        "version:v_out",
+        versions=seeded("version:v_z", "version:v_a"),
+    )
     assert edge(damage, "task:t") == ("R2", "version:v_z", 1)
     assert edge(damage, "version:v_out") == ("R1", None, None)
     assert edge(damage, "task:u") == ("R2", "version:v_out", 4)

@@ -44,6 +44,7 @@ EventKind = Literal[
     "repair_step",
     "bypass_attempt",
     "config_change",
+    "approval",
 ]
 InputKind = Literal["task_start", "read", "predicate_read", "msg_deliver", "tool_result"]
 OutputKind = Literal["write", "msg_send", "effect_submit", "spawn"]
@@ -101,7 +102,12 @@ class TaskInput:
 
 @dataclass(frozen=True, slots=True)
 class TaskOutput:
-    """An output event of a task and the object it produces (rule R3)."""
+    """An output event of a task and the object it produces (rule R3).
+
+    For a `write`, `base_version` and `restored_from` feed the base-version edge of rule R3(c):
+    an epoch-0 write inherits from its base, a repair restore (epoch 1 and above) copies
+    `restored_from`, and a repair tombstone has `restored_from` set to `None`.
+    """
 
     seq: int
     task_id: str
@@ -111,6 +117,8 @@ class TaskOutput:
     record_key: str | None = None
     op: WriteOp | None = None
     base_version: ObjRef | None = None
+    restored_from: ObjRef | None = None
+    epoch: int = 0
 
 
 def freeze_json(value: object, where: str = "payload") -> JsonValue:
@@ -207,6 +215,7 @@ def task_output(event: LedgerEvent) -> TaskOutput | None:
         if op not in _WRITE_OPS:
             raise MalformedEventError(f"event {seq}: unknown write op {op!r}")
         base = p.get("base_version")
+        restored = p.get("restored_from")
         return TaskOutput(
             seq,
             _task_of(event, None),
@@ -216,6 +225,8 @@ def task_output(event: LedgerEvent) -> TaskOutput | None:
             record_key=_str(p, "record_key", seq),
             op=cast(WriteOp, op),
             base_version=None if base is None else _ref(p, "base_version", seq, "version"),
+            restored_from=None if restored is None else _ref(p, "restored_from", seq, "version"),
+            epoch=event.epoch,
         )
     if event.kind == "msg_send":
         return TaskOutput(

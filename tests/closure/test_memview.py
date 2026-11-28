@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from rippleback.closure.memview import BundleError, InMemoryLedgerView, ViewError
-from rippleback.closure.view import LedgerView
+from rippleback.closure.view import LedgerView, VersionSite
 
 from .logbuilder import LogBuilder
 from .schema import FIXTURES, load_json
@@ -128,6 +128,41 @@ def test_from_bundle_matches_from_bodies(tmp_path: Path) -> None:
     for ref in ("version:v_bank1", "version:v_pmt1"):
         assert from_bundle.inputs_touching(ref) == from_bodies.inputs_touching(ref)
     assert from_bundle.outputs_after("t_pay1", 0) == from_bodies.outputs_after("t_pay1", 0)
+
+
+def test_from_bundle_reads_the_version_table_and_filters_epochs(tmp_path: Path) -> None:
+    """state/versions.jsonl is the version table (closure_spec.md section 2). Its lines carry no
+    `op`, so it is inferred from bundle.md section 3; a version the events write keeps the site
+    its writing event gives it. `below_epoch` keeps only the events of earlier epochs."""
+    events = load_json(FIXTURES / "events" / "incident_inc_0007.json")
+    seeded = {
+        "version_id": "version:v_seed",
+        "record_key": "vendor:VS",
+        "table": "vendor",
+        "seq_no": 1,
+        "value": {"name": "seed"},
+        "prev_version_id": None,
+        "writer_event_seq": None,
+    }
+    tomb = {**seeded, "version_id": "version:v_tomb", "value": None, "prev_version_id": "x"}
+    upd = {**seeded, "version_id": "version:v_upd", "prev_version_id": "version:v_seed"}
+    written = {**seeded, "version_id": "version:v_bank1", "table": "elsewhere"}
+    lines = "".join(json.dumps(row) + "\n" for row in (seeded, tomb, upd, written))
+    path = tmp_path / "bundle.zip"
+    write_bundle(path, events, {"state/versions.jsonl": lines.encode()})
+    view = InMemoryLedgerView.from_bundle(path)
+    ops = {
+        ref: view.version_site(ref) for ref in ("version:v_seed", "version:v_tomb", "version:v_upd")
+    }
+    assert ops == {
+        "version:v_seed": VersionSite("vendor", 0, "create"),
+        "version:v_tomb": VersionSite("vendor", 0, "delete"),
+        "version:v_upd": VersionSite("vendor", 0, "update"),
+    }
+    assert view.version_site("version:v_bank1") == VersionSite("vendor_bank_account", 1, "update")
+    original = InMemoryLedgerView.from_bundle(path, below_epoch=1)
+    assert {e.epoch for e in original.events_in_seq_order()} == {0}
+    assert len(original.events_in_seq_order()) < len(view.events_in_seq_order())
 
 
 def test_from_bundle_errors(tmp_path: Path) -> None:

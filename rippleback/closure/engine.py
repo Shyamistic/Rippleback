@@ -1,26 +1,28 @@
-"""`closure(roots, view)`: the least fixed point of rules R1 to R4 (contracts/closure_spec.md).
+"""`closure(roots, view)`: the least fixed point of rules R1 to R5(a) (contracts/closure_spec.md,
+revision 2).
 
 The function is pure: it reads the view through `ClosureView` and nothing else, and the same roots
-over the same events give the same damage set, attributions included.
+over the same view give the same damage set, attributions included. Rule R5(b), the repair-time
+extension, is run by repair; it reaches `closure()` only as extra task roots (see `extend`).
 
 It runs in two phases.
 
-1. **Reachability (fixed point, decision D00-12).** A worklist of newly added references. Expanding
-   a reference taints the input events that name it directly (`direct_inputs`); if the reference is
-   a record version written in the view, it also stages rule R4 case b for that version's table:
-   every predicate read on the table that refers to a mutable field and is logged after the write
-   becomes tainted. R4 is staged per table (closure_spec.md section 5 allows this), with a coverage
-   pointer per table, so each phantom predicate read is tainted at most once however many versions
-   of the table enter C. A tainted input puts its task in C and taints every output of the task
-   logged after it (R2); a tainted output puts its product in C (R3); a tainted `spawn` marks the
-   child fault-only (decision D00-11), which taints all of the child's outputs. Each reference is
-   expanded once and each event is tainted once, so the result is the least fixed point whatever
-   order the worklist runs in, and the work is linear in the log plus the taint incidences.
+1. **Reachability (a monotone fixed point).** A worklist of newly added references. Expanding a
+   reference taints the input events that name it (`direct_inputs`), adds the versions written on
+   it as a base or restore source (R3(c), product-only), and, for a record version with a site,
+   stages rule R4 case b for its table: every later predicate read on the table when the version is
+   a create or delete, otherwise every later predicate read that refers to a mutable field. R4 is
+   staged per table with a coverage pointer per reader list, so each predicate read is tainted at
+   most once however many versions of its table enter C. A tainted input puts its task in C and
+   taints the task's later outputs (R2); a tainted output puts its product in C (R3(a)); a tainted
+   `spawn` makes the child fault-only (R3(b)); a task root has every output tainted (R5(a)). Each
+   reference is expanded once and each event tainted once, so the result is the least fixed point
+   whatever order the worklist runs in, in time linear in the view plus the taint incidences.
+   (A single `seq`-ordered pass would compute the same set, `theory.tex` Lemma 2; the worklist is
+   kept because roots are added during an incident and by R5.)
 2. **Attribution (decision D00-13).** Over the rule applications that hold at the fixed point, each
    member keeps the one with the smallest `via_seq`, then rule order R1 < R2 < R3 < R4, then
-   `via_from` in ASCII order. Computing attribution after the fixed point makes it independent of
-   iteration order. For a tainted predicate read the cause is the ASCII-smallest tainted version in
-   its result set (R4 case a) or tainted version of its table written before it (R4 case b).
+   `via_from` in ASCII order. Roots are always R1 with no edge.
 """
 
 from __future__ import annotations
@@ -32,23 +34,58 @@ from collections.abc import Iterable
 from rippleback.closure.damage import RULE_RANK, DamageSet, LogRange, Member, Rule, Via
 from rippleback.closure.events import TaskInput, TaskOutput
 from rippleback.closure.refs import ObjRef, check_ref
-from rippleback.closure.view import ClosureView
+from rippleback.closure.view import ClosureView, VersionSite
 
 _ALL_OUTPUTS = 0
-"""`first_taint` of a fault-only task: every output (seq >= 1) is after it."""
+"""`first_taint` of a fault-only or root task: every output (seq >= 1) is after it."""
+_MEMBERSHIP_OPS = frozenset({"create", "delete"})
+
+
+class UnresolvedRootError(ValueError):
+    """A version root is neither written in the view nor listed in its version table, so rule
+    R4(b) cannot be evaluated for it (closure_spec.md section 2; `E_ROOT_UNRESOLVED`)."""
+
+
+def closure(roots: Iterable[ObjRef], view: ClosureView) -> DamageSet:
+    """Compute C(roots) over `view`.
+
+    Raises `InvalidRefError` for a malformed root and `UnresolvedRootError` for a version root
+    the view cannot place.
+    """
+    root_refs = tuple(sorted({check_ref(root) for root in roots}))
+    unresolved = [
+        ref for ref in root_refs if ref.startswith("version:") and view.version_site(ref) is None
+    ]
+    if unresolved:
+        raise UnresolvedRootError(f"version roots not in the view or version table: {unresolved}")
+    state = _Closure(view, root_refs)
+    state.run()
+    return state.damage_set()
+
+
+class ExtensionError(ValueError):
+    """A recomputed closure lost members of the previous one, which the monotone rules make
+    impossible over the same view: the caller passed a different view."""
+
+
+def extend(
+    previous: DamageSet, added_roots: Iterable[ObjRef], view: ClosureView
+) -> tuple[DamageSet, frozenset[ObjRef]]:
+    """The entry point for root growth: a root added during an incident, or the task roots rule
+    R5(b) names at repair time. Returns C(X union added) and the members it adds (the fence's
+    `members_added`). Repair, not this function, decides which tasks observed a footprint change
+    (closure_spec.md section 5.1).
+    """
+    damage = closure((*previous.roots, *added_roots), view)
+    lost = previous.refs - damage.refs
+    if lost:
+        raise ExtensionError(f"extension lost members {sorted(lost)}: not the same view")
+    return damage, damage.refs - previous.refs
 
 
 def _task_ref(task_id: str) -> ObjRef:
     """`task:<task_id>` without re-validating; every `task_id` here came from a parsed event."""
     return "task:" + task_id
-
-
-def closure(roots: Iterable[ObjRef], view: ClosureView) -> DamageSet:
-    """Compute C(roots) over `view`. Raises `InvalidRefError` for a malformed root."""
-    root_refs = tuple(sorted({check_ref(root) for root in roots}))
-    state = _Closure(view, root_refs)
-    state.run()
-    return state.damage_set()
 
 
 class _Closure:
@@ -59,34 +96,51 @@ class _Closure:
         self.worklist: deque[ObjRef] = deque(roots)
         self.tainted_inputs: dict[int, TaskInput] = {}
         self.tainted_outputs: dict[int, TaskOutput] = {}
+        self.base_edges: list[tuple[ObjRef, int, ObjRef]] = []
         self.first_taint: dict[str, int] = {}
         self.fault_only: set[str] = set()
-        self.table_cover: dict[str, int] = {}
+        self.cover: dict[tuple[str, bool], int] = {}
 
     # --- phase 1: reachability ----------------------------------------------------------------
 
     def run(self) -> None:
+        for ref in self.roots:
+            if ref.startswith("task:"):
+                self._lower_first_taint(ref[5:], _ALL_OUTPUTS)  # R5(a)
         while self.worklist:
             self._expand(self.worklist.popleft())
 
     def _expand(self, ref: ObjRef) -> None:
         for inp in self.view.direct_inputs(ref):
             self._taint_input(inp)
+        for write in self.view.writes_based_on(ref):  # R3(c)
+            self.base_edges.append((write.product, write.seq, ref))
+            self._add(write.product)
         site = self.view.version_site(ref)
         if site is not None:
-            self._stage_phantom(*site)
+            self._stage_r4b(site)
 
-    def _stage_phantom(self, table: str, write_seq: int) -> None:
-        seqs, readers = self.view.phantom_predicate_reads(table)
-        if not readers:
+    def _stage_r4b(self, site: VersionSite) -> None:
+        membership = site.op in _MEMBERSHIP_OPS
+        self._taint_predicate_reads(site, mutable_only=not membership)
+        if membership:
+            # The mutable-field readers are a subset of all readers: mark them covered too.
+            seqs, _ = self.view.predicate_reads(site.table, mutable_only=True)
+            key = (site.table, True)
+            low = bisect_right(seqs, site.write_seq)
+            self.cover[key] = min(self.cover.get(key, len(seqs)), low)
+
+    def _taint_predicate_reads(self, site: VersionSite, *, mutable_only: bool) -> None:
+        seqs, reads = self.view.predicate_reads(site.table, mutable_only=mutable_only)
+        if not reads:
             return
-        low = bisect_right(seqs, write_seq)
-        high = self.table_cover.get(table, len(readers))
-        if low >= high:
-            return
-        for inp in readers[low:high]:
+        key = (site.table, mutable_only)
+        low = bisect_right(seqs, site.write_seq)
+        high = self.cover.get(key, len(reads))
+        for inp in reads[low:high]:
             self._taint_input(inp)
-        self.table_cover[table] = low
+        if low < high:
+            self.cover[key] = low
 
     def _taint_input(self, inp: TaskInput) -> None:
         if inp.seq in self.tainted_inputs:
@@ -101,33 +155,31 @@ class _Closure:
             self.worklist.append(ref)
 
     def _lower_first_taint(self, task_id: str, seq: int) -> None:
+        """Outputs of the task after `seq` are tainted. Only those between the new and the
+        previous first tainted position still need work."""
         previous = self.first_taint.get(task_id)
         if previous is not None and previous <= seq:
             return
         self.first_taint[task_id] = seq
-        self._taint_outputs(task_id, seq, previous)
-
-    def _taint_outputs(self, task_id: str, after_seq: int, done_after: int | None) -> None:
-        for out in self.view.outputs_after(task_id, after_seq):
-            if done_after is not None and out.seq > done_after:
+        for out in self.view.outputs_after(task_id, seq):
+            if previous is not None and out.seq > previous:
                 break
             if out.seq in self.tainted_outputs:
                 continue
             self.tainted_outputs[out.seq] = out
             self._add(out.product)
             if out.kind == "spawn":
-                self._mark_fault_only(out.product.split(":", 1)[1])
+                self._mark_fault_only(out.product[5:])
 
     def _mark_fault_only(self, task_id: str) -> None:
-        if task_id in self.fault_only:
-            return
-        self.fault_only.add(task_id)
-        self._lower_first_taint(task_id, _ALL_OUTPUTS)
+        if task_id not in self.fault_only:
+            self.fault_only.add(task_id)
+            self._lower_first_taint(task_id, _ALL_OUTPUTS)
 
     # --- phase 2: attribution -----------------------------------------------------------------
 
     def damage_set(self) -> DamageSet:
-        _, table_seqs, table_min = self._tainted_versions_by_table()
+        index = _TaintedVersionIndex(self.view, self.members)
         best: dict[ObjRef, tuple[int, int, ObjRef, bool]] = {}
 
         def offer(ref: ObjRef, seq: int, rule: Rule, via_from: ObjRef, is_p2: bool) -> None:
@@ -139,56 +191,15 @@ class _Closure:
         for seq, inp in self.tainted_inputs.items():
             target = _task_ref(inp.task_id)
             if inp.kind == "predicate_read":
-                cause = self._predicate_cause(inp, table_seqs, table_min)
-                offer(target, seq, "R4", cause, False)
+                offer(target, seq, "R4", index.predicate_cause(inp, self.members), False)
             else:
                 cause = min(ref for ref in inp.refs if ref in self.members)
                 offer(target, seq, "R2", cause, inp.is_queue_claim)
         for seq, out in self.tainted_outputs.items():
             offer(out.product, seq, "R3", _task_ref(out.task_id), False)
-
+        for product, seq, source in self.base_edges:
+            offer(product, seq, "R3", source, False)
         return self._build(best)
-
-    def _tainted_versions_by_table(
-        self,
-    ) -> tuple[dict[str, list[ObjRef]], dict[str, list[int]], dict[str, list[ObjRef]]]:
-        """Tainted record versions grouped by table, sorted by write `seq`, with a running
-        ASCII-minimum reference so an R4(b) cause lookup is a binary search."""
-        by_table: dict[str, list[tuple[int, ObjRef]]] = {}
-        for ref in self.members:
-            if not ref.startswith("version:"):
-                continue
-            site = self.view.version_site(ref)
-            if site is not None:
-                by_table.setdefault(site[0], []).append((site[1], ref))
-        versions: dict[str, list[ObjRef]] = {}
-        seqs: dict[str, list[int]] = {}
-        prefix_min: dict[str, list[ObjRef]] = {}
-        for table, entries in by_table.items():
-            entries.sort()
-            seqs[table] = [write_seq for write_seq, _ in entries]
-            versions[table] = [ref for _, ref in entries]
-            running: list[ObjRef] = []
-            smallest: ObjRef | None = None
-            for ref in versions[table]:
-                smallest = ref if smallest is None or ref < smallest else smallest
-                running.append(smallest)
-            prefix_min[table] = running
-        return versions, seqs, prefix_min
-
-    def _predicate_cause(
-        self,
-        inp: TaskInput,
-        table_seqs: dict[str, list[int]],
-        table_min: dict[str, list[ObjRef]],
-    ) -> ObjRef:
-        causes = [ref for ref in inp.refs if ref in self.members]  # R4 case a
-        seqs = table_seqs.get(inp.table or "")
-        if seqs is not None:
-            index = bisect_left(seqs, inp.seq)
-            if index > 0:
-                causes.append(table_min[inp.table or ""][index - 1])  # R4 case b
-        return min(causes)
 
     def _build(self, best: dict[ObjRef, tuple[int, int, ObjRef, bool]]) -> DamageSet:
         root_set = set(self.roots)
@@ -199,11 +210,10 @@ class _Closure:
                 members.append(Member(ref, "R1", None, fault_only=fault_only))
                 continue
             seq, rank, via_from, is_p2 = best[ref]
-            rule = _RANK_RULE[rank]
             members.append(
                 Member(
                     ref,
-                    rule,
+                    _RANK_RULE[rank],
                     Via(via_from, seq),
                     fault_only=fault_only,
                     refinement="P2" if is_p2 else None,
@@ -213,6 +223,52 @@ class _Closure:
         events = self.view.events_in_seq_order()
         log_range = LogRange(events[0].seq, events[-1].seq) if events else None
         return DamageSet(roots=self.roots, members=tuple(members), log_range=log_range)
+
+
+class _TaintedVersionIndex:
+    """Tainted record versions per table, sorted by write position, with running ASCII minima
+    over all of them and over the creates and deletes only, so the R4 cause of a predicate read is
+    two binary searches."""
+
+    def __init__(self, view: ClosureView, members: set[ObjRef]) -> None:
+        by_table: dict[str, list[tuple[int, ObjRef, bool]]] = {}
+        for ref in members:
+            if ref.startswith("version:"):
+                site = view.version_site(ref)
+                if site is not None:
+                    entry = (site.write_seq, ref, site.op in _MEMBERSHIP_OPS)
+                    by_table.setdefault(site.table, []).append(entry)
+        self.seqs: dict[str, list[int]] = {}
+        self.min_any: dict[str, list[ObjRef | None]] = {}
+        self.min_membership: dict[str, list[ObjRef | None]] = {}
+        for table, entries in by_table.items():
+            entries.sort()
+            self.seqs[table] = [write_seq for write_seq, _, _ in entries]
+            any_min: ObjRef | None = None
+            mem_min: ObjRef | None = None
+            any_list: list[ObjRef | None] = []
+            mem_list: list[ObjRef | None] = []
+            for _, ref, membership in entries:
+                any_min = ref if any_min is None or ref < any_min else any_min
+                if membership:
+                    mem_min = ref if mem_min is None or ref < mem_min else mem_min
+                any_list.append(any_min)
+                mem_list.append(mem_min)
+            self.min_any[table] = any_list
+            self.min_membership[table] = mem_list
+
+    def predicate_cause(self, inp: TaskInput, members: set[ObjRef]) -> ObjRef:
+        causes: list[ObjRef] = [ref for ref in inp.refs if ref in members]  # R4 case a
+        table = inp.table or ""
+        seqs = self.seqs.get(table)
+        if seqs is not None:
+            count = bisect_left(seqs, inp.seq)  # versions written strictly before the read
+            if count:
+                limb = self.min_any if inp.phantom else self.min_membership
+                candidate = limb[table][count - 1]  # R4 case b
+                if candidate is not None:
+                    causes.append(candidate)
+        return min(causes)
 
 
 _RANK_RULE: dict[int, Rule] = {rank: rule for rule, rank in RULE_RANK.items()}

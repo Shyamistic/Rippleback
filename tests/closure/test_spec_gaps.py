@@ -1,23 +1,20 @@
-"""Counterexamples where closure_spec.md (the frozen contract this engine is built from) is
-unsound or not minimal against the counterfactual oracle.
+"""Where revision 1 of closure_spec.md was unsound or not minimal, and what revision 2 does.
 
-Each is an xfail against the spec *as frozen when W06 started*. The theory work item T01 has since
-proved the same gaps (findings F2, F9) and a contract revision (C01) is landing the fixes; where a
-finding maps to a T01 label it is named below. These stay as expected failures until the revised
-`closure_spec.md` is merged and this engine implements it, at which point the two that C01 fixes
-flip to XPASS (strict) and must be rewritten as the new positive vectors (X11, X12); the ones C01
-does not address stay as documented caveats. The W06 report lists all three first.
+W06 found these against the revision-1 contract and kept them as strict xfails; the theory item T01
+proved the same gaps and the contract revision C01 fixed or restated each one. They are now
+ordinary tests of the revision-2 behaviour, plus the boundary revision 2 states instead of fixing:
+omission faults (assumption A10), which only the repair-time extension R5(b) reaches.
 
-The assertion in each test states the *sound* or *minimal* expectation, so the test fails today
-(xfail) and will pass once the rule is corrected. Every log is schema-checked first, so these are
-logs the contract allows, not malformed input.
+Every log is schema-checked first, so these are logs the contract admits.
 """
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 
-from rippleback.closure import InMemoryLedgerView, closure
+from rippleback.closure import InMemoryLedgerView, UnresolvedRootError, closure, extend
 
 from .logbuilder import MUTABLE, LogBuilder
 from .schema import schema_errors
@@ -25,63 +22,52 @@ from .schema import schema_errors
 INVOICE_MUTABLE = MUTABLE["invoice"]
 
 
-def close(builder: LogBuilder, *roots: str) -> frozenset[str]:
-    assert schema_errors(builder.events) == [], "the counterexample log must be schema-valid"
-    return closure(roots, InMemoryLedgerView.from_bodies(builder.events)).refs
+def view(builder: LogBuilder, versions: tuple[dict[str, Any], ...] = ()) -> InMemoryLedgerView:
+    assert schema_errors(builder.events) == [], "the log must be schema-valid"
+    return InMemoryLedgerView.from_bodies(builder.events, versions=versions)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="F2: R4(b) exempts immutable-field predicates, but a tainted create sets the immutable "
-    "field itself, so the row's membership differs across runs and the query is under-tainted. "
-    "C01 makes R4(b) fire for a tainted create/delete regardless of fields (vectors X11/X12).",
-)
-def test_f2_tainted_create_under_immutable_predicate_is_unsound() -> None:
-    # A poisoned document drives the creation of an invoice. The immutable invoice_number the task
-    # writes differs in the clean run, so a report that filters on invoice_number sees a different
-    # row set. R4(a) misses it (the tainted version is absent from the real result) and R4(b) is
-    # exempted (immutable field), so the reporter and its report escape the closure.
+def test_f2_tainted_create_under_immutable_predicate_is_now_tainted() -> None:
+    """Revision 1 exempted immutable-field predicates from R4(b), but a tainted create sets the
+    immutable field itself, so the row's membership differs between the runs. Revision 2 fires
+    R4(b) for a tainted create or delete whatever the predicate's fields (vectors X11, X12)."""
     b = LogBuilder()
     b.doc_get("t_inbox", ["document:d_poison"])  # 1: root read
     b.write("t_inbox", "version:v_inv_new", "invoice:INV9", op="create")  # 2: tainted create
-    b.query("t_report", "invoice", ["invoice_number"], [], mutable=INVOICE_MUTABLE)  # 3: phantom
+    b.query("t_report", "invoice", ["invoice_number"], [], mutable=INVOICE_MUTABLE)  # 3
     b.write("t_report", "version:v_report", "report:RPT1", op="create")  # 4
-    refs = close(b, "document:d_poison")
-    # Sound requirement: the report reader differs in the counterfactual, so it must be in C.
-    assert "task:t_report" in refs
-    assert "version:v_report" in refs
+    damage = closure(["document:d_poison"], view(b))
+    assert {"task:t_report", "version:v_report"} <= damage.refs
+    member = damage.member("task:t_report")
+    assert member is not None and member.rule == "R4"
+    assert member.via is not None and member.via.from_ref == "version:v_inv_new"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Soundness gap for pre-existing version roots: R4(b) needs the root version's table and "
-    "write position, but a version written before the exported log range appears in the view with "
-    "neither, so no log-only closure (W06 or W10) can fire R4(b) for it. The spec is only "
-    "well-defined when record-version roots are written within the log range.",
-)
-def test_preexisting_version_root_under_predicate_is_unsound() -> None:
-    # The root is a record version written before the exported range, so the log never says which
-    # table it belongs to. A later report query on that table over a mutable field would change its
-    # result in the counterfactual, but the closure cannot connect the root to the query.
+def test_preexisting_version_root_needs_the_version_table() -> None:
+    """Revision 1 could not place a version root written before the log, so R4(b) never fired for
+    it. Revision 2 reads its table and operation from the version table (vector X17) and makes an
+    unplaceable version root an error instead of a silent under-taint."""
     b = LogBuilder()
     b.query("t_report", "invoice", ["status"], [], mutable=INVOICE_MUTABLE)  # 1
     b.write("t_report", "version:v_report", "report:RPT1", op="create")  # 2
-    refs = close(b, "version:v_inv2_pre")
-    assert "task:t_report" in refs
+    with pytest.raises(UnresolvedRootError):
+        closure(["version:v_inv2_pre"], view(b))
+    row = {
+        "version_id": "version:v_inv2_pre",
+        "record_key": "invoice:INV2",
+        "table": "invoice",
+        "op": "update",
+        "writer_event_seq": None,
+    }
+    damage = closure(["version:v_inv2_pre"], view(b, (row,)))
+    assert {"task:t_report", "version:v_report"} <= damage.refs
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Minimality gap (not in T01's F-list): R4(b) fires whenever a predicate touches any "
-    "mutable field and the table holds a tainted version, even when the predicate also pins an "
-    "immutable field to a value the tainted row cannot have. The tainted row can then never enter "
-    "the result under any consistent behaviour, so tainting the query is over-taint.",
-)
-def test_mixed_predicate_with_excluding_immutable_clause_is_not_minimal() -> None:
-    # The tainted invoice keeps its immutable invoice_number (an update), which is 'other' than the
-    # one the report pins. No consistent agent behaviour can bring the tainted row into a query for
-    # a different invoice_number, so the report cannot change because of it: tainting it is not
-    # minimal. The clean result row (v_clean_n) is a different invoice that does match.
+def test_mixed_predicate_over_taint_is_pinned_at_view_granularity() -> None:
+    """A predicate that also pins an immutable field to a value the tainted row cannot have is
+    tainted by R4(b), although no behaviour can bring that row into its result. Revision 2 keeps
+    this on purpose (vector X16): the closure reads field names, never predicate constants or
+    record values, and claims minimality among functions of that view only."""
     b = LogBuilder()
     b.read("t_match", ["version:v_inv9_0"], ["invoice:INV9"])  # 1: base read
     b.write("t_match", "version:v_status", "invoice:INV9", base="version:v_inv9_0")  # 2: root
@@ -91,9 +77,27 @@ def test_mixed_predicate_with_excluding_immutable_clause_is_not_minimal() -> Non
         ["status", "invoice_number"],
         ["version:v_clean_n"],
         mutable=INVOICE_MUTABLE,
-    )  # 3: mixed predicate; invoice_number pins a different row than INV9
+    )  # 3
     b.write("t_report", "version:v_report", "report:RPT1", op="create")  # 4
-    refs = close(b, "version:v_status")
-    # Minimal requirement: nothing the tainted row can do changes this report, so it stays out.
-    assert "task:t_report" not in refs
-    assert "version:v_report" not in refs
+    damage = closure(["version:v_status"], view(b))
+    assert {"task:t_report", "version:v_report"} <= damage.refs
+
+
+def test_omission_is_outside_the_static_closure_and_r5_brings_it_in() -> None:
+    """F1, the omission case behind assumption A10. A poisoned document makes the inbox task skip
+    a payment the clean run would create; the reconciler looks the key up, finds nothing and
+    reports "nothing pending". It read nothing tainted, so no function of the log can put it in
+    C. Repair's redo of the inbox task creates the payment (a footprint change), rule R5(b) names
+    the task that observed the key as a task root, and `extend` brings it in."""
+    b = LogBuilder()
+    b.doc_get("t_inbox", ["document:d_poison"])  # 1: root read; the payment create is omitted
+    b.send("t_inbox", "message:m_done")  # 2
+    b.read("t_rec", [], ["payment:PMT1"])  # 3: key lookup of a key that does not exist
+    b.write("t_rec", "version:v_rep", "report:RPT1", op="create")  # 4: "nothing pending"
+    v = view(b)
+    static = closure(["document:d_poison"], v)
+    assert static.refs == {"document:d_poison", "task:t_inbox", "message:m_done"}
+    extended, added = extend(static, ["task:t_rec"], v)
+    assert added == {"task:t_rec", "version:v_rep"}
+    root = extended.member("task:t_rec")
+    assert root is not None and root.rule == "R1" and not root.fault_only
