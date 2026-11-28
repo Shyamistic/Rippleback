@@ -144,9 +144,6 @@ rm -f /opt/rippleback/w29-source.tar.gz /opt/rippleback/rippleback-upload-server
 
 USER_DATA_TEMPLATE = r"""#!/usr/bin/env bash
 set -Eeuo pipefail
-export DEBIAN_FRONTEND=noninteractive
-apt-get update
-apt-get install -y python3
 mkdir -p /opt/rippleback
 cat > /opt/rippleback/rippleback-upload-server.py <<'PY'
 __UPLOAD_SERVER__
