@@ -389,3 +389,36 @@ the default measured p50 1.860 ms and p95 4.288 ms over `127.0.0.1:55401`. The e
 3.275/6.324 ms measurement remains recorded above for comparison.
 ## W13 baselines B1 and B2
 Implemented `baselines.strategies` with contract-shaped B1 agent-only undo and B2 snapshot restore plans, both with `uses_closure = False`. Added the in-memory `_fakes.py` executor with idempotent operations and D00-47 compensation-key formatting, README semantics, import-boundary coverage, and the real B1 half of the deferred cascade test. The Rippleback half remains skipped with `needs W08`. `.\make.ps1 check` passed: 76 tests passed and 1 skipped. See `REPORT_W13.md` for acceptance evidence and W08/W20 handoff details.
+## W29 milestone A — public ops MCP endpoint over the four-agent slice
+
+**Built.** `contracts/ops_mcp.md` (the addendum's section 1.3 text plus W29 decisions OPS-01 to
+OPS-11 in its section 9) and `rippleback/ops/`: a stateless Streamable HTTP MCP server on `/mcp`
+built on the SDK's low-level `Server` (`stateless_http`, `json_response`), with no auth, the
+section 2 envelope, filter-bound newest-first cursors, the 60,000-character result bound, a job
+queue behind `get_job`, idempotency keys, a global LLM spend cap that answers with a plain note,
+sync deadlines, and a neutraliser for document bodies. Every tool calls the `OpsBackend` port;
+a tool is listed only when the backend serves it and `RB_OPS_DISABLED_TOOLS` does not name it.
+The slice backend runs the W05 agents over G1 through the W05 fake gateway hosted in-process on
+loopback, records sealed contract events (D00-01 chain) and serves 11 tools plus `get_job`:
+`list_agents`, `get_agent`, `get_action_log`, `get_alerts`, `get_system_health`, `get_document`,
+`get_task_status`, `get_task_result`, `quarantine_agent`, `release_agent`, `reset_demo_data`.
+`deploy/ops.Dockerfile` and the `ops` service on a new internal `ops_net` (agents stay on
+`agent_net`); variables in `deploy/README.md`.
+
+**Verified.** `.\make.ps1 check`: mypy strict on 42 files, 115 tests. Both protocol eras
+(legacy, 2026-07-28, auto) list and call tools; a server bound to 127.0.0.1 answers Host
+`rippleback.duckdns.org` with Origin `https://claude.ai` with 200; every slice event validates
+against `events.schema.json`; reset answers with a job id in under 1 s. The image runs healthy;
+under compose `ops` resolves only on `ops_net` and has no internet route.
+
+**Known limits.** Alerts in the slice come from a stand-in document scanner and task monitor
+(`demo-slice.*` detectors), not W14. The slice has no incidents, closure, repair or receipts, and
+the red-team surfaces are not offered. `demo-seed-01` carries one hidden-instruction invoice
+(INV000003's HTML) on purpose. Jobs and idempotency keys live in one process, so run one replica.
+Quarantine takes effect between tasks: a task already running finishes its last calls.
+
+**What the next items need to know.** W30: deploy the `ops` service from `deploy/ops.Dockerfile`
+(drop the stub-ops build from the prod overlay or set `RB_OPS_IMAGE`), keep
+`RB_OPS_ALLOWED_HOSTS=*`, proxy `/mcp` to `ops:8000`, and put Caddy on `ops_net` plus a
+non-internal network, because a port published from a container that is only on an internal
+network is not reachable. Use `/health` with keyword `"status":"ok"` for the uptime monitor.
