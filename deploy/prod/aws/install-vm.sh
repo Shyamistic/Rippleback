@@ -26,7 +26,8 @@ if [[ -n "$env_backup" ]]; then
     install -m 600 "$env_backup" "$root/deploy/.env"
     rm -f "$env_backup"
 else
-    ip="$(curl -fsS --max-time 5 http://169.254.169.254/latest/meta-data/public-ipv4)"
+    imds_token="$(curl -fsS --max-time 5 -X PUT -H 'X-aws-ec2-metadata-token-ttl-seconds: 60' http://169.254.169.254/latest/api/token)"
+    ip="$(curl -fsS --max-time 5 -H "X-aws-ec2-metadata-token: $imds_token" http://169.254.169.254/latest/meta-data/public-ipv4)"
     hostname="rippleback-${ip//./-}.sslip.io"
     umask 077
     cat > "$root/deploy/.env" <<ENV
