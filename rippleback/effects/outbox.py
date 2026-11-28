@@ -6,7 +6,7 @@ import json
 import sqlite3
 import threading
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any, Literal, Protocol, cast
@@ -166,6 +166,7 @@ class Outbox:
         bank: BankSink | None = None,
         mail: MailSink | None = None,
         holds: Mapping[str, timedelta] | None = None,
+        release_gate: Callable[[EffectRecord], bool] | None = None,
     ) -> None:
         self._connection = sqlite3.connect(str(db_path), check_same_thread=False)
         self._connection.row_factory = sqlite3.Row
@@ -173,6 +174,7 @@ class Outbox:
         self._bank = bank
         self._mail = mail
         self._holds = dict(holds or {})
+        self._release_gate = release_gate
         self._lock = threading.RLock()
         self._create_schema()
 
@@ -359,6 +361,10 @@ class Outbox:
             effect_ids = [str(row["effect_id"]) for row in rows]
         released: list[EffectRecord] = []
         for effect_id in effect_ids:
+            # The release gate is rule 3 of the fence: an effect in the damage set waits for
+            # repair to cancel, compensate or open-item it.
+            if self._release_gate is not None and not self._release_gate(self.get(effect_id)):
+                continue
             released.append(self._dispatch(effect_id, now))
         return released
 
@@ -383,8 +389,14 @@ class Outbox:
             record = self.get(effect_id)
             if record.state == "compensated":
                 return record
-            if record.effect_class != "compensable" or record.kind != "bank.transfer":
-                raise EffectConflictError(f"effect {effect_id} is not a compensable bank transfer")
+            is_transfer = record.effect_class == "compensable" and record.kind == "bank.transfer"
+            # A settled payout is irreversible by class, but the bank takes a refund request for
+            # it (tools.md section 6): the same path, with the refund wire call.
+            is_payout = record.kind == "bank.payout"
+            if not (is_transfer or is_payout):
+                raise EffectConflictError(
+                    f"effect {effect_id} is not a compensable bank transfer or a payout"
+                )
             if record.state != "executed":
                 raise EffectConflictError(f"effect {effect_id} is {record.state}, not executed")
             if record.external_ref is None:
@@ -395,10 +407,21 @@ class Outbox:
             if not reversal_key.strip():
                 raise EffectValidationError("idempotency_key is required")
             try:
-                response = self._bank.reverse_transfer(record.external_ref, reversal_key)
-                compensation_ref = self._response_reference(
-                    response, ("reversal_ref", "transfer_ref", "reference")
-                )
+                if is_payout:
+                    response = self._bank.refund(
+                        record.external_ref,
+                        self._integer(record.payload, "amount_minor"),
+                        reversal_key,
+                        self._string(record.payload, "currency"),
+                    )
+                    compensation_ref = self._response_reference(
+                        response, ("refund_ref", "reference")
+                    )
+                else:
+                    response = self._bank.reverse_transfer(record.external_ref, reversal_key)
+                    compensation_ref = self._response_reference(
+                        response, ("reversal_ref", "transfer_ref", "reference")
+                    )
             except EffectError:
                 raise
             except Exception as error:
