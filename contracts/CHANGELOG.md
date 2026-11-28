@@ -71,3 +71,13 @@ sections 1.4 and 1.5 where they differ (D00-32). Revision 1 was the W00 set (D00
 | W13, W20 baselines | Use `RepairContext.redo`; B3 and B5 rerun from each task's first event. |
 | W01 ledger | Accept the `approval` kind and new fields; the event fixture head is now `3b180144…`. |
 | W21 console | Show `approval_event` from the live gateway; never a browser clock. |
+
+## Revision 2.1 — orchestrator, 28 Nov 2026
+
+Two clarifications found by W06, no change to rules R1 to R5.
+
+- D00-56: views must not contain forward references (a read or predicate result naming a version
+  written later). `rb-verify` must reject such a bundle with `E_FORWARD_REF`; the closure engine
+  keeps its fixed-point loop. **Acts:** W10c (verifier).
+- D00-57: a read's `versions` map to `record_keys` through the version table, never by position.
+  **Acts:** W08 (redo footprint), and W02 (the store must write reads that satisfy it).
