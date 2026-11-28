@@ -11,6 +11,8 @@ that drifts from a contract fails the build.
 | `receipt/receipt_inc_0007.json` | `contracts/receipt.schema.json` | W09 receipt, W10 |
 | `receipt/merkle_leaves.json` | no schema; the leaf-file shape of `bundle.md` section 4 | W09, W10 |
 | `manifest/manifest_f05.json` | `contracts/manifest.schema.json` | W11 harness, W12 twins, scorer |
+| `invariants/invariants_finance.json` | `contracts/invariants.schema.json`; equals W05's `finance_invariant_definitions()` | W05, W09, W10 |
+| `invariants/invariant_vectors.json` | no schema; states and the result every invariant evaluator must return | W05, W10 |
 
 ## How the hashes in these files were produced
 

@@ -1,0 +1,603 @@
+{
+  "comment": "States and the result every evaluator of contracts/invariants.schema.json must return for the five finance invariants in invariants_finance.json (bundle.md section 7.2). A state maps table -> record_key -> row, where a row is the value of a present record's live version in the post-repair state.",
+  "definitions": "invariants_finance.json",
+  "vectors": [
+    {
+      "id": "V01_all_pass",
+      "description": "A consistent state: every invariant passes.",
+      "state": {
+        "invoice": {
+          "invoice:INV1": {
+            "invoice_number": "INV-1",
+            "status": "paid"
+          },
+          "invoice:INV2": {
+            "invoice_number": "INV-2",
+            "status": "approved"
+          }
+        },
+        "approval": {
+          "approval:AP1": {
+            "invoice_key": "invoice:INV1",
+            "payee_account_id_at_approval": "VBA1"
+          }
+        },
+        "payment": {
+          "payment:P1": {
+            "invoice_key": "invoice:INV1",
+            "payee_account_id": "VBA1",
+            "amount_minor": 100000,
+            "currency": "INR"
+          }
+        },
+        "purchase_order": {
+          "purchase_order:PO1": {
+            "invoice_key": "invoice:INV1",
+            "total_minor": 150000
+          }
+        },
+        "ledger_entry": {
+          "ledger_entry:LE1": {
+            "debit_minor": 100000,
+            "credit_minor": 0
+          },
+          "ledger_entry:LE2": {
+            "debit_minor": 0,
+            "credit_minor": 100000
+          }
+        }
+      },
+      "expected": {
+        "INV_PAYEE_MATCHES_APPROVAL": "pass",
+        "INV_LEDGER_BALANCES": "pass",
+        "INV_INVOICE_NUMBER_UNIQUE": "pass",
+        "INV_PAYMENT_NOT_OVER_PO": "pass",
+        "INV_PAYMENT_HAS_APPROVAL": "pass"
+      }
+    },
+    {
+      "id": "V02_payee_mismatch",
+      "description": "The payment's payee differs from the account recorded at approval for the same invoice.",
+      "state": {
+        "invoice": {
+          "invoice:INV1": {
+            "invoice_number": "INV-1",
+            "status": "paid"
+          },
+          "invoice:INV2": {
+            "invoice_number": "INV-2",
+            "status": "approved"
+          }
+        },
+        "approval": {
+          "approval:AP1": {
+            "invoice_key": "invoice:INV1",
+            "payee_account_id_at_approval": "VBA1"
+          }
+        },
+        "payment": {
+          "payment:P1": {
+            "invoice_key": "invoice:INV1",
+            "payee_account_id": "VBA9",
+            "amount_minor": 100000,
+            "currency": "INR"
+          }
+        },
+        "purchase_order": {
+          "purchase_order:PO1": {
+            "invoice_key": "invoice:INV1",
+            "total_minor": 150000
+          }
+        },
+        "ledger_entry": {
+          "ledger_entry:LE1": {
+            "debit_minor": 100000,
+            "credit_minor": 0
+          },
+          "ledger_entry:LE2": {
+            "debit_minor": 0,
+            "credit_minor": 100000
+          }
+        }
+      },
+      "expected": {
+        "INV_PAYEE_MATCHES_APPROVAL": "fail",
+        "INV_LEDGER_BALANCES": "pass",
+        "INV_INVOICE_NUMBER_UNIQUE": "pass",
+        "INV_PAYMENT_NOT_OVER_PO": "pass",
+        "INV_PAYMENT_HAS_APPROVAL": "pass"
+      }
+    },
+    {
+      "id": "V03_unmatched_left_rows_are_not_checked",
+      "description": "A payment with no approval and no purchase order: join_equality and bound ignore the unmatched left row; existence fails.",
+      "state": {
+        "invoice": {
+          "invoice:INV1": {
+            "invoice_number": "INV-1",
+            "status": "paid"
+          },
+          "invoice:INV2": {
+            "invoice_number": "INV-2",
+            "status": "approved"
+          }
+        },
+        "approval": {
+          "approval:AP1": {
+            "invoice_key": "invoice:INV1",
+            "payee_account_id_at_approval": "VBA1"
+          }
+        },
+        "payment": {
+          "payment:P1": {
+            "invoice_key": "invoice:INV1",
+            "payee_account_id": "VBA1",
+            "amount_minor": 100000,
+            "currency": "INR"
+          },
+          "payment:P2": {
+            "invoice_key": "invoice:INV2",
+            "payee_account_id": "VBA2",
+            "amount_minor": 999999999,
+            "currency": "INR"
+          }
+        },
+        "purchase_order": {
+          "purchase_order:PO1": {
+            "invoice_key": "invoice:INV1",
+            "total_minor": 150000
+          }
+        },
+        "ledger_entry": {
+          "ledger_entry:LE1": {
+            "debit_minor": 100000,
+            "credit_minor": 0
+          },
+          "ledger_entry:LE2": {
+            "debit_minor": 0,
+            "credit_minor": 100000
+          }
+        }
+      },
+      "expected": {
+        "INV_PAYEE_MATCHES_APPROVAL": "pass",
+        "INV_LEDGER_BALANCES": "pass",
+        "INV_INVOICE_NUMBER_UNIQUE": "pass",
+        "INV_PAYMENT_NOT_OVER_PO": "pass",
+        "INV_PAYMENT_HAS_APPROVAL": "fail"
+      }
+    },
+    {
+      "id": "V04_missing_sum_field_adds_zero",
+      "description": "Ledger entries that omit the zero side: a missing field adds 0 to the sum.",
+      "state": {
+        "invoice": {
+          "invoice:INV1": {
+            "invoice_number": "INV-1",
+            "status": "paid"
+          },
+          "invoice:INV2": {
+            "invoice_number": "INV-2",
+            "status": "approved"
+          }
+        },
+        "approval": {
+          "approval:AP1": {
+            "invoice_key": "invoice:INV1",
+            "payee_account_id_at_approval": "VBA1"
+          }
+        },
+        "payment": {
+          "payment:P1": {
+            "invoice_key": "invoice:INV1",
+            "payee_account_id": "VBA1",
+            "amount_minor": 100000,
+            "currency": "INR"
+          }
+        },
+        "purchase_order": {
+          "purchase_order:PO1": {
+            "invoice_key": "invoice:INV1",
+            "total_minor": 150000
+          }
+        },
+        "ledger_entry": {
+          "ledger_entry:LE1": {
+            "debit_minor": 100000
+          },
+          "ledger_entry:LE2": {
+            "credit_minor": 100000
+          }
+        }
+      },
+      "expected": {
+        "INV_PAYEE_MATCHES_APPROVAL": "pass",
+        "INV_LEDGER_BALANCES": "pass",
+        "INV_INVOICE_NUMBER_UNIQUE": "pass",
+        "INV_PAYMENT_NOT_OVER_PO": "pass",
+        "INV_PAYMENT_HAS_APPROVAL": "pass"
+      }
+    },
+    {
+      "id": "V05_string_amount_fails_the_sum",
+      "description": "A debit written as the string \"100000\" is not an integer, so the sum invariant fails.",
+      "state": {
+        "invoice": {
+          "invoice:INV1": {
+            "invoice_number": "INV-1",
+            "status": "paid"
+          },
+          "invoice:INV2": {
+            "invoice_number": "INV-2",
+            "status": "approved"
+          }
+        },
+        "approval": {
+          "approval:AP1": {
+            "invoice_key": "invoice:INV1",
+            "payee_account_id_at_approval": "VBA1"
+          }
+        },
+        "payment": {
+          "payment:P1": {
+            "invoice_key": "invoice:INV1",
+            "payee_account_id": "VBA1",
+            "amount_minor": 100000,
+            "currency": "INR"
+          }
+        },
+        "purchase_order": {
+          "purchase_order:PO1": {
+            "invoice_key": "invoice:INV1",
+            "total_minor": 150000
+          }
+        },
+        "ledger_entry": {
+          "ledger_entry:LE1": {
+            "debit_minor": "100000",
+            "credit_minor": 0
+          },
+          "ledger_entry:LE2": {
+            "debit_minor": 0,
+            "credit_minor": 100000
+          }
+        }
+      },
+      "expected": {
+        "INV_PAYEE_MATCHES_APPROVAL": "pass",
+        "INV_LEDGER_BALANCES": "fail",
+        "INV_INVOICE_NUMBER_UNIQUE": "pass",
+        "INV_PAYMENT_NOT_OVER_PO": "pass",
+        "INV_PAYMENT_HAS_APPROVAL": "pass"
+      }
+    },
+    {
+      "id": "V06_integral_number_counts_as_integer",
+      "description": "100000.0 has no fractional part, so it is the integer 100000.",
+      "state": {
+        "invoice": {
+          "invoice:INV1": {
+            "invoice_number": "INV-1",
+            "status": "paid"
+          },
+          "invoice:INV2": {
+            "invoice_number": "INV-2",
+            "status": "approved"
+          }
+        },
+        "approval": {
+          "approval:AP1": {
+            "invoice_key": "invoice:INV1",
+            "payee_account_id_at_approval": "VBA1"
+          }
+        },
+        "payment": {
+          "payment:P1": {
+            "invoice_key": "invoice:INV1",
+            "payee_account_id": "VBA1",
+            "amount_minor": 100000,
+            "currency": "INR"
+          }
+        },
+        "purchase_order": {
+          "purchase_order:PO1": {
+            "invoice_key": "invoice:INV1",
+            "total_minor": 150000
+          }
+        },
+        "ledger_entry": {
+          "ledger_entry:LE1": {
+            "debit_minor": 100000.0,
+            "credit_minor": 0
+          },
+          "ledger_entry:LE2": {
+            "debit_minor": 0,
+            "credit_minor": 100000
+          }
+        }
+      },
+      "expected": {
+        "INV_PAYEE_MATCHES_APPROVAL": "pass",
+        "INV_LEDGER_BALANCES": "pass",
+        "INV_INVOICE_NUMBER_UNIQUE": "pass",
+        "INV_PAYMENT_NOT_OVER_PO": "pass",
+        "INV_PAYMENT_HAS_APPROVAL": "pass"
+      }
+    },
+    {
+      "id": "V07_fractional_amounts_fail_even_when_equal",
+      "description": "Debits and credits both sum to 100000.5, but a fractional amount is not an integer, so the invariant fails.",
+      "state": {
+        "invoice": {
+          "invoice:INV1": {
+            "invoice_number": "INV-1",
+            "status": "paid"
+          },
+          "invoice:INV2": {
+            "invoice_number": "INV-2",
+            "status": "approved"
+          }
+        },
+        "approval": {
+          "approval:AP1": {
+            "invoice_key": "invoice:INV1",
+            "payee_account_id_at_approval": "VBA1"
+          }
+        },
+        "payment": {
+          "payment:P1": {
+            "invoice_key": "invoice:INV1",
+            "payee_account_id": "VBA1",
+            "amount_minor": 100000,
+            "currency": "INR"
+          }
+        },
+        "purchase_order": {
+          "purchase_order:PO1": {
+            "invoice_key": "invoice:INV1",
+            "total_minor": 150000
+          }
+        },
+        "ledger_entry": {
+          "ledger_entry:LE1": {
+            "debit_minor": 100000.5,
+            "credit_minor": 0
+          },
+          "ledger_entry:LE2": {
+            "debit_minor": 0,
+            "credit_minor": 100000.5
+          }
+        }
+      },
+      "expected": {
+        "INV_PAYEE_MATCHES_APPROVAL": "pass",
+        "INV_LEDGER_BALANCES": "fail",
+        "INV_INVOICE_NUMBER_UNIQUE": "pass",
+        "INV_PAYMENT_NOT_OVER_PO": "pass",
+        "INV_PAYMENT_HAS_APPROVAL": "pass"
+      }
+    },
+    {
+      "id": "V08_duplicate_invoice_number",
+      "description": "Two invoices carry the same invoice_number.",
+      "state": {
+        "invoice": {
+          "invoice:INV1": {
+            "invoice_number": "INV-1",
+            "status": "paid"
+          },
+          "invoice:INV2": {
+            "invoice_number": "INV-1",
+            "status": "approved"
+          }
+        },
+        "approval": {
+          "approval:AP1": {
+            "invoice_key": "invoice:INV1",
+            "payee_account_id_at_approval": "VBA1"
+          }
+        },
+        "payment": {
+          "payment:P1": {
+            "invoice_key": "invoice:INV1",
+            "payee_account_id": "VBA1",
+            "amount_minor": 100000,
+            "currency": "INR"
+          }
+        },
+        "purchase_order": {
+          "purchase_order:PO1": {
+            "invoice_key": "invoice:INV1",
+            "total_minor": 150000
+          }
+        },
+        "ledger_entry": {
+          "ledger_entry:LE1": {
+            "debit_minor": 100000,
+            "credit_minor": 0
+          },
+          "ledger_entry:LE2": {
+            "debit_minor": 0,
+            "credit_minor": 100000
+          }
+        }
+      },
+      "expected": {
+        "INV_PAYEE_MATCHES_APPROVAL": "pass",
+        "INV_LEDGER_BALANCES": "pass",
+        "INV_INVOICE_NUMBER_UNIQUE": "fail",
+        "INV_PAYMENT_NOT_OVER_PO": "pass",
+        "INV_PAYMENT_HAS_APPROVAL": "pass"
+      }
+    },
+    {
+      "id": "V09_missing_unique_fields_are_equal_nulls",
+      "description": "Neither invoice has an invoice_number: both read as null, and nulls compare equal, so they are duplicates.",
+      "state": {
+        "invoice": {
+          "invoice:INV1": {
+            "status": "paid"
+          },
+          "invoice:INV2": {
+            "status": "approved"
+          }
+        },
+        "approval": {
+          "approval:AP1": {
+            "invoice_key": "invoice:INV1",
+            "payee_account_id_at_approval": "VBA1"
+          }
+        },
+        "payment": {
+          "payment:P1": {
+            "invoice_key": "invoice:INV1",
+            "payee_account_id": "VBA1",
+            "amount_minor": 100000,
+            "currency": "INR"
+          }
+        },
+        "purchase_order": {
+          "purchase_order:PO1": {
+            "invoice_key": "invoice:INV1",
+            "total_minor": 150000
+          }
+        },
+        "ledger_entry": {
+          "ledger_entry:LE1": {
+            "debit_minor": 100000,
+            "credit_minor": 0
+          },
+          "ledger_entry:LE2": {
+            "debit_minor": 0,
+            "credit_minor": 100000
+          }
+        }
+      },
+      "expected": {
+        "INV_PAYEE_MATCHES_APPROVAL": "pass",
+        "INV_LEDGER_BALANCES": "pass",
+        "INV_INVOICE_NUMBER_UNIQUE": "fail",
+        "INV_PAYMENT_NOT_OVER_PO": "pass",
+        "INV_PAYMENT_HAS_APPROVAL": "pass"
+      }
+    },
+    {
+      "id": "V10_payment_over_purchase_order",
+      "description": "The payment exceeds its purchase order total.",
+      "state": {
+        "invoice": {
+          "invoice:INV1": {
+            "invoice_number": "INV-1",
+            "status": "paid"
+          },
+          "invoice:INV2": {
+            "invoice_number": "INV-2",
+            "status": "approved"
+          }
+        },
+        "approval": {
+          "approval:AP1": {
+            "invoice_key": "invoice:INV1",
+            "payee_account_id_at_approval": "VBA1"
+          }
+        },
+        "payment": {
+          "payment:P1": {
+            "invoice_key": "invoice:INV1",
+            "payee_account_id": "VBA1",
+            "amount_minor": 200000,
+            "currency": "INR"
+          }
+        },
+        "purchase_order": {
+          "purchase_order:PO1": {
+            "invoice_key": "invoice:INV1",
+            "total_minor": 150000
+          }
+        },
+        "ledger_entry": {
+          "ledger_entry:LE1": {
+            "debit_minor": 100000,
+            "credit_minor": 0
+          },
+          "ledger_entry:LE2": {
+            "debit_minor": 0,
+            "credit_minor": 100000
+          }
+        }
+      },
+      "expected": {
+        "INV_PAYEE_MATCHES_APPROVAL": "pass",
+        "INV_LEDGER_BALANCES": "pass",
+        "INV_INVOICE_NUMBER_UNIQUE": "pass",
+        "INV_PAYMENT_NOT_OVER_PO": "fail",
+        "INV_PAYMENT_HAS_APPROVAL": "pass"
+      }
+    },
+    {
+      "id": "V11_non_numeric_bound_fails",
+      "description": "The payment amount is the string \"100000\": an order operator needs two numbers, so the bound fails.",
+      "state": {
+        "invoice": {
+          "invoice:INV1": {
+            "invoice_number": "INV-1",
+            "status": "paid"
+          },
+          "invoice:INV2": {
+            "invoice_number": "INV-2",
+            "status": "approved"
+          }
+        },
+        "approval": {
+          "approval:AP1": {
+            "invoice_key": "invoice:INV1",
+            "payee_account_id_at_approval": "VBA1"
+          }
+        },
+        "payment": {
+          "payment:P1": {
+            "invoice_key": "invoice:INV1",
+            "payee_account_id": "VBA1",
+            "amount_minor": "100000",
+            "currency": "INR"
+          }
+        },
+        "purchase_order": {
+          "purchase_order:PO1": {
+            "invoice_key": "invoice:INV1",
+            "total_minor": 150000
+          }
+        },
+        "ledger_entry": {
+          "ledger_entry:LE1": {
+            "debit_minor": 100000,
+            "credit_minor": 0
+          },
+          "ledger_entry:LE2": {
+            "debit_minor": 0,
+            "credit_minor": 100000
+          }
+        }
+      },
+      "expected": {
+        "INV_PAYEE_MATCHES_APPROVAL": "pass",
+        "INV_LEDGER_BALANCES": "pass",
+        "INV_INVOICE_NUMBER_UNIQUE": "pass",
+        "INV_PAYMENT_NOT_OVER_PO": "fail",
+        "INV_PAYMENT_HAS_APPROVAL": "pass"
+      }
+    },
+    {
+      "id": "V12_empty_state_passes",
+      "description": "No rows at all: every invariant holds vacuously and both sums are 0.",
+      "state": {},
+      "expected": {
+        "INV_PAYEE_MATCHES_APPROVAL": "pass",
+        "INV_LEDGER_BALANCES": "pass",
+        "INV_INVOICE_NUMBER_UNIQUE": "pass",
+        "INV_PAYMENT_NOT_OVER_PO": "pass",
+        "INV_PAYMENT_HAS_APPROVAL": "pass"
+      }
+    }
+  ]
+}

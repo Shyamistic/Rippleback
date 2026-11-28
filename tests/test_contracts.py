@@ -27,6 +27,7 @@ FIXTURE_CASES: list[tuple[str, str, bool]] = [
     ("events/incident_inc_0007.json", "events.schema.json", True),
     ("receipt/receipt_inc_0007.json", "receipt.schema.json", False),
     ("manifest/manifest_f05.json", "manifest.schema.json", False),
+    ("invariants/invariants_finance.json", "invariants.schema.json", False),
 ]
 
 
@@ -47,6 +48,7 @@ def test_schema_files_exist() -> None:
     assert names == {
         "closure_example.schema.json",
         "events.schema.json",
+        "invariants.schema.json",
         "manifest.schema.json",
         "receipt.schema.json",
     }
@@ -129,6 +131,36 @@ def test_receipt_counts_agree_with_arrays() -> None:
     )
     assert counts["open_items"] == len(receipt["open_items"])
     assert counts["clean_versions_untouched"] == receipt["clean_set_merkle"]["leaf_count"]
+
+
+def test_invariant_join_pairs_name_their_own_tables() -> None:
+    """invariants.schema.json: a join pair is <left table>.<field>, <right table>.<field>."""
+    data = load(FIXTURES / "invariants" / "invariants_finance.json")
+    for definition in data["invariants"]:
+        for left, right in definition.get("join", []):
+            assert left.split(".")[0] == definition["left"]["table"], definition["id"]
+            assert right.split(".")[0] == definition["right"]["table"], definition["id"]
+    ids = [definition["id"] for definition in data["invariants"]]
+    assert len(ids) == len(set(ids))
+    assert {definition["kind"] for definition in data["invariants"]} == {
+        "join_equality",
+        "sum_equality",
+        "uniqueness",
+        "bound",
+        "existence",
+    }
+
+
+def test_w05_finance_invariants_conform_to_the_contract() -> None:
+    """W05's exported definitions are the fixture, and its evaluator meets every vector."""
+    from harness.generators.g1 import evaluate_finance_invariants, finance_invariant_definitions
+
+    fixture = load(FIXTURES / "invariants" / "invariants_finance.json")
+    assert finance_invariant_definitions() == fixture["invariants"]
+    vectors = load(FIXTURES / "invariants" / "invariant_vectors.json")
+    for vector in vectors["vectors"]:
+        results = evaluate_finance_invariants(vector["state"])
+        assert {r.invariant_id: r.status for r in results} == vector["expected"], vector["id"]
 
 
 def _seconds(ts: str) -> float:

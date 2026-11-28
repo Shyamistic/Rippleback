@@ -94,6 +94,7 @@ python3.13 -m venv .venv
 | `bundle.md` | the export bundle and the `rb-verify` CLI and report | Agnibha |
 | `console_api.md` | the operator console WebSocket stream and REST API | Agnibha |
 | `manifest.schema.json` | the fault manifest and ground-truth labels | Agnibha |
+| `invariants.schema.json` | the declarative business invariants of the bundle (`state/invariants.json`) | Agnibha |
 | `strategy.md` | `RepairStrategy`, shared by repair and every baseline | Shyam |
 | `DECISIONS.md` | every place the plan was ambiguous and what we chose | both |
 

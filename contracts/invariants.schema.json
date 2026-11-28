@@ -1,0 +1,127 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://rippleback.dev/contracts/invariants.schema.json",
+  "title": "Rippleback declarative business invariants",
+  "description": "The file state/invariants.json of an export bundle (bundle.md section 7.2, decisions D00-17 and D00-51). Each invariant is one of five kinds and is evaluated on the post-repair state, so a verifier never runs Rippleback code. The evaluation rules (row model, equality, integers, missing fields) are in bundle.md section 7.2; contracts/fixtures/invariants/ holds the finance definitions and the vectors every evaluator must reproduce. Field and table names are top-level member names without dots. In a join pair, the first name's table must be the left (or source) table and the second's the right table.",
+  "type": "object",
+  "properties": {
+    "schema_version": { "const": 1 },
+    "invariants": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/invariant" }
+    }
+  },
+  "required": ["schema_version", "invariants"],
+  "additionalProperties": false,
+  "$defs": {
+    "identifier": { "type": "string", "pattern": "^[A-Za-z0-9._-]{1,128}$" },
+    "name": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$" },
+    "qualified_name": {
+      "description": "<table>.<field>",
+      "type": "string",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}\\.[A-Za-z_][A-Za-z0-9_]{0,63}$"
+    },
+    "column": {
+      "type": "object",
+      "properties": {
+        "table": { "$ref": "#/$defs/name" },
+        "field": { "$ref": "#/$defs/name" }
+      },
+      "required": ["table", "field"],
+      "additionalProperties": false
+    },
+    "join": {
+      "description": "A left row and a right row match when, for every pair, the left row's field equals the right row's field.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "array",
+        "prefixItems": [{ "$ref": "#/$defs/qualified_name" }, { "$ref": "#/$defs/qualified_name" }],
+        "minItems": 2,
+        "maxItems": 2
+      }
+    },
+    "invariant": {
+      "oneOf": [
+        { "$ref": "#/$defs/join_equality" },
+        { "$ref": "#/$defs/sum_equality" },
+        { "$ref": "#/$defs/uniqueness" },
+        { "$ref": "#/$defs/bound" },
+        { "$ref": "#/$defs/existence" }
+      ]
+    },
+    "join_equality": {
+      "description": "For every matching pair of a left.table row and a right.table row, left.field equals right.field. Left rows with no matching right row are not checked.",
+      "type": "object",
+      "properties": {
+        "id": { "$ref": "#/$defs/identifier" },
+        "description": { "type": "string", "minLength": 1 },
+        "kind": { "const": "join_equality" },
+        "left": { "$ref": "#/$defs/column" },
+        "right": { "$ref": "#/$defs/column" },
+        "join": { "$ref": "#/$defs/join" }
+      },
+      "required": ["id", "description", "kind", "left", "right", "join"],
+      "additionalProperties": false
+    },
+    "sum_equality": {
+      "description": "The sum of left.field over every left.table row equals the sum of right.field over every right.table row. A missing field adds 0; any other non-integer value fails the invariant.",
+      "type": "object",
+      "properties": {
+        "id": { "$ref": "#/$defs/identifier" },
+        "description": { "type": "string", "minLength": 1 },
+        "kind": { "const": "sum_equality" },
+        "left": { "$ref": "#/$defs/column" },
+        "right": { "$ref": "#/$defs/column" }
+      },
+      "required": ["id", "description", "kind", "left", "right"],
+      "additionalProperties": false
+    },
+    "uniqueness": {
+      "description": "No two rows of table have equal values in every one of fields. Missing fields read as null and nulls compare equal.",
+      "type": "object",
+      "properties": {
+        "id": { "$ref": "#/$defs/identifier" },
+        "description": { "type": "string", "minLength": 1 },
+        "kind": { "const": "uniqueness" },
+        "table": { "$ref": "#/$defs/name" },
+        "fields": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/name" },
+          "uniqueItems": true
+        }
+      },
+      "required": ["id", "description", "kind", "table", "fields"],
+      "additionalProperties": false
+    },
+    "bound": {
+      "description": "For every matching pair of a left.table row and a right.table row, left.field operator right.field holds. The order operators need two numbers; == uses the equality of bundle.md section 7.2. Left rows with no matching right row are not checked.",
+      "type": "object",
+      "properties": {
+        "id": { "$ref": "#/$defs/identifier" },
+        "description": { "type": "string", "minLength": 1 },
+        "kind": { "const": "bound" },
+        "left": { "$ref": "#/$defs/column" },
+        "operator": { "enum": ["<", "<=", ">", ">=", "=="] },
+        "right": { "$ref": "#/$defs/column" },
+        "join": { "$ref": "#/$defs/join" }
+      },
+      "required": ["id", "description", "kind", "left", "operator", "right", "join"],
+      "additionalProperties": false
+    },
+    "existence": {
+      "description": "Every source.table row has a source.field value equal to the required.field value of some required.table row.",
+      "type": "object",
+      "properties": {
+        "id": { "$ref": "#/$defs/identifier" },
+        "description": { "type": "string", "minLength": 1 },
+        "kind": { "const": "existence" },
+        "source": { "$ref": "#/$defs/column" },
+        "required": { "$ref": "#/$defs/column" }
+      },
+      "required": ["id", "description", "kind", "source", "required"],
+      "additionalProperties": false
+    }
+  }
+}

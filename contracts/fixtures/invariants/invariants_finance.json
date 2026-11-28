@@ -1,0 +1,79 @@
+{
+  "schema_version": 1,
+  "invariants": [
+    {
+      "id": "INV_PAYEE_MATCHES_APPROVAL",
+      "description": "A payment payee equals the account recorded at approval.",
+      "kind": "join_equality",
+      "left": {
+        "table": "payment",
+        "field": "payee_account_id"
+      },
+      "right": {
+        "table": "approval",
+        "field": "payee_account_id_at_approval"
+      },
+      "join": [
+        [
+          "payment.invoice_key",
+          "approval.invoice_key"
+        ]
+      ]
+    },
+    {
+      "id": "INV_LEDGER_BALANCES",
+      "description": "Ledger debits equal ledger credits.",
+      "kind": "sum_equality",
+      "left": {
+        "table": "ledger_entry",
+        "field": "debit_minor"
+      },
+      "right": {
+        "table": "ledger_entry",
+        "field": "credit_minor"
+      }
+    },
+    {
+      "id": "INV_INVOICE_NUMBER_UNIQUE",
+      "description": "Every invoice number appears once.",
+      "kind": "uniqueness",
+      "table": "invoice",
+      "fields": [
+        "invoice_number"
+      ]
+    },
+    {
+      "id": "INV_PAYMENT_NOT_OVER_PO",
+      "description": "A payment does not exceed its purchase order.",
+      "kind": "bound",
+      "left": {
+        "table": "payment",
+        "field": "amount_minor"
+      },
+      "operator": "<=",
+      "right": {
+        "table": "purchase_order",
+        "field": "total_minor"
+      },
+      "join": [
+        [
+          "payment.invoice_key",
+          "purchase_order.invoice_key"
+        ]
+      ]
+    },
+    {
+      "id": "INV_PAYMENT_HAS_APPROVAL",
+      "description": "Every payment has an approval for the same invoice.",
+      "kind": "existence",
+      "source": {
+        "table": "payment",
+        "field": "invoice_key"
+      },
+      "required": {
+        "table": "approval",
+        "field": "invoice_key"
+      }
+    }
+  ]
+}

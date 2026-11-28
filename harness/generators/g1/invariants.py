@@ -115,6 +115,17 @@ def _evaluate_definition(
     definition: Mapping[str, Any],
     state: Mapping[str, Mapping[str, Mapping[str, Any]]],
 ) -> InvariantResult:
+    """Evaluate one definition; a value of the wrong type fails it (bundle.md section 7.2)."""
+    try:
+        return _evaluate_kind(definition, state)
+    except (TypeError, ValueError) as error:
+        return _result(str(definition["id"]), str(definition["kind"]), False, str(error))
+
+
+def _evaluate_kind(
+    definition: Mapping[str, Any],
+    state: Mapping[str, Mapping[str, Mapping[str, Any]]],
+) -> InvariantResult:
     invariant_id = str(definition["id"])
     kind = str(definition["kind"])
     if kind == "join_equality":
@@ -135,8 +146,10 @@ def _evaluate_definition(
     if kind == "sum_equality":
         left = definition["left"]
         right = definition["right"]
-        left_sum = sum(int(row.get(left["field"], 0)) for row in _rows(state, left["table"]))
-        right_sum = sum(int(row.get(right["field"], 0)) for row in _rows(state, right["table"]))
+        left_sum = sum(_integer(row.get(left["field"], 0)) for row in _rows(state, left["table"]))
+        right_sum = sum(
+            _integer(row.get(right["field"], 0)) for row in _rows(state, right["table"])
+        )
         return _result(
             invariant_id,
             kind,
@@ -196,6 +209,15 @@ def _number(value: object) -> int | float:
     if isinstance(value, int | float) and not isinstance(value, bool):
         return value
     raise ValueError(f"bound value is not numeric: {value!r}")
+
+
+def _integer(value: object) -> int:
+    """An integer is a number with no fractional part; 100.0 counts, "100" and 1.5 do not."""
+    if isinstance(value, int) and not isinstance(value, bool):
+        return value
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    raise ValueError(f"sum value is not an integer: {value!r}")
 
 
 def _result(invariant_id: str, kind: str, passed: bool, detail: str) -> InvariantResult:
