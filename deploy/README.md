@@ -27,6 +27,27 @@ reserves ranges of ports and 8080 can land inside one; the symptom is
 fix is to pick another port. Nothing inside the compose project uses the host port, so changing it
 affects only your browser and `curl`.
 
+To run a second, isolated copy (one per work item, for example), give it its own project name,
+container prefix and host ports:
+
+```powershell
+docker compose -p rb-w03 -f deploy/compose.yaml up -d    # with RB_CONTAINER_PREFIX=rb-w03 and free ports
+```
+
+## The gateway (W03)
+
+`deploy/gateway.Dockerfile` builds the gateway from the repository root, installing the pinned
+resolution in `uv.lock`. Two listeners:
+
+| Listener | Address | Who reaches it | Authentication |
+|---|---|---|---|
+| agent API and MCP | `gateway:8080` on every network; host port `RB_GATEWAY_PORT` on loopback | agents, over `agent_net` | per-agent Ed25519 token, task-scoped for tool calls |
+| control API | `gateway-control:8081`, the gateway's `ops_net` address only | the ops server (W29), operators | `Bearer $RB_CONTROL_TOKEN`; off when the variable is unset |
+
+The `store` service is the fake tool server from `rippleback/gateway/_fake_store.py`, built from the
+same image, until W02 lands. `rippleback/gateway/CONTROL_API.md` documents every control endpoint.
+The ledger is still the in-memory fake (W01 not yet merged), so events do not survive a restart.
+
 ## The boundary check
 
 This is the acceptance test for W00 and the live panel in the finale. Run it from the agent
@@ -43,18 +64,36 @@ docker compose -f deploy/compose.yaml exec agent python -c \
 
 # 3. The gateway, which is what the agent is allowed to reach, works.
 docker compose -f deploy/compose.yaml exec agent python -c \
-  "import urllib.request; print(urllib.request.urlopen('http://gateway:8080/').status)"
+  "import urllib.request; print(urllib.request.urlopen('http://gateway:8080/healthz').status)"
 
 # 4. No internet from agent_net either, because the network is internal.
 docker compose -f deploy/compose.yaml exec agent python -c \
   "import socket; s=socket.socket(); s.settimeout(3); s.connect(('1.1.1.1',443))"
+
+# 5. The control API is out of reach: its name does not resolve on agent_net, and nothing listens
+#    on the control port at the gateway's agent_net address.
+docker compose -f deploy/compose.yaml exec agent getent hosts gateway-control   # expect: exit 2
+docker compose -f deploy/compose.yaml exec agent python -c \
+  "import socket; s=socket.socket(); s.settimeout(3); s.connect(('gateway',8081))"  # refused
 ```
 
-Checks 1 and 2 must fail, and the failure is the result. Check 3 must succeed. Check 4 must fail.
+Checks 1, 2, 4 and 5 must fail, and the failure is the result. Check 3 must succeed.
 
-From W03 onwards, every one of these failures is also logged as a `bypass_attempt` event with its
-source container, and the console's boundary panel shows them. In the skeleton they fail at the
-network layer only, because there is no gateway yet to log them.
+What the gateway logs. An attempt that reaches the gateway becomes a `bypass_attempt` event naming
+its source container (reverse DNS on the shared network, `RB_RESOLVE_SOURCES=1`): a rejected token
+on the agent API (`rejected_token`), a control path requested on the agent listener (`denied`), and a
+control API request without the credential (`denied`). Read them with
+`GET /control/v1/events?kind=bypass_attempt`. Checks 1, 2, 4 and 5 fail inside Docker's network
+layer, before any packet reaches the gateway, so the gateway cannot log them; plan section 3.11
+asks for both "agents cannot resolve data_net names" and "every failed bypass is logged", and only a
+sensor in the agent's network namespace could do both. NOTES.md (W03) records this for the owner.
+
+Checked on 28 Nov 2026 with project `rb-w03`: checks 1 to 5 behaved as above; a control request
+from a container on `ops_net` with the credential got 200 and without it 401; an agent task token
+called `store.get` through the gateway (the store reached over `data_net`, `_meta.rippleback`
+stripped); after `POST /control/v1/agents/agent-1/quarantine` the same token got 403
+`RB_QUARANTINED`; the action log listed every bypass attempt with sources such as
+`rb-w03-agent.rb-w03_agent_net (172.27.0.3)`.
 
 W04 adds the mock bank and Mailpit on `data_net`. The bank is built from `deploy/bank.Dockerfile` and
 keeps its SQLite log in the `bankdata` volume. Mailpit uses its stock MIT-licensed image. Only the
@@ -63,9 +102,9 @@ default; the gateway reaches all three services by their internal names on `data
 agent remains on `agent_net` only.
 
 
-`gateway` and `agent` are stock `python:3.13-slim` images running `http.server` and `sleep`. They
-exist so the networks, the dependency order and the boundary can be tested on day one. W03 replaces
-the gateway, W05 replaces the agent, and W04 adds the bank, the outbox and Mailpit on `data_net`.
+`agent` is still a stock `python:3.13-slim` image running `sleep`, so the boundary can be tested
+from it. The agent runtime (W05, W16) replaces it; it must start each task with
+`POST /agents/<agent_id>/tasks` and use the returned task token for MCP calls (CONTROL_API.md).
 
 ## The public ops endpoint (W29)
 
@@ -85,7 +124,8 @@ service; `docker compose -f deploy/compose.yaml up -d ops` starts it alone.
 | `RB_OPS_PORT` | `8000` | Port inside `ops_net`; the TLS front proxies to it. |
 | `RB_OPS_ALLOWED_HOSTS` | `*` | `*` turns the SDK's Host and Origin checks off. Keep `*` behind the public front: a comma list of hostnames makes the SDK refuse any other `Host` with 421 and any other browser `Origin` with 403. |
 | `RB_OPS_BACKEND` | `slice` | `slice`, the four-agent demo world. The adapter over the real gateway follows W03's control API. |
-| `RB_GATEWAY_CONTROL_URL` | `http://gateway:8080` | The gateway control API on `ops_net`, for the gateway adapter. |
+| `RB_GATEWAY_CONTROL_URL` | `http://gateway-control:8081` | The gateway control API on `ops_net`, for the gateway adapter (W03; paths under `/control/v1`, `rippleback/gateway/CONTROL_API.md`). |
+| `RB_CONTROL_TOKEN` | empty | The control API credential, sent as `Authorization: Bearer`; the gateway holds the same value. Empty: the control API is off. |
 | `RB_OPS_DISABLED_TOOLS` | empty | Comma list of tools to switch off; a switched-off tool leaves `tools/list`. |
 | `RB_GLOBAL_LLM_SPEND_CAP` | `0` | Shared model budget in minor units; `0` allows no model spend. When used up, spending tools answer with a plain `limit_reached` note. |
 | `RB_GLOBAL_LLM_SPEND_CURRENCY` | `USD` | 3-letter currency of the cap. |
@@ -113,6 +153,8 @@ npx @modelcontextprotocol/inspector --cli http://127.0.0.1:18490/mcp --transport
 `deploy/.env` is gitignored. `RB_PG_PASSWORD` has no default, so compose refuses to start without
 it; that is deliberate, because a default password in a repository is how one ends up in production.
 Provider, bank and mail keys belong to the gateway service and to no other container.
+`RB_CONTROL_TOKEN` is shared by the gateway and the ops server only; generate it locally the same
+way as the Postgres password. Without it the control API does not listen at all.
 
 ## Stated limit
 

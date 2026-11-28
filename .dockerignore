@@ -1,8 +1,9 @@
-# Build contexts that use the repository root (deploy/bank.Dockerfile, deploy/ops.Dockerfile) copy
-# only the directories they name. This keeps local environments, worktrees and downloaded data out
-# of the context sent to Docker.
+# Build contexts that use the repository root (deploy/bank.Dockerfile, deploy/ops.Dockerfile,
+# deploy/gateway.Dockerfile) copy only the directories they name. This keeps local environments,
+# worktrees, downloaded data, local runs and secrets out of the context sent to Docker.
 .git
 .venv
+**/.venv
 .bootstrap
 .worktrees
 **/__pycache__
@@ -10,7 +11,15 @@
 .pytest_cache
 .ruff_cache
 console/node_modules
+**/node_modules
 console/dist
 data
 verify/.venv
+out
+runs
+bundles
+paper
 deploy/.env
+**/*.env
+**/*.pem
+**/*.key

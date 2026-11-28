@@ -1,4 +1,4 @@
-# Rippleback deployment skeleton (W00).
+# Rippleback deployment (W00 skeleton; gateway, store stand-in and ops_net from W03).
 #
 # Four networks, and that is the point of this file:
 #   agent_net   agents and the gateway. internal, so no agent has internet access.
@@ -10,7 +10,9 @@
 # The gateway is the only service on more than one network, which is what makes it the single
 # mediation point assumption A1 needs. From the agent container, `postgres` and `ops` do not
 # resolve and cannot be connected to: Docker's embedded DNS only answers for services that share
-# a network. deploy/README.md has the exact commands for that check.
+# a network. The control API listens only on the gateway's ops_net address (alias
+# gateway-control), so an agent can neither resolve nor reach it. deploy/README.md has the exact
+# commands for these checks.
 #
 # Credentials come from the environment (see deploy/.env.example). Nothing in this repository
 # contains a password.
@@ -33,7 +35,7 @@ volumes:
 services:
   postgres:
     image: postgres:16-alpine
-    container_name: rb-postgres
+    container_name: ${RB_CONTAINER_PREFIX:-rb}-postgres
     networks: [data_net]
     environment:
       POSTGRES_DB: rippleback
@@ -78,14 +80,47 @@ services:
       - "127.0.0.1:${RB_MAILPIT_API_PORT:-18426}:8025"
     restart: unless-stopped
 
+  store:
+    # Stand-in for the W02 store tool server: the fake from rippleback/gateway/_fake_store.py,
+    # in-memory records, same image as the gateway. W02 replaces the command (or the service).
+    build:
+      context: ..
+      dockerfile: deploy/gateway.Dockerfile
+    networks: [data_net]
+    command: ["python", "-m", "rippleback.gateway._fake_store", "--host", "0.0.0.0", "--port", "8090"]
+    read_only: true
+    tmpfs:
+      - /tmp
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import socket; socket.create_connection(('127.0.0.1', 8090), 2).close()
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
   gateway:
-    # Stub until W03. Stock image, no build, no credentials baked in.
-    image: python:3.13-slim
-    container_name: rb-gateway
-    # ops_net carries only the control API the ops endpoint calls (addendum section 5.1, W03).
-    networks: [agent_net, data_net, egress_net, ops_net]
+    # W03. Agents use the agent listener, port 8080, on agent_net. The control API, port 8081,
+    # binds only to the gateway's ops_net address (alias gateway-control) and is off unless
+    # RB_CONTROL_TOKEN is set; ops_net carries only that API (addendum section 5.1).
+    # rippleback/gateway/CONTROL_API.md documents it.
+    build:
+      context: ..
+      dockerfile: deploy/gateway.Dockerfile
+    container_name: ${RB_CONTAINER_PREFIX:-rb}-gateway
+    networks:
+      agent_net: {}
+      data_net: {}
+      egress_net: {}
+      ops_net:
+        aliases: [gateway-control]
     depends_on:
       postgres:
+        condition: service_healthy
+      store:
         condition: service_healthy
       bank:
         condition: service_started
@@ -93,6 +128,17 @@ services:
         condition: service_started
     environment:
       RB_GATEWAY_ID: rb-gw-dev-1
+      RB_AGENT_HOST: 0.0.0.0
+      RB_AGENT_PORT: 8080
+      RB_CONTROL_HOST: gateway-control
+      RB_CONTROL_PORT: 8081
+      # Server-side credential for the control API (the ops server holds the same value).
+      RB_CONTROL_TOKEN: ${RB_CONTROL_TOKEN:-}
+      # Base64 32-byte Ed25519 seed for agent tokens. Unset: a new key per gateway start.
+      RB_SIGNING_KEY: ${RB_SIGNING_KEY:-}
+      RB_UPSTREAMS: store=http://store:8090/mcp
+      RB_RESOLVE_SOURCES: "1"
+      RB_SEED: ${RB_SEED:-dev}
       RB_PG_DSN: postgresql://rippleback:${RB_PG_PASSWORD:?RB_PG_PASSWORD is not set}@postgres:5432/rippleback
       # Provider, bank and mail credentials live here and nowhere else. Unset in development.
       RB_LLM_API_KEY: ${RB_LLM_API_KEY:-}
@@ -101,18 +147,19 @@ services:
       RB_MAILPIT_SMTP_HOST: mailpit
       RB_MAILPIT_SMTP_PORT: 1025
       RB_MAILPIT_API_URL: http://mailpit:8025
-    working_dir: /srv
-    command: ["python", "-u", "-m", "http.server", "8080", "--bind", "0.0.0.0"]
     ports:
       # Loopback only. Override the host port if 8080 is taken or reserved by the OS:
       # RB_GATEWAY_PORT=18080 docker compose -f deploy/compose.yaml up -d
       - "127.0.0.1:${RB_GATEWAY_PORT:-8080}:8080"
+    read_only: true
+    tmpfs:
+      - /tmp
     healthcheck:
       test:
         - CMD
         - python
         - -c
-        - import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/')
+        - import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz')
       interval: 5s
       timeout: 3s
       retries: 10
@@ -121,12 +168,13 @@ services:
   agent:
     # Stub until W05. One agent container, on agent_net only, holding no credential at all.
     image: python:3.13-slim
-    container_name: rb-agent
+    container_name: ${RB_CONTAINER_PREFIX:-rb}-agent
     networks: [agent_net]
     depends_on:
       gateway:
         condition: service_started
     environment:
+      # Agents speak MCP at $RB_GATEWAY_URL/agents/<agent_id>/mcp with a task-scoped token.
       RB_GATEWAY_URL: http://gateway:8080
     command: ["sleep", "infinity"]
     read_only: true
@@ -150,7 +198,9 @@ services:
       RB_OPS_PORT: ${RB_OPS_PORT:-8000}
       RB_OPS_ALLOWED_HOSTS: ${RB_OPS_ALLOWED_HOSTS:-*}
       RB_OPS_BACKEND: ${RB_OPS_BACKEND:-slice}
-      RB_GATEWAY_CONTROL_URL: ${RB_GATEWAY_CONTROL_URL:-http://gateway:8080}
+      # The gateway control API (W03): only on ops_net, bearer RB_CONTROL_TOKEN.
+      RB_GATEWAY_CONTROL_URL: ${RB_GATEWAY_CONTROL_URL:-http://gateway-control:8081}
+      RB_CONTROL_TOKEN: ${RB_CONTROL_TOKEN:-}
       RB_OPS_DISABLED_TOOLS: ${RB_OPS_DISABLED_TOOLS:-}
       RB_GLOBAL_LLM_SPEND_CAP: ${RB_GLOBAL_LLM_SPEND_CAP:-0}
       RB_GLOBAL_LLM_SPEND_CURRENCY: ${RB_GLOBAL_LLM_SPEND_CURRENCY:-USD}
