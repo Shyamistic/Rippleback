@@ -837,3 +837,20 @@ repair; the report lists the request shapes the adapter expects.
 
 ## V01
 Fixed rb-verify check 6 to resolve redo tasks through task_start.redo_of before constructing repair idempotency keys. Fixed check 8 to compare the full post-repair live state from versions, including clean and repaired records while omitting tombstones, and added full-state and tombstone twin acceptance tests. The verifier now passes the five existing revision-2 mutation coverage areas; no contract ambiguity found.
+## W30 - public deployment, TLS, hostname, monitoring and standby
+
+**Built.** Added the production Compose overlay with Caddy automatic TLS, persistent certificate
+volumes, staging/internal TLS modes, a private ops proxy network, the read-only pre-W29 ops skeleton,
+VM bootstrap/systemd lifecycle scripts, guarded GCP primary and AWS Lightsail standby scripts, the
+DuckDNS updater, and `deploy/RUNBOOK.md` for deploy/update/reset/rollback/failover/teardown.
+
+**Verified.** `./make.ps1 setup` completed; repeated direct `./make.ps1 check` runs passed. The local
+`rb-w30` Compose rehearsal used only ports 18500 and 18501. Caddy rendered an internal certificate,
+accepted the public Host with matching and foreign Origin on `/mcp` without 421/403, listed and called
+skeleton tools, and redirected HTTP to HTTPS. The agent reached only the gateway; Postgres and ops did
+not resolve and `1.1.1.1:443` was unreachable. No cloud account, resource, DNS record, monitor or
+credential was touched.
+
+**Known limits.** The live URL, public certificate, reboot check, UptimeRobot monitor, Lightsail
+standby and failover remain pending the user's go-ahead, cloud project/region/hostname decisions,
+AWS handover and W29's ops image on `main`. `deploy/W30_REPORT.md` records the evidence and handoff.
