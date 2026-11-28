@@ -43,6 +43,15 @@ class _StoredRecord:
     key: str
     value: dict[str, Any]
     version: str
+    deleted: bool = False
+
+
+_IMMUTABLE_FIELDS: dict[str, tuple[str, ...]] = {
+    "invoice": ("invoice_number", "vendor_id"),
+    "vendor": ("vendor_id",),
+    "purchase_order": ("po_number",),
+    "goods_receipt": ("gr_number",),
+}
 
 
 class FakeGateway:
@@ -119,6 +128,8 @@ class FakeGateway:
         """Return live business records for invariant evaluation."""
         state: dict[str, dict[str, dict[str, Any]]] = {}
         for stored in self._records.values():
+            if stored.deleted:
+                continue
             state.setdefault(stored.table, {})[stored.key] = copy.deepcopy(stored.value)
         return state
 
@@ -163,7 +174,7 @@ class FakeGateway:
 
     def _stored(self, key: str) -> _StoredRecord:
         stored = self._records.get(key)
-        if stored is None:
+        if stored is None or stored.deleted:
             raise _GatewayError("RB_NOT_FOUND", f"no record {key}")
         return stored
 
@@ -174,7 +185,9 @@ class FakeGateway:
     def _store_get_many(self, arguments: dict[str, Any]) -> dict[str, Any]:
         records = []
         for key in arguments["keys"]:
-            stored = self._stored(str(key))
+            stored = self._records.get(str(key))
+            if stored is None or stored.deleted:
+                continue
             records.append(
                 {
                     "key": stored.key,
@@ -189,7 +202,7 @@ class FakeGateway:
         predicate = arguments.get("predicate", {})
         records = []
         for stored in self._records.values():
-            if stored.table == table and _matches(stored.value, predicate):
+            if stored.table == table and not stored.deleted and _matches(stored.value, predicate):
                 records.append(
                     {
                         "key": stored.key,
@@ -205,6 +218,11 @@ class FakeGateway:
         base_version = str(arguments["base_version"])
         if base_version != stored.version:
             raise _GatewayError("RB_CONFLICT", f"stale base version for {key}")
+        if any(
+            stored.value.get(field) != arguments["value"].get(field)
+            for field in _IMMUTABLE_FIELDS.get(stored.table, ())
+        ):
+            raise _GatewayError("RB_INVALID", "immutable field changed")
         self._version_counter += 1
         stored.value = copy.deepcopy(arguments["value"])
         stored.version = f"version:write:{self._version_counter:08d}"
@@ -214,7 +232,8 @@ class FakeGateway:
         table = str(arguments["table"])
         value = copy.deepcopy(arguments["value"])
         key = _record_key(table, value)
-        if key in self._records:
+        existing = self._records.get(key)
+        if existing is not None and not existing.deleted:
             raise _GatewayError("RB_CONFLICT", f"record already exists: {key}")
         self._version_counter += 1
         version = f"version:create:{self._version_counter:08d}"
@@ -228,8 +247,9 @@ class FakeGateway:
             raise _GatewayError("RB_CONFLICT", f"stale base version for {key}")
         self._version_counter += 1
         stored.value = {}
+        stored.deleted = True
         stored.version = f"version:delete:{self._version_counter:08d}"
-        return {"key": key, "record": {}, "version": stored.version}
+        return {"key": key, "version": stored.version}
 
     def _queue_claim(self, arguments: dict[str, Any]) -> dict[str, Any]:
         queue_name = str(arguments["queue"])
@@ -255,14 +275,17 @@ class FakeGateway:
         return {"document": copy.deepcopy(document)}
 
     def _memory_get(self, arguments: dict[str, Any]) -> dict[str, Any]:
-        return self._store_get({"key": str(arguments["key"])})
+        return self._store_get({"key": f"memory:{arguments['key']}"})
 
     def _memory_put(self, arguments: dict[str, Any]) -> dict[str, Any]:
         key = str(arguments["key"])
+        record_key = f"memory:{key}"
         value = {"key": key, "value": copy.deepcopy(arguments["value"])}
-        if key in self._records:
-            stored = self._records[key]
-            return self._store_write({"key": key, "base_version": stored.version, "value": value})
+        stored = self._records.get(record_key)
+        if stored is not None and not stored.deleted:
+            return self._store_write(
+                {"key": record_key, "base_version": stored.version, "value": value}
+            )
         return self._store_create({"table": "memory", "value": value})
 
     def _msg_send(self, arguments: dict[str, Any]) -> dict[str, Any]:

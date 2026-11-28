@@ -32,6 +32,7 @@ from .server import (
     Store,
     StoreError,
     Version,
+    _check_key,
     _hash,
     _matches,
     _tombstone_of,
@@ -376,7 +377,10 @@ class PostgresStore(Store):
     # -- writes ------------------------------------------------------------------------------
 
     def create(self, table: str, value: dict[str, Any]) -> dict[str, Any]:
-        key = self._key(table, value)
+        return self.create_with_key(table, self._key(table, value), value)
+
+    def create_with_key(self, table: str, key: str, value: dict[str, Any]) -> dict[str, Any]:
+        _check_key(table, key)
 
         def work(tx: _Txn) -> dict[str, Any]:
             tx.lock()

@@ -223,8 +223,12 @@ class Store:
             return {"records": matches, **self._meta(result_versions, predicate_id=predicate_id)}
 
     def create(self, table: str, value: dict[str, Any]) -> dict[str, Any]:
+        return self.create_with_key(table, self._key(table, value), value)
+
+    def create_with_key(self, table: str, key: str, value: dict[str, Any]) -> dict[str, Any]:
+        """Create a record under an explicit key, for loaders whose key is not a value field."""
         with self._lock:
-            key = self._key(table, value)
+            _check_key(table, key)
             existing = self._current(key)
             if existing is not None and existing.value is not None:
                 raise StoreError("RB_CONFLICT", f"record already exists: {key}")
@@ -419,6 +423,11 @@ def _matches(value: Mapping[str, Any], predicate: object) -> bool:
         except TypeError:
             return False
     return True
+
+
+def _check_key(table: str, key: str) -> None:
+    if not key.startswith(table + ":") or len(key) == len(table) + 1:
+        raise StoreError("RB_INVALID", f"key {key!r} does not belong to table {table}")
 
 
 def _tombstone_of(current: Version | None) -> list[str]:
