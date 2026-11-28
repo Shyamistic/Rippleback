@@ -163,3 +163,34 @@ way as the Postgres password. Without it the control API does not listen at all.
 Docker networking is a reachability control, not a sandbox for hostile code. Agents run no untrusted
 binaries in our threat model; a host compromise or a malicious gateway is out of scope, and the
 receipt says so rather than implying otherwise.
+
+## W30 production overlay
+
+Run the base file together with `deploy/prod/compose.yaml`:
+
+```bash
+cp deploy/.env.example deploy/.env
+# Set RB_PG_PASSWORD, RB_HOSTNAME and the deployment values in deploy/.env.
+docker compose --project-name rippleback-prod --env-file deploy/.env \
+  -f deploy/compose.yaml -f deploy/prod/compose.yaml config --quiet
+docker compose --project-name rippleback-prod --env-file deploy/.env \
+  -f deploy/compose.yaml -f deploy/prod/compose.yaml up -d
+```
+
+Only Caddy publishes host ports. Production maps Caddy to 80 and 443, while the ops service has no
+host port and is reachable on the private `ops_net` only through the Caddy reverse proxy and the
+internal gateway control plane. Caddy's certificate data is in the persistent `caddy_data` volume.
+The base `agent_net`, `data_net` and `egress_net` remain unchanged; the agent still has only
+`agent_net`, so it cannot resolve Postgres, ops or the public internet.
+
+`RB_TLS_MODE=production` uses the normal ACME endpoint. Set `RB_LETSENCRYPT_STAGING=true` for the
+first real DNS rehearsal. The local rehearsal uses `RB_TLS_MODE=internal`, ports 18500 and 18501,
+and project `rb-w30`; its commands and expected boundary failures are in `RUNBOOK.md`.
+
+The default ops image is the checked-in read-only skeleton. Set `RB_OPS_IMAGE` to the W29 image on
+the VM when that milestone is available. The skeleton is deliberately limited to `tools/list`,
+read-only observe tools and `reset_demo_data`; it is not the judged Kill Switch implementation.
+
+The cloud provisioning scripts are guarded by explicit confirmation variables and name the GCP
+project or AWS region on every command. They do not change a local cloud CLI account or project.
+Follow `RUNBOOK.md` before running any cloud script.

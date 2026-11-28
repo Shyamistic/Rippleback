@@ -7,6 +7,9 @@
 networks:
   ops_net:
     internal: true
+  # Caddy needs a non-internal ingress network for Docker to publish 80/443.
+  # No application container joins this network.
+  public_net: {}
 
 volumes:
   caddy_data:
@@ -71,6 +74,7 @@ services:
       ops:
         condition: service_healthy
     networks:
+      - public_net
       - ops_net
     environment:
       RB_HOSTNAME: ${RB_HOSTNAME:?RB_HOSTNAME is not set; see deploy/.env.example}
