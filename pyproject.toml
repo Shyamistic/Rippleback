@@ -18,7 +18,13 @@ dependencies = [
 rb-check = "harness.check:main"
 
 [project.optional-dependencies]
+stats = [
+    "numpy>=2.0",
+    "scipy>=1.14",
+]
 dev = [
+    "numpy>=2.0",
+    "scipy>=1.14",
     "pytest>=8.3",
     "hypothesis>=6.112",
     "jsonschema>=4.23",
