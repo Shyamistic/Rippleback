@@ -7,6 +7,7 @@ backed and flagged on, the plain error envelope, deadlines, the spend cap and jo
 
 from __future__ import annotations
 
+import json
 import time
 from dataclasses import replace
 
@@ -159,6 +160,47 @@ def test_public_host_and_origin_are_never_refused(mode: str) -> None:
             for response in (legacy, modern):
                 assert response.status_code == 200, response.text
                 assert "list_agents" in response.text
+
+    anyio.run(main)
+
+
+@pytest.mark.parametrize("version", ["2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"])
+def test_every_handshake_revision_negotiates_and_gets_json_text(version: str) -> None:
+    """Older clients may drop structuredContent, so the same JSON is in the text content."""
+
+    async def main() -> None:
+        async with serving(_server()) as url:
+            init = await raw_post(
+                url,
+                legacy_body(
+                    "initialize",
+                    {
+                        "protocolVersion": version,
+                        "capabilities": {},
+                        "clientInfo": {"name": "old-client", "version": "0"},
+                    },
+                ),
+            )
+            assert init.status_code == 200, init.text
+            assert init.json()["result"]["protocolVersion"] == version
+            call = await raw_post(
+                url,
+                legacy_body("tools/call", {"name": "list_agents", "arguments": {}}, 2),
+                headers={"MCP-Protocol-Version": version},
+            )
+            assert call.status_code == 200, call.text
+            text = call.json()["result"]["content"][0]["text"]
+            assert json.loads(text)["agents"][0]["ref"] == "agent:matcher"
+
+    anyio.run(main)
+
+
+def test_the_endpoint_also_answers_with_a_trailing_slash() -> None:
+    async def main() -> None:
+        async with serving(_server()) as url:
+            response = await raw_post(f"{url}/", legacy_body("tools/list"))
+            assert response.status_code == 200, response.text
+            assert "list_agents" in response.text
 
     anyio.run(main)
 

@@ -253,6 +253,11 @@ class OpsServer:
             ],
         )
         manager = self.lowlevel.session_manager
+        routes = list(inner.routes)
+        endpoint = next(r for r in routes if isinstance(r, Route) and r.path == "/mcp").endpoint
+        # A judge may paste the URL with a trailing slash; answer it directly instead of with a
+        # redirect that a proxy could turn into a plain-http Location.
+        routes.append(Route("/mcp/", endpoint=endpoint))
 
         @asynccontextmanager
         async def lifespan(_app: Starlette) -> AsyncIterator[None]:
@@ -273,7 +278,7 @@ class OpsServer:
                 yield
 
         return Starlette(
-            routes=list(inner.routes),
+            routes=routes,
             middleware=[
                 Middleware(
                     CORSMiddleware,
