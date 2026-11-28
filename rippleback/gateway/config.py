@@ -96,9 +96,8 @@ class GatewaySettings:
             resolve_sources=env.get("RB_RESOLVE_SOURCES", "") in ("1", "true", "yes"),
             log_level=env.get("RB_LOG_LEVEL", cls.log_level).upper(),
         )
-        if (settings.agent_host, settings.agent_port) == (
-            settings.control_host,
-            settings.control_port,
-        ):
-            raise ValueError("the agent and control listeners must not share an address")
+        # The gateway routes a request to the agent or the control API by the local port it
+        # arrived on (app.py), so the two listeners must differ in port, not only in address.
+        if settings.agent_port == settings.control_port:
+            raise ValueError("the agent and control listeners must use different ports")
         return settings
