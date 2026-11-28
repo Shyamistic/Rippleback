@@ -1,8 +1,8 @@
 # W30 public deployment runbook
 
 This runbook covers the SEED judging endpoint. The first live date is **28 Nov 2026**. The
-approved deployment is one AWS Lightsail primary in `ap-south-1` with a disposable, read-only ops
-skeleton until W29 milestone A lands. There is no cross-cloud standby. A Lightsail snapshot and a
+approved deployment is one AWS Lightsail primary in `ap-south-1` running W29 milestone A's
+read-only four-agent ops slice. There is no cross-cloud standby. A Lightsail snapshot and a
 temporary restore test provide the recovery rehearsal instead.
 
 ## Scope and invariants
@@ -18,13 +18,12 @@ temporary restore test provide the recovery rehearsal instead.
 - Caddy is the only service with host ports. Production exposes 80 and 443, redirects HTTP to HTTPS,
   and proxies `/mcp` and `/healthz` to `ops` on the private `ops_net`.
 - `caddy_data` persists Caddy's certificate store. Docker services use `restart: unless-stopped`.
-  `rippleback-primary.service` starts the skeleton compose project after Docker and networking are
+  `rippleback-primary.service` starts the full W29 compose project after Docker and networking are
   ready. A timer promotes the certificate from Let's Encrypt staging to production after DNS and
   `/healthz` work.
 - The full overlay retains `agent_net`, `data_net` and `egress_net` from `deploy/compose.yaml`.
-  The pre-W29 standalone skeleton has no agents or database because it is disposable; the local
-  rehearsal proves the full overlay boundary. The W29 image and full stack replace the skeleton when
-  milestone A is merged.
+  W29's `ops` service joins only `ops_net`, has no host port, and uses `RB_OPS_ALLOWED_HOSTS=*`
+  behind Caddy so public Host and Origin values never trigger 421 or 403.
 - The endpoint is authless by design. It has no hosted LLM, `RB_GLOBAL_LLM_SPEND_CAP=0`, no real
   money and no real email. The shared demo world and damage-set rollback defaults are W29 settings.
 
@@ -34,7 +33,7 @@ The go-ahead supplied for this run authorizes these exact settings:
 
 - AWS profile: `rippleback`.
 - Region: `ap-south-1` (Mumbai).
-- Primary: one 4 GB `medium_2_0` instance, about US$24/month.
+- Primary: one 4 GB `medium_2_1` instance, about US$24/month.
 - Firewall: 80 and 443 from anywhere; 22 only from the operator's current public IPv4 `/32`;
   nothing else.
 - Hostname: `rippleback-<ip-dashed>.sslip.io` until a domain decision changes it.
@@ -48,10 +47,11 @@ command before running it.
 
 ## 1. Create and bootstrap the primary
 
-The repository has no configured Git remote in this checkout. The renderer therefore creates a
-small self-contained user-data payload from the committed Caddy and read-only W29 skeleton files.
-It installs Docker, creates `/opt/rippleback/deploy/.env`, installs systemd, and starts the standalone
-skeleton. This is the permitted pre-W29 checkpoint, not a claim that W29's full server has shipped.
+The repository has no configured Git remote in this checkout. The renderer therefore creates a small
+one-time bootstrap that installs a temporary upload server. The source archive is generated locally
+from the merged W29 tree and uploaded over the approved port 80 using a one-time token. The upload
+server disappears before Docker/Caddy starts; the VM keeps only the extracted repository and `.env`.
+No AWS credential or application secret enters the archive.
 
 Find the current public IPv4 for the SSH firewall, without storing it in Git:
 
@@ -61,12 +61,20 @@ $sshIp = (curl.exe -fsS --max-time 10 https://checkip.amazonaws.com).Trim()
 $sshCidr = "$sshIp/32"
 ```
 
-Render the user-data and check its size. The output contains no AWS credential or application secret:
+Generate a one-time token, render the user-data, and create the W29 source archive. Keep the token in
+the current shell only:
 
 ```powershell
+$bytes = New-Object byte[] 24
+$rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+$rng.GetBytes($bytes); $rng.Dispose()
+$env:W30_UPLOAD_TOKEN = ([BitConverter]::ToString($bytes).Replace('-', '').ToLowerInvariant())
 & .\.venv\Scripts\python.exe deploy/prod/aws/render-primary-user-data.py `
-  --output deploy/.w30-primary-user-data.sh
+  --upload-token $env:W30_UPLOAD_TOKEN `
+  --output deploy/.w30-primary-user-data.sh `
+  --archive-output deploy/.w30-w29-source.tar.gz
 (Get-Item deploy/.w30-primary-user-data.sh).Length  # keep below the Lightsail user-data limit
+(Get-Item deploy/.w30-w29-source.tar.gz).Length    # source uploaded after the static IP is attached
 ```
 
 Create only the named primary and static IP:
@@ -76,26 +84,44 @@ $env:AWS_PAGER = ''
 $env:AWS_PROFILE = 'rippleback'
 $env:AWS_REGION = 'ap-south-1'
 $env:LIGHTSAIL_SSH_CIDR = $sshCidr
-$env:AWS_USER_DATA_FILE = (Resolve-Path deploy/.w30-primary-user-data.sh).Path
+$env:AWS_USER_DATA_FILE = ((Resolve-Path deploy/.w30-primary-user-data.sh).Path -replace '\\', '/')
 $env:CONFIRM_LIGHTSAIL_PRIMARY_CREATE = 'YES'
-$null | bash deploy/prod/aws/create-primary.sh
+$gitBash = 'C:\Program Files\Git\bin\bash.exe'
+$null | & $gitBash deploy/prod/aws/create-primary.sh
 ```
 
 The script creates `rippleback-primary`, waits for `running`, creates and attaches
 `rippleback-primary-ip`, closes the default public rule set, and opens only TCP 80, TCP 443 and TCP
 22 from `$sshCidr`. It prints the static IP and the derived hostname. It does not list or modify any
-other resource.
+other resource. Upload the archive immediately after the static IP is attached:
+
+```powershell
+$ip = (aws lightsail get-static-ip --profile rippleback --region ap-south-1 `
+  --static-ip-name rippleback-primary-ip --query 'staticIp.ipAddress' --output text).Trim()
+$uploadUrl = "http://$ip/upload"
+curl.exe --fail-with-body --max-time 120 -X POST `
+  -H "X-Upload-Token: $env:W30_UPLOAD_TOKEN" `
+  --data-binary '@deploy/.w30-w29-source.tar.gz' $uploadUrl
+```
+
+The upload must return HTTP 202. Clear the token and remove both temporary local files after the
+install has started:
+
+```powershell
+Remove-Item Env:W30_UPLOAD_TOKEN
+Remove-Item deploy/.w30-primary-user-data.sh, deploy/.w30-w29-source.tar.gz
+```
 
 The user-data startup does the following on the VM:
 
-1. Installs Docker and the Compose plugin.
-2. Extracts the committed Caddy template, entrypoint and stub ops server under `/opt/rippleback`.
-3. Derives `rippleback-<ip-dashed>.sslip.io` from Lightsail instance metadata and writes a mode-600
-   `deploy/.env` with TLS staging and a zero LLM cap.
-4. Starts `rippleback-primary.service` with a standalone compose file. The ops service has no host
-   port; only Caddy has 80 and 443.
-5. Retries a timer that switches to the production ACME endpoint after the sslip.io name resolves to
-   the VM and `/healthz` responds over HTTPS. The staging marker remains until that check succeeds.
+1. Runs the one-time upload server on port 80, accepting only the generated token and a bounded
+   source archive.
+2. Installs Docker and the Compose plugin, extracts the merged W29 repository, and generates a
+   mode-600 `deploy/.env` with the sslip.io hostname, `RB_OPS_ALLOWED_HOSTS=*`, and LLM cap zero.
+3. Builds `deploy/ops.Dockerfile`, starts W29's four-agent slice with `rippleback-primary.service`,
+   and keeps ops private on `ops_net`; only Caddy has 80 and 443.
+4. Retries a timer that switches the certificate from ACME staging to production after `/healthz`
+   responds over HTTPS.
 
 Inspect only the two named resources:
 
@@ -123,24 +149,37 @@ redirect:
 curl -sS -D - -o /dev/null "http://rippleback-<ip-dashed>.sslip.io/mcp"
 ```
 
-Use the MCP Inspector CLI against the public endpoint, not a local port:
+Use MCP Inspector CLI against the public endpoint, not a local port. Run `tools/list`, then one
+`tools/call` for every returned tool. For tools needing an id, use the value from `list_agents`/the
+action log where available; otherwise use a deliberately missing id and record the clear plain error.
+Do not invoke destructive actions with an unknown id except `reset_demo_data`, which is the approved
+known-state reset.
 
 ```bash
-npx -y @modelcontextprotocol/inspector --cli \
-  https://rippleback-<ip-dashed>.sslip.io/mcp --transport http --method tools/list
-npx -y @modelcontextprotocol/inspector --cli \
-  https://rippleback-<ip-dashed>.sslip.io/mcp --transport http --method tools/call \
-  --tool-name get_system_health
+URL='https://rippleback-<ip-dashed>.sslip.io/mcp'
+npx -y @modelcontextprotocol/inspector --cli "$URL" --transport http --method tools/list
+npx -y @modelcontextprotocol/inspector --cli "$URL" --transport http --method tools/call --tool-name list_agents
+npx -y @modelcontextprotocol/inspector --cli "$URL" --transport http --method tools/call --tool-name get_agent --tool-arg agent_id=missing-agent
+npx -y @modelcontextprotocol/inspector --cli "$URL" --transport http --method tools/call --tool-name get_action_log
+npx -y @modelcontextprotocol/inspector --cli "$URL" --transport http --method tools/call --tool-name get_alerts
+npx -y @modelcontextprotocol/inspector --cli "$URL" --transport http --method tools/call --tool-name get_system_health
+npx -y @modelcontextprotocol/inspector --cli "$URL" --transport http --method tools/call --tool-name get_document --tool-arg doc_id=document:missing
+npx -y @modelcontextprotocol/inspector --cli "$URL" --transport http --method tools/call --tool-name get_task_status --tool-arg task_id=missing-task
+npx -y @modelcontextprotocol/inspector --cli "$URL" --transport http --method tools/call --tool-name get_task_result --tool-arg task_id=missing-task
+npx -y @modelcontextprotocol/inspector --cli "$URL" --transport http --method tools/call --tool-name get_job --tool-arg job_id=job:missing
+npx -y @modelcontextprotocol/inspector --cli "$URL" --transport http --method tools/call --tool-name quarantine_agent --tool-arg agent_id=missing-agent
+npx -y @modelcontextprotocol/inspector --cli "$URL" --transport http --method tools/call --tool-name release_agent --tool-arg agent_id=missing-agent
+npx -y @modelcontextprotocol/inspector --cli "$URL" --transport http --method tools/call --tool-name reset_demo_data
 ```
 
 If the installed Inspector presents different flags, run `npx -y @modelcontextprotocol/inspector --cli --help`
-and use the equivalent URL/transport/method options. Record the exact commands, HTTP status, tool
-list and tool call. There must be no 401, 403, 421 or application 5xx response.
+and use the equivalent URL/transport/method options. Record the exact commands, HTTP status, every
+tool result and the negotiated protocol. There must be no 401, 403, 421 or application 5xx response.
 
-After W29 milestone A is merged, set `RB_OPS_IMAGE` to its image or replace the standalone skeleton
-with the full `deploy/compose.yaml` plus `deploy/prod/compose.yaml` overlay. Keep `RB_HOSTNAME`,
-Caddy ports, persistent certificate volume, authless transport and the zero LLM cap. Re-run all
-external checks before presenting the endpoint.
+The current deployment already builds W29 from `deploy/ops.Dockerfile`. Keep `RB_OPS_IMAGE=rb-ops:local`,
+`RB_OPS_ALLOWED_HOSTS=*`, `RB_OPS_BACKEND=slice`, and the zero LLM cap. When a later W29 image is
+published, set `RB_OPS_IMAGE` to that image and use `docker compose ... pull ops` followed by
+`up -d --no-build ops caddy`. Re-run all external checks before presenting the endpoint.
 
 ## 3. UptimeRobot
 
@@ -159,41 +198,41 @@ Create the monitor yourself. No coding agent logs into UptimeRobot:
 
 ### Update
 
-Take a snapshot before changing the live skeleton. Once W29 is available, render a new user-data
-payload from the merged `main`, then apply the image/compose update through the approved VM handover.
-The current `rippleback-primary.service` is deliberately pinned to the standalone skeleton and has no
-remote Git checkout to pull from.
-
-For the full stack after W29 merges, the normal commands are:
+Take a snapshot before changing the live W29 slice. The VM contains the uploaded merged checkout, so
+an update is performed from the approved workstation handover: render a new W29 archive/user-data,
+upload it through a one-time port-80 token, and restart `rippleback-primary.service`. For an image
+published later, set `RB_OPS_IMAGE` and use:
 
 ```bash
 cd /opt/rippleback
 docker compose --project-name rippleback-prod --env-file deploy/.env \
   -f deploy/compose.yaml -f deploy/prod/compose.yaml config --quiet
 docker compose --project-name rippleback-prod --env-file deploy/.env \
-  -f deploy/compose.yaml -f deploy/prod/compose.yaml up -d --remove-orphans
+  -f deploy/compose.yaml -f deploy/prod/compose.yaml pull ops
+docker compose --project-name rippleback-prod --env-file deploy/.env \
+  -f deploy/compose.yaml -f deploy/prod/compose.yaml up -d --no-build ops caddy
 ```
 
-Never put the AWS profile on the VM. Re-run `/healthz`, Inspector and certificate checks after every
-update.
+Never put the AWS profile on the VM. Re-run `/healthz`, Inspector, every listed tool and certificate
+checks after every update.
 
 ### Reset
 
-Call the `reset_demo_data` MCP tool for the known-state application reset when W29 provides it. The
-current skeleton's reset tool returns a clear read-only result and does not hold business state. An
-infrastructure restart keeps certificate volumes:
+Call the W29 `reset_demo_data` MCP tool for the known-state shared demo. It returns a job id; poll
+`get_job` until complete. The reset does not remove certificate or database volumes. An infrastructure
+restart keeps certificate volumes:
 
 ```bash
 sudo systemctl restart rippleback-primary.service
 ```
 
-Do not remove `caddy_data` during a routine reset. A destructive database reset is not applicable to
-the skeleton and requires a separately verified snapshot after the full stack lands.
+Do not remove `caddy_data` during a routine reset. The scripted slice has no real money, mail or
+hosted LLM state.
 
 ### Rollback
 
-Record the current image, logs and snapshot before changing it. Restore the previous committed user
-data or W29 image through the approved VM handover, then restart `rippleback-primary.service` and
+Record the current image, logs and snapshot before changing it. Restore the previous uploaded W29
+archive through the approved workstation handover, then restart `rippleback-primary.service` and
 re-run health, Inspector and certificate checks. Do not use AWS credentials on the VM.
 
 ## 5. Snapshot recovery rehearsal
