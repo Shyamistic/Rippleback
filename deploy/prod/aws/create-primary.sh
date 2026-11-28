@@ -5,6 +5,7 @@ region="${AWS_REGION:-ap-south-1}"
 profile="${AWS_PROFILE:-rippleback}"
 instance_name="${LIGHTSAIL_INSTANCE_NAME:-rippleback-primary}"
 static_ip_name="${LIGHTSAIL_STATIC_IP_NAME:-rippleback-primary-ip}"
+key_pair_name="${LIGHTSAIL_KEY_PAIR_NAME:-rippleback-primary-key}"
 zone="${LIGHTSAIL_ZONE:-ap-south-1a}"
 bundle_id="${LIGHTSAIL_BUNDLE_ID:-medium_2_1}"
 user_data_file="${AWS_USER_DATA_FILE:-}"
@@ -14,7 +15,7 @@ if [[ "$region" != "ap-south-1" || "$profile" != "rippleback" ]]; then
     echo "This script is restricted to profile rippleback in ap-south-1." >&2
     exit 2
 fi
-if [[ "$instance_name" != rippleback-* || "$static_ip_name" != rippleback-* ]]; then
+if [[ "$instance_name" != rippleback-* || "$static_ip_name" != rippleback-* || "$key_pair_name" != rippleback-* ]]; then
     echo "Resource names must start with rippleback-." >&2
     exit 3
 fi
@@ -51,6 +52,10 @@ if aws_lightsail get-static-ip --static-ip-name "$static_ip_name" >/dev/null 2>&
     echo "Static IP $static_ip_name already exists; refusing to modify it." >&2
     exit 9
 fi
+if ! aws_lightsail get-key-pair --key-pair-name "$key_pair_name" >/dev/null 2>&1; then
+    echo "Import the local public key as $key_pair_name before creating the primary." >&2
+    exit 10
+fi
 
 user_data="$(cat "$user_data_file")"
 aws_lightsail create-instances \
@@ -58,6 +63,7 @@ aws_lightsail create-instances \
     --availability-zone "$zone" \
     --blueprint-id ubuntu_24_04 \
     --bundle-id "$bundle_id" \
+    --key-pair-name "$key_pair_name" \
     --user-data "$user_data" \
     --cli-binary-format raw-in-base64-out
 
