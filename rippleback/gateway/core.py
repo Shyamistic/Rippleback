@@ -24,6 +24,7 @@ import anyio.to_thread
 import mcp_types as types
 
 from . import events
+from .approvals import Approvals
 from .canonical import json_hash, sha256_hex
 from .errors import ErrorCode, error_result
 from .events import DocumentStore, EventRefLike, LedgerWriter, PendingEvent
@@ -98,6 +99,7 @@ class GatewayCore:
         self.commit_lock = anyio.Lock()
         self.tasks = TaskRegistry(ids)
         self.intake = SealedIntake()
+        self.approvals = Approvals(self)
         self.latency = LatencyWindow()
         self.agents: dict[str, AgentInfo] = {}
         self.timer = timer
@@ -111,6 +113,10 @@ class GatewayCore:
 
     def mint(self, prefix: str) -> str:
         return self._ids.next(prefix)
+
+    def now_ts(self) -> str:
+        """The `ts` the next appended group gets (read from the injectable clock)."""
+        return rfc3339(self._clock.now())
 
     @asynccontextmanager
     async def running(self) -> AsyncIterator[GatewayCore]:
@@ -309,11 +315,14 @@ class GatewayCore:
 
     # ----- ledger and boundary -----------------------------------------------------------------
 
-    async def append_locked(self, pending: Sequence[PendingEvent]) -> Sequence[EventRefLike]:
-        """Append one group of events. The caller holds `commit_lock`."""
+    async def append_locked(
+        self, pending: Sequence[PendingEvent], ts: str | None = None
+    ) -> Sequence[EventRefLike]:
+        """Append one group of events, all stamped `ts` (default: now). The caller holds
+        `commit_lock`."""
         if not self._ledger_ok:
             raise LedgerUnavailable("the ledger is unavailable")
-        ts = rfc3339(self._clock.now())
+        ts = ts or self.now_ts()
         bodies = [event.body(ts) for event in pending]
         try:
             if self._ledger_blocking:

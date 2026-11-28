@@ -220,6 +220,31 @@ def config_change(
     return payload
 
 
+ApprovalDecision = Literal["granted", "refused"]
+ApprovalScope = Literal["plan", "open_item"]
+
+
+def approval(
+    *,
+    approval_id: str,
+    incident_id: str,
+    decision: ApprovalDecision,
+    scope: ApprovalScope,
+    target: str | None,
+    approved_by: str,
+    damage_set_hash: str,
+) -> dict[str, Any]:
+    return {
+        "approval_id": approval_id,
+        "incident_id": incident_id,
+        "decision": decision,
+        "scope": scope,
+        "target": target,
+        "approved_by": approved_by,
+        "damage_set_hash": damage_set_hash,
+    }
+
+
 BypassOutcome = Literal["unreachable", "refused", "denied", "rejected_token"]
 
 

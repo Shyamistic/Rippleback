@@ -20,7 +20,7 @@ from starlette.responses import JSONResponse
 from starlette.routing import Route
 from starlette.types import Receive, Scope, Send
 
-from . import action_log
+from . import action_log, control_incidents
 from .core import GatewayCore
 from .net import BadRequest, NetPolicy, SourceResolver, bearer, read_json, send_json
 from .registry import EffectClass, Risk, ToolClass
@@ -98,7 +98,7 @@ class ControlAPI:
             ),
             Route(
                 f"{PREFIX}/incidents/{{incident_id}}/approve",
-                self._post(self.not_yet("W08")),
+                self._post(self.approve),
                 methods=["POST"],
             ),
             Route(
@@ -345,6 +345,9 @@ class ControlAPI:
             "tools_hash": change.tools_hash,
             "model_id": change.model_id,
         }
+
+    async def approve(self, request: Request, body: dict[str, Any]) -> Outcome:
+        return await control_incidents.approve(self.core, request.path_params["incident_id"], body)
 
     def not_yet(self, owner: str) -> Callable[[Request, dict[str, Any]], Awaitable[Outcome]]:
         async def handler(request: Request, body: dict[str, Any]) -> Outcome:

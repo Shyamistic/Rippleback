@@ -234,7 +234,6 @@ def test_repair_actions_are_documented_stubs() -> None:
         async with http_rig() as r, r.control_client() as control:
             for path in (
                 "/control/v1/agents/matcher-1/rollback",
-                "/control/v1/incidents/inc-1/approve",
                 "/control/v1/incidents/inc-1/execute",
             ):
                 response = await control.post(path, json={})
