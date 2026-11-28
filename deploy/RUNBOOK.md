@@ -10,7 +10,7 @@ temporary restore test provide the recovery rehearsal instead.
 - Use only the named AWS CLI profile `rippleback`, only region `ap-south-1`, and only Lightsail
   resources whose names start with `rippleback-`. Do not use IAM, S3, EC2, Route 53, billing,
   budgets, Organizations or another region. Never put AWS credentials on the VM.
-- The primary uses the 4 GB `medium_2_0` Lightsail bundle. The expected instance price is about
+- The primary uses the 4 GB `medium_2_1` Lightsail bundle. The expected instance price is about
   **US$24/month**, with the current credit window covering approximately US$10 through 9 Dec. Confirm
   the current estimate before creation. Snapshots and transfer are extra.
 - The public hostname is derived from the attached static IP: `rippleback-<ip-dashed>.sslip.io`.

@@ -6,7 +6,7 @@ profile="${AWS_PROFILE:-rippleback}"
 instance_name="${LIGHTSAIL_INSTANCE_NAME:-rippleback-primary}"
 static_ip_name="${LIGHTSAIL_STATIC_IP_NAME:-rippleback-primary-ip}"
 zone="${LIGHTSAIL_ZONE:-ap-south-1a}"
-bundle_id="${LIGHTSAIL_BUNDLE_ID:-medium_2_0}"
+bundle_id="${LIGHTSAIL_BUNDLE_ID:-medium_2_1}"
 user_data_file="${AWS_USER_DATA_FILE:-}"
 ssh_cidr="${LIGHTSAIL_SSH_CIDR:-}"
 
@@ -18,8 +18,8 @@ if [[ "$instance_name" != rippleback-* || "$static_ip_name" != rippleback-* ]]; 
     echo "Resource names must start with rippleback-." >&2
     exit 3
 fi
-if [[ "$bundle_id" != medium_2_0 ]]; then
-    echo "This primary deployment requires the 4 GB Lightsail bundle medium_2_0." >&2
+if [[ "$bundle_id" != medium_2_1 ]]; then
+    echo "This primary deployment requires the 4 GB Lightsail bundle medium_2_1." >&2
     exit 4
 fi
 if [[ -z "$user_data_file" || ! -f "$user_data_file" ]]; then
