@@ -52,7 +52,7 @@ if aws_lightsail get-static-ip --static-ip-name "$static_ip_name" >/dev/null 2>&
     exit 9
 fi
 
-user_data="$(cat "$user_data_file")"
+user_data="$(base64 -w 0 "$user_data_file")"
 aws_lightsail create-instances \
     --instance-names "$instance_name" \
     --availability-zone "$zone" \
