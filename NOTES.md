@@ -299,7 +299,7 @@ report holds.
 
 ## W11 ï¿½ harness v1 and rb-check
 ## W11 Ã¹ harness v1 and rb-check
-## W11 — harness v1 and rb-check
+## W11 ï¿½ harness v1 and rb-check
 
 **Built.** Added schema-validated manifest loading with an explicit reveal step for sealed ground-truth labels; a reproducible fault specification and injection API under `harness/faults/`; synthetic F01 carriers adapted from the D01 source patterns; and runtime-safe external operations `inject_fault`, `upload_document`, `send_inbound_email`, `set_agent_config`, `register_tool` and `list_fault_library`. The public library lists only the four W11 dev families (F01, F05, F06 and F13) and never returns held-out labels. Added a W05 fake-gateway runner for those families, typed run artifacts, scorer metrics for repair recall, healthy retention, identify/contain stopwatch values and the remaining plan metrics, and the `rb-check` CLI for SEED's two bundle checks. The metrics schema and `rb-check` entry point are packaged; raw D01 corpora were copied to ignored `data/raw/` for local payload work.
 
@@ -500,7 +500,7 @@ Implemented fault-free scripted twins with stable final-state/effect comparison,
 Implemented the versioned store server with base-version conflict checks, tombstone deletes, provenance metadata, predicate reads, content-oblivious FIFO queue claims, document and memory tools, replay helper, and MCP adapter. Verification: .\make.ps1 setup; .\make.ps1 check passed (331 tests, 7 skipped).
 ## X12 - E4-X exhaustive checker
 Implemented deterministic quick/full E4-X enumeration under paper/e4x/, with brute-force commission behaviour checks, revision-1 omission/create teeth witnesses, exact engine versus rb-verify attribution comparison, JSON results and citation summary. Quick bound: 9 logs and 52 behaviours in 0.003 seconds; full bound and measured runtime are recorded in paper/results/e4x.json. make check runs quick mode; make e4x runs full mode. Verification: make.ps1 setup; make.ps1 check; full E4-X run.
-## W10c – verifier acceptance completion
+## W10c ï¿½ verifier acceptance completion
 Implemented D00-56 forward-reference rejection, pinned witness generation in the honest test builder, revision-2 mutation coverage, record-key partition enforcement, and repair-key validation. Verifier checks: ruff, format, mypy --strict, pytest (19 passed). Root make.ps1 check still reports the pre-existing ModuleNotFoundError: tests.baselines in 	ests/integration/test_baseline_cascade.py.
 
 Root make.ps1 check was rerun on the W10c worktree: 331 passed, 7 skipped; the earlier W10b baseline-import blocker is resolved on current main.
@@ -626,3 +626,64 @@ runs behind the gateway, and build the app with transport security that allows i
 The alternative is a gateway that also reads a block embedded in a trusted server's payload and
 rebuilds write events from the call's arguments, which copies store semantics into the gateway.
 Until this is settled the compose file keeps the fake store as `store`.
+
+## W14 â€” monitor v1
+
+**Built.** `rippleback/monitor/`: `Monitor`, the gateway's `PolicyHook` (`start`, `pre`, `post`),
+over detectors with `observe(Observation) -> list[Signal]`, `Fusion.decide(signals) -> AlertAction`
+and `RootRanker.rank(alert) -> list[RootCandidate]`. Hard rules (pre-commit): role scope by tool
+and by written table for the four W05 roles; a single-payment cap and a per-agent daily cap; a
+payment to a bank account changed in the run needs a second-source confirmation by another agent
+(a record in `vendor_bank_account_confirmation` naming the account) and a cool-off (default 1 h);
+payment within invoice, PO and goods receipt; payee equals the approved account and the vendor
+master's account at approval; no second payment and no second invoice for one (vendor, invoice
+number); a report equals a balanced ledger. Canaries: `canary_records(seed)` makes trap vendor and
+account pairs; a key lookup, write, create or payment naming one is hard, a query returning one is
+soft. Scanner carriers: white, tiny, hidden and off-page text (inline styles and stylesheet
+classes), HTML comments, alt/title/aria-label and Markdown alt text, zero-width, Unicode tag
+(decoded) and bidi characters, instruction-like phrasing in data fields. Results are scanned once
+per content hash; content an agent is about to write or send is scanned before the call.
+Read-then-deviate: a task with a flagged input whose output is a new tool or table for its role, a
+bank-detail write, a new payee, an amount off its invoice or 3x the role's median, or a new
+recipient. Fusion: hard or two detectors quarantine, one detector holds the action, on a read soft
+signals only flag (`action: none`). Every decision with a signal carries one `alert` payload with
+ranked roots; quarantine opens `incident-w14-NNNN`. The refusal reason the agent sees names the
+alert id, not the detector.
+
+**Gateway change (small, listed).** `Decision.alerts` (combined in order by `combine`) and
+`CallView.config_version`; `pipeline._commit` appends each alert payload as an `alert` event after
+the call's `tool_result`, in the same group. Test: `tests/gateway/test_gateway_alerts.py`.
+
+**Verified.** `.\make.ps1 check` after rebasing on main b9bba32: 541 passed, 2 skipped. One unit test per scanner carrier, plus
+look-alikes that must not fire (white on a dark background, empty hidden spans, short comments,
+Devanagari ZWJ, a BOM, a logo alt) and every clean G1 document and record. Rule, canary, fusion,
+ranking and hook tests. In the W03 rig a canary read is quarantined, the agent suspended and the
+`alert` event validates against the schema. Acceptance: two clean 200-invoice G1 runs (800
+scripted W05 tasks each; seed 20261209 primed with the workload as reference data and with
+canaries seeded, seed 7 unprimed), every call through `pre` and `post`: zero alerts, every decision
+allow, invariants pass. The same harness alarms on a canary probe and on a hidden span the test
+makes itself. The fault families were not read or run; F01, F05 and F06 detection is the
+orchestrator's separate check.
+
+**Known limits.**
+
+1. The clean runs drive the W05 agents in process against the W05 fake gateway, building the call
+   and result views the real gateway would pass (tools.md section 8 events). The real gateway
+   cannot serve the W02 store yet (W03 NOTES: the store's metadata is inside the JSON text).
+2. The monitor sees only what passes the hook. A bank-detail change made outside agent calls is
+   caught when an agent reads the changed record, against the baseline from `Monitor.prime()` or
+   the first read of that key; with no prime and no earlier read it is not caught by the rule.
+   The PO/receipt cap and the vendor-master check need those records primed or read earlier.
+   Nothing calls `prime()` in the gateway yet; W16/W02 should load the vendor master at start.
+3. The second-source confirmation table is a monitor convention, not a contract; W16's vendor
+   master must write it, or the rule needs a decision.
+4. Roles without a scope entry (the W16 roles) are not scope-checked. Spend and rate anomalies and
+   context hygiene (plan 3.5 signals 5 and 6) are W18's. Freeze and halt are never requested.
+5. Incidents are minted per agent by the monitor and never closed; W07 should own them.
+6. A task with a flagged input has every later output held, including `queue.complete`, so a
+   scanner false positive stalls that invoice until an operator releases it.
+
+**What the next items need to know.** Build the gateway with `policy=Monitor(config, clock=clock)`
+(chain it with the fence through `PolicyChain`). `Monitor.alerts` holds the alerts in order;
+`RootRanker.select()` returns the top candidate only when it carries a hard signal, a scanner hit
+or a changed configuration. Signal subjects are object refs, so the closure can take them as roots.
