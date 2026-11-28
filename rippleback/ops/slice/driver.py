@@ -22,12 +22,13 @@ from agents.approver import ApproverAgent
 from agents.matcher import MatcherAgent
 from agents.payments import PaymentsAgent
 from agents.reconciler_reporter import ReconcilerReporterAgent
-from agents.runtime import AgentRuntime, GatewayConnection, GatewayToolError
+from agents.runtime import GatewayConnection, GatewayToolError
 from agents.runtime.runner import ScriptedAgent
 
 from ..clock import Clock, rfc3339
 from ..envelope import JsonObject
 from .recorder import Caller, RecordingGateway, plain_code, safe
+from .session import run_agent
 
 logger = logging.getLogger("rippleback.ops.slice")
 
@@ -83,7 +84,7 @@ class SliceDriver:
         clock: Clock,
     ) -> None:
         self._gateway = gateway
-        self._runtime = AgentRuntime(connection)
+        self._connection = connection
         self._clock = clock
         self.invoice_keys = invoice_keys
         self.state = PipelineState()
@@ -188,8 +189,8 @@ class SliceDriver:
         status, code = "ok", None
         try:
             with anyio.fail_after(TASK_TIMEOUT_S):
-                execution = await self._runtime.run_task(task_id, agent_id, make_agent())
-            record.outputs = {key: _output(value) for key, value in execution.result.items()}
+                result = await run_agent(self._connection, task_id, agent_id, make_agent())
+            record.outputs = {key: _output(value) for key, value in result.items()}
         except GatewayToolError as error:
             status, code = "error", plain_code(error.code)
         except TimeoutError:
