@@ -24,7 +24,7 @@ CREATE TABLE IF NOT EXISTS public.events (
         'task_start', 'task_end', 'tool_call', 'tool_result', 'read', 'predicate_read',
         'write', 'msg_send', 'msg_deliver', 'effect_submit', 'effect_release',
         'effect_compensate', 'spawn', 'alert', 'fence', 'repair_step', 'bypass_attempt',
-        'config_change'
+        'config_change', 'approval'
     )),
     epoch INTEGER NOT NULL DEFAULT 0 CHECK (epoch >= 0),
     payload JSONB NOT NULL,

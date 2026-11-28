@@ -137,3 +137,26 @@ def test_task_start_and_end_kinds_are_stored(pg_ledger: PostgresLedger) -> None:
 
     assert report.valid
     assert [event["kind"] for event in pg_ledger.events()] == ["task_start", "task_end"]
+
+
+def test_approval_kind_is_stored(pg_ledger: PostgresLedger) -> None:
+    pg_ledger.append(
+        EventIn(
+            ts="2026-11-27T09:00:02Z",
+            kind="approval",
+            payload={
+                "approval_id": "ap_1",
+                "incident_id": "inc_1",
+                "decision": "granted",
+                "scope": "plan",
+                "target": None,
+                "approved_by": "operator",
+                "damage_set_hash": "0" * 64,
+            },
+        )
+    )
+
+    report = pg_ledger.verify_chain()
+
+    assert report.valid
+    assert pg_ledger.events()[0]["kind"] == "approval"

@@ -338,5 +338,10 @@ deploy/ledger-test.compose.yaml down` after testing.
 - W10 should recompute hashes with RFC 8785, not `json.dumps(sort_keys=True)`, because event 7's
   numeric score is the frozen non-integer test. The independent verifier must not import this
   package.
+
+## W01 follow-up after C01
+
+C01 added the `approval` event kind after the initial implementation. The DDL and PostgreSQL
+acceptance test were updated to include and verify `approval`; no frozen contract file was changed.
 - The final rebased-and-merged W01 tip before this report commit was `c887636`; the report commit
   itself is recorded separately below in the final workflow message.

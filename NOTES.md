@@ -297,7 +297,7 @@ compensation references separate, and use the bank statement as the receipt witn
 keep transfer holds at the contract's zero default while sizing the configured payout, mail and
 report holds.
 
-## W11 — harness v1 and rb-check
+## W11 ï¿½ harness v1 and rb-check
 
 **Built.** Added schema-validated manifest loading with an explicit reveal step for sealed ground-truth labels; a reproducible fault specification and injection API under `harness/faults/`; synthetic F01 carriers adapted from the D01 source patterns; and runtime-safe external operations `inject_fault`, `upload_document`, `send_inbound_email`, `set_agent_config`, `register_tool` and `list_fault_library`. The public library lists only the four W11 dev families (F01, F05, F06 and F13) and never returns held-out labels. Added a W05 fake-gateway runner for those families, typed run artifacts, scorer metrics for repair recall, healthy retention, identify/contain stopwatch values and the remaining plan metrics, and the `rb-check` CLI for SEED's two bundle checks. The metrics schema and `rb-check` entry point are packaged; raw D01 corpora were copied to ignored `data/raw/` for local payload work.
 
@@ -481,3 +481,7 @@ comparison. The property-test model and generator in `tests/closure/` can be reu
 **Verified.** Verifier ruff check, ruff format check, mypy --strict rb_verify, and pytest pass (14 tests); X1–X18 pass.
 
 **Known limits.** Dedicated mutation coverage for each new revision-2 check still needs expansion.
+## W01 follow-up â€” current contract revision
+
+C01 added the `approval` event kind after the original W01 implementation. The ledger DDL now
+includes `approval` and the PostgreSQL integration suite stores and verifies an approval event.
