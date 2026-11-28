@@ -52,12 +52,13 @@ if aws_lightsail get-static-ip --static-ip-name "$static_ip_name" >/dev/null 2>&
     exit 9
 fi
 
+user_data="$(cat "$user_data_file")"
 aws_lightsail create-instances \
     --instance-names "$instance_name" \
     --availability-zone "$zone" \
     --blueprint-id ubuntu_24_04 \
     --bundle-id "$bundle_id" \
-    --user-data "file://$user_data_file"
+    --user-data "$user_data"
 
 for _ in $(seq 1 60); do
     state="$(aws_lightsail get-instance --instance-name "$instance_name" --query 'instance.state.name' --output text 2>/dev/null || true)"
