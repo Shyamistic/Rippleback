@@ -1,14 +1,16 @@
 # Rippleback deployment skeleton (W00).
 #
-# Three networks, and that is the point of this file:
+# Four networks, and that is the point of this file:
 #   agent_net   agents and the gateway. internal, so no agent has internet access.
 #   data_net    the gateway and the stateful services. internal, and no agent joins it.
 #   egress_net  the gateway only, for the LLM provider.
+#   ops_net     the public ops MCP endpoint (W29), the gateway's control API, and in production
+#               the TLS front (W30). internal, and no agent joins it.
 #
 # The gateway is the only service on more than one network, which is what makes it the single
-# mediation point assumption A1 needs. From the agent container, `postgres` does not resolve and
-# cannot be connected to: Docker's embedded DNS only answers for services that share a network.
-# deploy/README.md has the exact commands for that check.
+# mediation point assumption A1 needs. From the agent container, `postgres` and `ops` do not
+# resolve and cannot be connected to: Docker's embedded DNS only answers for services that share
+# a network. deploy/README.md has the exact commands for that check.
 #
 # Credentials come from the environment (see deploy/.env.example). Nothing in this repository
 # contains a password.
@@ -21,6 +23,8 @@ networks:
   data_net:
     internal: true
   egress_net: {}
+  ops_net:
+    internal: true
 
 volumes:
   pgdata:
@@ -78,7 +82,8 @@ services:
     # Stub until W03. Stock image, no build, no credentials baked in.
     image: python:3.13-slim
     container_name: rb-gateway
-    networks: [agent_net, data_net, egress_net]
+    # ops_net carries only the control API the ops endpoint calls (addendum section 5.1, W03).
+    networks: [agent_net, data_net, egress_net, ops_net]
     depends_on:
       postgres:
         condition: service_healthy
@@ -127,4 +132,41 @@ services:
     read_only: true
     tmpfs:
       - /tmp
+    restart: unless-stopped
+
+  ops:
+    # W29: the public ops MCP endpoint SEED's assistant connects to (contracts/ops_mcp.md). It is
+    # on ops_net only, so no agent can reach it and it reaches nothing but the gateway's control
+    # API. It publishes no host port: ops_net is internal, and the only way in is the TLS front
+    # (W30, Caddy), which joins ops_net and a public network. With RB_OPS_BACKEND=slice (the
+    # default) it runs the four-agent demo slice in-process and needs no other service.
+    build:
+      context: ..
+      dockerfile: deploy/ops.Dockerfile
+    image: ${RB_OPS_IMAGE:-rb-ops:local}
+    networks: [ops_net]
+    environment:
+      RB_OPS_HOST: 0.0.0.0
+      RB_OPS_PORT: ${RB_OPS_PORT:-8000}
+      RB_OPS_ALLOWED_HOSTS: ${RB_OPS_ALLOWED_HOSTS:-*}
+      RB_OPS_BACKEND: ${RB_OPS_BACKEND:-slice}
+      RB_GATEWAY_CONTROL_URL: ${RB_GATEWAY_CONTROL_URL:-http://gateway:8080}
+      RB_OPS_DISABLED_TOOLS: ${RB_OPS_DISABLED_TOOLS:-}
+      RB_GLOBAL_LLM_SPEND_CAP: ${RB_GLOBAL_LLM_SPEND_CAP:-0}
+      RB_GLOBAL_LLM_SPEND_CURRENCY: ${RB_GLOBAL_LLM_SPEND_CURRENCY:-USD}
+      RB_OPS_SLICE_INTERVAL_S: ${RB_OPS_SLICE_INTERVAL_S:-20}
+      RB_OPS_LOG_LEVEL: ${RB_OPS_LOG_LEVEL:-INFO}
+    read_only: true
+    tmpfs:
+      - /tmp
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:' + os.environ['RB_OPS_PORT'] + '/healthz', timeout=2)"
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 20s
     restart: unless-stopped
