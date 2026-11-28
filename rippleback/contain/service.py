@@ -9,12 +9,13 @@ Operations are idempotent: repeating one returns the current state and changes n
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from rippleback.closure import ObjRef
 from rippleback.gateway.errors import ErrorCode
+from rippleback.gateway.events import EventRefLike
 from rippleback.gateway.policy import Decision
 
 from .fence import Fence, FenceManager, VersionTable
@@ -127,8 +128,11 @@ class Containment:
                 )
         return Decision()
 
-    async def after_append(self) -> None:
+    async def after_append(
+        self, bodies: Sequence[Mapping[str, object]], refs: Sequence[EventRefLike]
+    ) -> None:
         """Called by the gateway after every append, under the commit lock."""
+        self.fences.record(bodies, refs)
         await self.fences.after_append()
 
     # ----- the ladder --------------------------------------------------------------------------

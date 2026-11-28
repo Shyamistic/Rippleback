@@ -378,7 +378,7 @@ class GatewayCore:
             logger.critical("ledger append failed; refusing calls", extra={"events": bodies})
             raise LedgerUnavailable(str(exc)) from exc
         self._appended.append((time.monotonic(), len(bodies)))
-        await self.containment.after_append()
+        await self.containment.after_append(bodies, refs)
         return refs
 
     async def record_bypass(

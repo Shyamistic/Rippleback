@@ -18,7 +18,7 @@ C grows in two ways while the fence stands:
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
@@ -26,12 +26,15 @@ from rippleback.closure import (
     ClosureView,
     DamageSet,
     InMemoryLedgerView,
+    LedgerEvent,
+    MalformedEventError,
     ObjRef,
     VersionMeta,
     closure,
     damage_set_hash,
+    parse_event,
 )
-from rippleback.gateway.events import PendingEvent
+from rippleback.gateway.events import EventRefLike, PendingEvent
 
 from .taint import TaintIndex
 
@@ -101,6 +104,7 @@ class FenceManager:
         self._versions = versions
         self.fences: dict[str, Fence] = {}
         self._flushing = False
+        self._parsed: list[LedgerEvent] = []  # the log as the closure reads it, seq 1 onward
 
     def open_fences(self) -> list[Fence]:
         return [fence for fence in self.fences.values() if fence.open]
@@ -224,10 +228,33 @@ class FenceManager:
 
     # ----- helpers -----------------------------------------------------------------------------
 
+    def record(self, bodies: Sequence[Mapping[str, object]], refs: Sequence[EventRefLike]) -> None:
+        """Parse each appended event once, so an install does not re-read and re-parse the log.
+
+        Events appended by anything other than this gateway leave a gap that `_events` fills from
+        the ledger at the next install.
+        """
+        for body, ref in zip(bodies, refs, strict=True):
+            if ref.seq != len(self._parsed) + 1:
+                return
+            try:
+                self._parsed.append(parse_event({**body, "seq": ref.seq}))
+            except MalformedEventError:
+                logger.error(
+                    "unparsable event; the next install re-reads it", extra={"seq": ref.seq}
+                )
+                return
+
+    def _events(self, cutoff: int) -> list[LedgerEvent]:
+        missing = cutoff - len(self._parsed)
+        if missing > 0:
+            for body in self._core.ledger.events(len(self._parsed) + 1, cutoff):
+                self._parsed.append(parse_event(body))
+        return self._parsed[:cutoff]
+
     def _view(self, cutoff: int, epoch: int | None) -> InMemoryLedgerView:
-        bodies = self._core.ledger.events(1, cutoff)
         versions = list(self._versions()) if self._versions else []
-        return InMemoryLedgerView.from_bodies(bodies, versions=versions, below_epoch=epoch)
+        return InMemoryLedgerView(self._events(cutoff), versions=versions, below_epoch=epoch)
 
     async def _append(
         self, fence: Fence, operation: str, cutoff: int | None, added: list[ObjRef] | None
