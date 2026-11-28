@@ -323,3 +323,36 @@ campaign runner, which writes JSON outputs for X16.
 uses `ceil(log(.05)/log(.99)) = 299`; exact McNemar `(10, 2)` is `0.03857421875`, or `0.0386` rounded.
 The hand table has kappa `0.6`. `.\make.ps1 check` passes with 36 tests and the synthetic runner completes
 without network access.
+## C01 — contract revision 2
+
+**Built.** Revision 2 of the contracts, approved by the owners through the orchestrator, recorded as
+decisions D00-32 to D00-55 and in the new `contracts/CHANGELOG.md` (which lists what each affected
+item must do). `closure_spec.md`: soundness over the commission-fault class (A10), minimality at the
+view's granularity, fault-only by tainted spawn, the base-version edge, R4(b) for creates and
+deletes, R5 (task roots and the repair-time extension), the epoch-scoped view and the version table
+for pre-existing roots, vectors X11 to X18. `tools.md`: the fence (section 10), `derived_from` on
+error results, FIFO claims (A9′), repair keys with a per-task ordinal, covering-latency hold
+windows, stateful tools, required currency and the bank transfer shapes. `events.schema.json`: the
+`approval` kind, `cutoff_seq`, `restored_from`, redo `from_seq` and the `extend` step.
+`receipt.schema.json`: `repair_epoch`, `soundness`, checkpoint `gateway_id`, covering points, twin
+tolerance. `bundle.md`: witness trust root, check 8's criterion and tolerance, invariant evaluation
+rules, new codes. New `invariants.schema.json`. `strategy.md`: `RepairContext.redo(specs)`,
+`extend`, footprints, approvals. `console_api.md`: `/approve` returns the approval event.
+
+**Code touched.** Console fake and test (approval event); `rippleback/effects/` (currency required,
+no USD default, with tests); W05's invariant evaluator (integer sums; wrong-typed values fail
+instead of raising), which `tests/test_contracts.py` now runs against twelve vectors.
+
+**Verified.** `.\make.ps1 check` before every commit (40 tests at the end); console `npm run test`
+and `typecheck`; `regen_event_hashes.py --check`; all 18 closure vectors against a throwaway
+reference implementation. Read-only probes: the current `rb-verify` still passes its acceptance and
+mutation tests on the new fixtures but fails vectors X11, X12, X14, X17 and X18; W06's in-progress
+engine passes X1 to X16.
+
+**Known limits.** The event fixture's head hash is now `3b180144…` (17 events): W01, W10 and the
+console must load it, not hard-code it. The verifier is not updated here (`verify/` untouched by
+rule). The bank's statement export still lacks the per-entry `idempotency_key` and `refund_of` that
+check 6 needs. W05's fake gateway keeps deleted records as empty rows, which the invariant row
+model excludes; it only matters if a fake run deletes.
+
+**What the next items need to know.** Read `contracts/CHANGELOG.md` first; it has one row per item.
