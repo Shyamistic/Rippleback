@@ -28,6 +28,11 @@
       "required": ["from_seq", "to_seq"],
       "additionalProperties": false
     },
+    "repair_epoch": {
+      "description": "The epoch of this repair's events (events.schema.json). Check 3 recomputes the closure over the events in log_range whose epoch is below repair_epoch (closure_spec.md section 2), and every entry of tasks has this epoch.",
+      "type": "integer",
+      "minimum": 1
+    },
     "chain": {
       "description": "Check 1. genesis_prev_hash is the prev_hash of the event at from_seq, so the chain can be walked without the whole log.",
       "type": "object",
@@ -41,12 +46,13 @@
       "additionalProperties": false
     },
     "witness_checkpoints": {
-      "description": "Check 1. Head hashes mirrored to a witness on a second cloud every 60 s. An empty array means no witness was configured, which rb-verify reports as a warning, not a pass.",
+      "description": "Check 1. Head hashes mirrored to a witness on a second cloud every 60 s. An empty array means no witness was configured, which rb-verify reports as a warning, not a pass. Each item is exactly the object of one line of witness/checkpoints.jsonl: gateway_id equals the receipt's gateway_id, and signature is the witness's Ed25519 signature over the JCS encoding of the object without signature. The witness key is trusted only when it equals the key pinned out of band with rb-verify --witness-pubkey, and it must differ from the receipt signing key (bundle.md section 6).",
       "type": "array",
       "items": {
         "type": "object",
         "properties": {
           "checkpoint_id": { "$ref": "#/$defs/identifier" },
+          "gateway_id": { "type": "string", "minLength": 1 },
           "seq": { "type": "integer", "minimum": 1 },
           "head_hash": { "$ref": "#/$defs/sha256_hex" },
           "observed_at": { "type": "string", "format": "date-time" },
@@ -55,6 +61,7 @@
         },
         "required": [
           "checkpoint_id",
+          "gateway_id",
           "seq",
           "head_hash",
           "observed_at",
@@ -65,14 +72,14 @@
       }
     },
     "roots": {
-      "description": "The root set the closure was computed from, with the evidence that named each one.",
+      "description": "The root set the closure was computed from, with the evidence that named each one. named_by repair_extension marks a task root added by rule R5(b) after a redone task's footprint changed (closure_spec.md section 5.1); named_at_seq is then the seq of its repair_step extend event.",
       "type": "array",
       "minItems": 1,
       "items": {
         "type": "object",
         "properties": {
           "ref": { "$ref": "#/$defs/obj_ref" },
-          "named_by": { "enum": ["detector", "operator", "audit"] },
+          "named_by": { "enum": ["detector", "operator", "audit", "repair_extension"] },
           "named_at_seq": { "type": "integer", "minimum": 1 },
           "evidence": {
             "type": "array",
@@ -94,7 +101,7 @@
       }
     },
     "damage_set": {
-      "description": "Check 3. Every member carries the rule and the edge that put it there, exactly as contracts/closure_spec.md section 6 defines. damage_set_hash lets a verifier compare sets in one comparison.",
+      "description": "Check 3. Every member carries the rule and the edge that put it there, exactly as contracts/closure_spec.md section 6 defines. No member is attributed to R5: task roots, including those R5(b) adds, are R1. damage_set_hash lets a verifier compare sets in one comparison.",
       "type": "object",
       "properties": {
         "damage_set_hash": { "$ref": "#/$defs/sha256_hex" },
@@ -130,8 +137,31 @@
       "required": ["damage_set_hash", "members"],
       "additionalProperties": false
     },
+    "soundness": {
+      "description": "Check 3. What the damage set claims (closure_spec.md section 1). class commission: sound over the commission-fault class under A1, A2, A4, A5, A6 and A10, and minimal at the granularity of the view. class unclaimed: some unmediated_channels entry has observed true (an unmediated channel or an unwrapped stateful tool), so the receipt makes no soundness claim. r5_fired says whether the repair-time extension, rule R5(b), added roots; r5_added_roots is exactly the set of roots with named_by repair_extension; r5_rounds is the largest round of the repair_step extend events, 0 when there are none.",
+      "type": "object",
+      "properties": {
+        "class": { "enum": ["commission", "unclaimed"] },
+        "r5_fired": { "type": "boolean" },
+        "r5_rounds": { "type": "integer", "minimum": 0 },
+        "r5_added_roots": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/task_ref" },
+          "uniqueItems": true
+        }
+      },
+      "required": ["class", "r5_fired", "r5_rounds", "r5_added_roots"],
+      "additionalProperties": false,
+      "if": { "properties": { "r5_fired": { "const": false } }, "required": ["r5_fired"] },
+      "then": {
+        "properties": { "r5_rounds": { "const": 0 }, "r5_added_roots": { "maxItems": 0 } }
+      },
+      "else": {
+        "properties": { "r5_rounds": { "minimum": 1 }, "r5_added_roots": { "minItems": 1 } }
+      }
+    },
     "clean_set_merkle": {
-      "description": "Check 4. The Merkle root over every record version outside the damage set, computed before repair started and after it finished. The two roots must be equal; if they are not, repair touched clean work.",
+      "description": "Check 4. The Merkle root over the live versions of every clean record key (a key that is neither damaged nor repair-created, bundle.md section 4), computed before repair started and after it finished. The two roots must be equal; if they are not, repair touched clean work.",
       "type": "object",
       "properties": {
         "leaf_count": { "type": "integer", "minimum": 0 },
@@ -142,7 +172,7 @@
       "additionalProperties": false
     },
     "repaired_set_merkle": {
-      "description": "The Merkle root over the record versions that are live for the damaged record keys after repair. Lets a reader pin the repaired state without reading every value.",
+      "description": "The Merkle root over the record versions that are live after repair for the damaged and repair-created record keys (bundle.md section 4). Lets a reader pin the repaired state without reading every value.",
       "type": "object",
       "properties": {
         "leaf_count": { "type": "integer", "minimum": 0 },
@@ -180,7 +210,7 @@
       }
     },
     "effects": {
-      "description": "Check 5 and check 6. Every effect in the damage set appears here exactly once. external_ref is the provider's own identifier and is what the bank statement is matched on.",
+      "description": "Check 5 and check 6. Every effect in the damage set appears here exactly once. external_ref is the provider's own identifier and is what the bank statement is matched on. covered_at is the first fence install or extend event whose members_added contains the effect, and covering_latency_seconds is that event's ts minus the ts of the effect's effect_submit: the covering latency D_i of Theorem 3, from which W19 sizes hold windows (tools.md section 6.2). A compensation's idempotency key is rb-comp:<incident_id>:<repair_epoch>:<effect id> (tools.md section 6).",
       "type": "array",
       "items": {
         "type": "object",
@@ -202,14 +232,26 @@
           "compensating_external_ref": {
             "oneOf": [{ "type": "string" }, { "type": "null" }]
           },
-          "repair_event_seq": { "oneOf": [{ "type": "integer", "minimum": 1 }, { "type": "null" }] }
+          "repair_event_seq": { "oneOf": [{ "type": "integer", "minimum": 1 }, { "type": "null" }] },
+          "covered_at": { "$ref": "#/$defs/stopwatch_point" },
+          "covering_latency_seconds": { "type": "number", "minimum": 0 }
         },
-        "required": ["ref", "kind", "class", "state_at_fence", "action", "mode", "external_ref"],
+        "required": [
+          "ref",
+          "kind",
+          "class",
+          "state_at_fence",
+          "action",
+          "mode",
+          "external_ref",
+          "covered_at",
+          "covering_latency_seconds"
+        ],
         "additionalProperties": false
       }
     },
     "tasks": {
-      "description": "Check 5, tasks. Every task in the damage set appears here. disposition redone means it ran again with a fresh context and as-of reads; cancelled means the task existed only because of the fault (fault_only in the damage set).",
+      "description": "Check 5, tasks. Every task in the damage set appears here. disposition redone means the task was redone from its first tainted input with a fresh context and as-of reads (strategy.md); cancelled means a tainted spawn produced it (fault_only in the damage set).",
       "type": "array",
       "items": {
         "type": "object",
@@ -223,7 +265,7 @@
           "prompt_hash": { "oneOf": [{ "$ref": "#/$defs/sha256_hex" }, { "type": "null" }] },
           "epoch": { "type": "integer", "minimum": 1 },
           "as_of_seq": {
-            "description": "The log position the redone task's reads were served as of.",
+            "description": "For a redone task, the seq of its first tainted input, where the suffix redo started: the via.event_seq of its damage-set member, or for a task root the seq of its first event in log_range. Outputs before it were kept as logged, and each read of the suffix was served as of the original read's position with repairs overlaid. Equals from_seq of the task's repair_step redo_task event. Null for a cancelled task.",
             "oneOf": [{ "type": "integer", "minimum": 1 }, { "type": "null" }]
           }
         },
@@ -316,7 +358,7 @@
       "additionalProperties": false
     },
     "unmediated_channels": {
-      "description": "Channels observed during the run that the gateway did not mediate, for example an external search provider used by a third-party application, or a human copying text. The closure cannot see these, so they are declared rather than hidden.",
+      "description": "Channels observed during the run that the gateway did not mediate, for example an external search provider used by a third-party application, or a human copying text, and stateful third-party tools that were not wrapped as gateway records (tools.md section 2). The closure cannot see these, so they are declared rather than hidden. assumption names the broken assumption: A1 for an unmediated channel, A2 for hidden cross-task state such as an unwrapped stateful tool. An entry with observed true makes soundness.class unclaimed.",
       "type": "array",
       "items": {
         "type": "object",
@@ -324,14 +366,15 @@
           "channel": { "type": "string", "minLength": 1 },
           "component": { "type": "string" },
           "observed": { "type": "boolean" },
+          "assumption": { "enum": ["A1", "A2"] },
           "note": { "type": "string" }
         },
-        "required": ["channel", "component", "observed"],
+        "required": ["channel", "component", "observed", "assumption"],
         "additionalProperties": false
       }
     },
     "twin": {
-      "description": "Check 8, optional and rehearsal or paper only. The comparison against the paired fault-free run.",
+      "description": "Check 8, optional and rehearsal or paper only. The comparison against the paired fault-free run, defined in bundle.md section 7.3. Every record key present in the post-repair state or the twin state is compared and classed clean, restored, rederived or twin_only. comparison exact (scripted or deterministic agents) compares every key on its whole value hash with tolerance zero, and tolerance is null. comparison distributional (LLM agents) compares clean and restored keys the same way, and rederived and twin_only keys on their compare_fields projection: tolerance then gives n (compared_keys), D (differing_keys), p (self_disagreement), alpha (0.05) and t (allowed_differences) = max(0, ceil(n*p/alpha) - 1), and the comparison passes when D <= t. repaired_hash and twin_hash are the hashes compared, null when the key is absent on that side.",
       "oneOf": [
         {
           "type": "object",
@@ -346,13 +389,39 @@
                 "type": "object",
                 "properties": {
                   "record_key": { "type": "string" },
-                  "repaired_hash": { "$ref": "#/$defs/sha256_hex" },
-                  "twin_hash": { "$ref": "#/$defs/sha256_hex" },
+                  "class": { "enum": ["clean", "restored", "rederived", "twin_only"] },
+                  "repaired_hash": {
+                    "oneOf": [{ "$ref": "#/$defs/sha256_hex" }, { "type": "null" }]
+                  },
+                  "twin_hash": { "oneOf": [{ "$ref": "#/$defs/sha256_hex" }, { "type": "null" }] },
                   "note": { "type": "string" }
                 },
-                "required": ["record_key", "repaired_hash", "twin_hash"],
+                "required": ["record_key", "class", "repaired_hash", "twin_hash"],
                 "additionalProperties": false
               }
+            },
+            "tolerance": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "compared_keys": { "type": "integer", "minimum": 0 },
+                    "differing_keys": { "type": "integer", "minimum": 0 },
+                    "self_disagreement": { "type": "number", "minimum": 0, "maximum": 1 },
+                    "alpha": { "const": 0.05 },
+                    "allowed_differences": { "type": "integer", "minimum": 0 }
+                  },
+                  "required": [
+                    "compared_keys",
+                    "differing_keys",
+                    "self_disagreement",
+                    "alpha",
+                    "allowed_differences"
+                  ],
+                  "additionalProperties": false
+                },
+                { "type": "null" }
+              ]
             }
           },
           "required": [
@@ -360,7 +429,8 @@
             "comparison",
             "agreeing_record_keys",
             "differing_record_keys",
-            "differences"
+            "differences",
+            "tolerance"
           ],
           "additionalProperties": false
         },
@@ -387,10 +457,12 @@
     "run_id",
     "mode",
     "log_range",
+    "repair_epoch",
     "chain",
     "witness_checkpoints",
     "roots",
     "damage_set",
+    "soundness",
     "clean_set_merkle",
     "repaired_set_merkle",
     "restored_versions",

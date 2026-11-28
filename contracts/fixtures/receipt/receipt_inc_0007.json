@@ -9,6 +9,7 @@
     "from_seq": 1,
     "to_seq": 17
   },
+  "repair_epoch": 1,
   "chain": {
     "genesis_prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
     "head_seq": 17,
@@ -18,6 +19,7 @@
   "witness_checkpoints": [
     {
       "checkpoint_id": "cp_0001",
+      "gateway_id": "rb-gw-dev-1",
       "seq": 17,
       "head_hash": "3b1801449d265dc00702b81e8062eccb9f5d6b9caa788b4cdc03e4b77ca9b7c4",
       "observed_at": "2026-11-27T09:01:00Z",
@@ -96,6 +98,12 @@
       }
     ]
   },
+  "soundness": {
+    "class": "commission",
+    "r5_fired": false,
+    "r5_rounds": 0,
+    "r5_added_roots": []
+  },
   "clean_set_merkle": {
     "leaf_count": 3,
     "root_before": "c1fda9111804d56db7e368c21bc69619d795f5e66fb2b654945379f3a0626a81",
@@ -150,7 +158,12 @@
       "currency": "INR",
       "external_ref": null,
       "compensating_external_ref": null,
-      "repair_event_seq": 12
+      "repair_event_seq": 12,
+      "covered_at": {
+        "seq": 8,
+        "ts": "2026-11-27T09:00:23Z"
+      },
+      "covering_latency_seconds": 17.0
     }
   ],
   "tasks": [
@@ -233,6 +246,7 @@
       "channel": "human copy of a report into a spreadsheet",
       "component": "operator",
       "observed": false,
+      "assumption": "A1",
       "note": "Out of scope by construction. Listed so a reader can judge the boundary."
     }
   ],

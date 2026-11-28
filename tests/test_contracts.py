@@ -7,6 +7,7 @@ what lets seven work items build against contracts/ without talking to each othe
 from __future__ import annotations
 
 import json
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -128,3 +129,48 @@ def test_receipt_counts_agree_with_arrays() -> None:
     )
     assert counts["open_items"] == len(receipt["open_items"])
     assert counts["clean_versions_untouched"] == receipt["clean_set_merkle"]["leaf_count"]
+
+
+def _seconds(ts: str) -> float:
+    return datetime.fromisoformat(ts.replace("Z", "+00:00")).timestamp()
+
+
+def test_receipt_fixture_agrees_with_the_event_fixture() -> None:
+    """The revision-2 receipt fields that bundle.md checks 1, 3 and 5 recompute from the log."""
+    receipt = load(FIXTURES / "receipt" / "receipt_inc_0007.json")
+    events = {e["seq"]: e for e in load(FIXTURES / "events" / "incident_inc_0007.json")}
+    for checkpoint in receipt["witness_checkpoints"]:
+        assert checkpoint["gateway_id"] == receipt["gateway_id"]
+    soundness = receipt["soundness"]
+    extension_roots = [r["ref"] for r in receipt["roots"] if r["named_by"] == "repair_extension"]
+    assert soundness["r5_added_roots"] == extension_roots
+    assert soundness["r5_fired"] == bool(extension_roots)
+    observed = any(channel["observed"] for channel in receipt["unmediated_channels"])
+    assert soundness["class"] == ("unclaimed" if observed else "commission")
+    fences = [
+        e
+        for _, e in sorted(events.items())
+        if e["kind"] == "fence" and e["payload"]["operation"] in ("install", "extend")
+    ]
+    for effect in receipt["effects"]:
+        cover = next(e for e in fences if effect["ref"] in e["payload"]["members_added"])
+        submit = next(
+            e
+            for e in events.values()
+            if e["kind"] == "effect_submit" and e["payload"]["effect"] == effect["ref"]
+        )
+        assert effect["covered_at"] == {"seq": cover["seq"], "ts": cover["ts"]}
+        latency = _seconds(cover["ts"]) - _seconds(submit["ts"])
+        assert effect["covering_latency_seconds"] == latency
+    members = {m["ref"]: m for m in receipt["damage_set"]["members"]}
+    redo_steps = {
+        e["payload"]["target"]: e["payload"]
+        for e in events.values()
+        if e["kind"] == "repair_step" and e["payload"]["step"] == "redo_task"
+    }
+    for task in receipt["tasks"]:
+        assert task["epoch"] == receipt["repair_epoch"]
+        if task["disposition"] == "redone":
+            assert task["as_of_seq"] == members[task["ref"]]["via"]["event_seq"]
+            assert redo_steps[task["ref"]]["from_seq"] == task["as_of_seq"]
+            assert redo_steps[task["ref"]]["redo_task"] == task["redo_task"]
