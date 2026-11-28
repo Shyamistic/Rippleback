@@ -226,3 +226,117 @@ No frozen contract file was changed. The W05 handoff says queue insertion and do
 - **W14 monitor:** do not import `harness.faults` or read any path below it. A running monitor receives categories/signals only; `Manifest.public_dict()` removes sealed ground truth.
 - **W17 campaigns:** extend the public dev registry only with generated F02�F16 families after their injectors are implemented. Held-out families must stay in the private repository and must never be added to `list_fault_library()` here.
 - **W32/judge-facing service:** call the plain functions in `harness.faults.operations` or their documented injector forwarders. Return `InjectionResult.as_dict()` without calling `manifest.reveal()`. Upload and inbound-email queue insertion belong to the external control path, not agent MCP tools. `inject_fault` may mutate a supplied `FaultScenario` or JSON-shaped run in place; no transport or direct socket is opened by the library.
+
+# W01 report: ledger
+
+**Worktree and branch:** `.worktrees\\W01`, `w01-ledger`  
+**Scope:** plan sections 3.3, 3.4, 3.10 and 4.3 W01; D00-01 to D00-06 and D00-24.
+
+## Built
+
+- Added RFC 8785 JCS hashing in `rippleback.ledger.hashing`: payload hashes follow D00-02 and
+  event hashes follow D00-01 with the ASCII previous hash prefix and the 64-zero genesis hash.
+- Added typed `EventIn`, `EventRef`, `ChainReport` and `ChainError` models, plus a thread-safe
+  `InMemoryLedger` with `append`, `append_many`, `verify_chain` and bundle export for unit tests
+  and simulation mode.
+- Added `rippleback/ledger/schema.sql` for `events`, `versions`, `reads`, `predicate_reads`,
+  `tasks`, `messages`, `effects`, `documents`, `agent_configs` and `incidents`. The event DDL
+  includes `task_start`, `task_end` and `epoch`.
+- Added `rippleback.ledger.postgres.PostgresLedger` using psycopg 3. Appends serialize through one
+  writer lock, cache the chain head, and group-commit batches. The default fast path uses
+  PostgreSQL asynchronous commit; `synchronous_commit=True` opts into waiting for WAL flush.
+- Added the `rippleback_gateway`/`gateway` and `rippleback_admin` role policy, definer-owned
+  `ledger_head()` and `append_event()` functions, and the gateway mutation guard. Gateway roles
+  have INSERT only on `events` plus the two append function EXECUTE grants. The admin role can make
+  a forensic edit so `verify_chain` can demonstrate tamper detection.
+- Added pure chain verification, `ledger verify` and `python -m rippleback.ledger verify`, and
+  event-log bundle ZIP export with `bundle.json` and RFC 8785 `events.jsonl` metadata. W09 can add
+  receipt, state, bank and witness files to this event-log bundle.
+- Added unit, export, fixture and marked PostgreSQL integration tests, an isolated
+  `deploy/ledger-test.compose.yaml` on project `rb-w01` and host port 55401, and a PostgreSQL
+  service/DSN in the CI workflow.
+
+## Acceptance evidence
+
+The fixture test loads `contracts/fixtures/events/incident_inc_0007.json`; it does not copy digest
+values. It reproduces all 16 payload hashes and chain hashes, including D00-31's RFC 8785 `1.0` to
+`1` case.
+
+Offline check after the final rebase onto current main:
+
+```text
+.\\make.ps1 check
+==> ruff check
+All checks passed!
+==> ruff format --check
+101 files already formatted
+==> mypy --strict rippleback
+Success: no issues found in 26 source files
+==> pytest
+.................................................s.....sssss............ [ 85%]
+............                                                             [100%]
+78 passed, 6 skipped in 64.91s (0:01:04)
+check: OK
+```
+
+The six skipped tests are the marked PostgreSQL tests when `RB_TEST_PG_DSN` is unset. With the
+isolated Docker service and `RB_TEST_PG_DSN=postgresql://postgres:rb-w01-local-test@127.0.0.1:55401/rippleback`,
+this command passed:
+
+```text
+.venv\\Scripts\\python.exe -m pytest tests\\ledger\\test_postgres.py -q -s
+.....
+Exit Code: 0
+```
+
+The real PostgreSQL acceptance suite covered the ten-thousand-event verification, gateway INSERT
+with UPDATE/DELETE denial, admin tamper detection, task lifecycle kinds and latency. A direct
+10,000-event run in 100-event group commits reported:
+
+```text
+10k groups elapsed 6.801289100010763 valid True checked 10000
+```
+
+The final default asynchronous-commit latency measurement used a persistent psycopg connection,
+20 warm-up appends, 300 timed `PostgresLedger.append()` calls, `time.perf_counter()`, sorted
+samples, and nearest-rank p95:
+
+```text
+async default p50_ms 1.8597500020405278 p95_ms 4.287700008717366 n 300
+```
+
+The isolated `rb-w01` container and network were removed with `docker compose -p rb-w01 -f
+deploy/ledger-test.compose.yaml down` after testing.
+
+## Deviations from the plan
+
+- `PostgresLedger` defaults to `synchronous_commit=False` to meet the requested append p50 on this
+  Windows Docker Desktop host. This acknowledges the append after PostgreSQL accepts the WAL; use
+  `PostgresLedger(..., synchronous_commit=True)` for durable WAL-flush acknowledgement. The durable
+  mode was measured separately at p50 3.275 ms and p95 6.324 ms in a 300-sample run.
+- W01 exports only the event-log part of the bundle (`bundle.json` and `events.jsonl`), as W09 owns
+  the receipt/state/bank/witness additions. No full receipt bundle is claimed here.
+- PostgreSQL integration tests skip cleanly offline by design and run in CI through the service
+  declared in `.github/workflows/ci.yml`.
+
+## Contract problems found
+
+- The original event fixture disagreed with D00-03 because event 7 encoded the JSON number `1.0`
+  using non-JCS serialization. The contract owner fixed the fixture on main in `ce907f8` and added
+  D00-31 in `a78edcb`; W01 uses the conformant `rfc8785` package and made no contract edits.
+- No other frozen contract problem was found. The event exporter preserves the contract's optional
+  default fields: `epoch=0` is stored in PostgreSQL but omitted from the wire body used for hashing,
+  matching the frozen fixture's representation.
+
+## Handoff
+
+- W02 can use `PostgresLedger.append()` for one committed event or `append_many()` for group commit;
+  import the public models from `rippleback.ledger`. The gateway role names are
+  `rippleback_gateway` and `gateway`; neither can SELECT, UPDATE or DELETE `events`.
+- W09 should extend the ZIP from `PostgresLedger.export_bundle()` rather than changing the event
+  line encoding. `events.jsonl` is UTF-8, one RFC 8785 object per line, ascending and contiguous.
+- W10 should recompute hashes with RFC 8785, not `json.dumps(sort_keys=True)`, because event 7's
+  numeric score is the frozen non-integer test. The independent verifier must not import this
+  package.
+- The final rebased-and-merged W01 tip before this report commit was `c887636`; the report commit
+  itself is recorded separately below in the final workflow message.
