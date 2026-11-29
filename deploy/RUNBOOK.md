@@ -18,7 +18,7 @@ temporary restore test provide the recovery rehearsal instead.
 - Caddy is the only service with host ports. Production exposes 80 and 443, redirects HTTP to HTTPS,
   and proxies `/mcp` and `/healthz` to `ops` on the private `ops_net`.
 - `caddy_data` persists Caddy's certificate store. Docker services use `restart: unless-stopped`.
-  `rippleback-primary.service` starts the full W29 compose project after Docker and networking are
+  `rippleback.service` starts the full W29 compose project after Docker and networking are
   ready. A timer promotes the certificate from Let's Encrypt staging to production after DNS and
   `/healthz` work.
 - The full overlay retains `agent_net`, `data_net` and `egress_net` from `deploy/compose.yaml`.
@@ -46,91 +46,35 @@ read/connect timeouts. It never prints credentials. The account is root-owned, s
 command before running it.
 
 ## 1. Create and bootstrap the primary
+Live state (29 Nov 2026): `rippleback-primary` (Ubuntu 24.04, `medium_2_1`, ap-south-1a) with static
+IP `rippleback-primary-ip` = **35.154.156.136**, serving
+`https://rippleback-35-154-156-136.sslip.io/mcp`. The user-data upload server in
+`render-primary-user-data.py` never started on the VM, so the deploy path is SSH.
 
-The repository has no configured Git remote in this checkout. The renderer therefore creates a small
-one-time bootstrap that installs a temporary upload server. The source archive is generated locally
-from the merged W29 tree and uploaded over the approved port 80 using a one-time token. The upload
-server disappears before Docker/Caddy starts; the VM keeps only the extracted repository and `.env`.
-No AWS credential or application secret enters the archive.
-
-Find the current public IPv4 for the SSH firewall, without storing it in Git:
-
+Create the instance and static IP (once) with `deploy/prod/aws/create-primary.sh` using any small
+user-data file. It needs the Lightsail key pair `rippleback-primary-key`, whose private key stays
+outside the repo (`%TEMP%\rb-w30-primary-rsa-*`). Port 22 is open only to this machine's public
+IPv4. That address changes between sessions (the ISP NAT rotates it), so before any SSH step run:
 ```powershell
+$ip = (curl.exe -4 -sS https://checkip.amazonaws.com).Trim()
 $env:AWS_PAGER = ''
-$sshIp = (curl.exe -fsS --max-time 10 https://checkip.amazonaws.com).Trim()
-$sshCidr = "$sshIp/32"
+$null | aws lightsail open-instance-public-ports --instance-name rippleback-primary `
+  --port-info "fromPort=22,toPort=22,protocol=tcp,cidrs=$ip/32" `
+  --profile rippleback --region ap-south-1 --cli-read-timeout 30
 ```
-
-Generate a one-time token, render the user-data, and create the W29 source archive. Keep the token in
-the current shell only:
-
+Deploy (or update) the committed HEAD of the checked-out branch:
 ```powershell
-$bytes = New-Object byte[] 24
-$rng = [Security.Cryptography.RandomNumberGenerator]::Create()
-$rng.GetBytes($bytes); $rng.Dispose()
-$env:W30_UPLOAD_TOKEN = ([BitConverter]::ToString($bytes).Replace('-', '').ToLowerInvariant())
-& .\.venv\Scripts\python.exe deploy/prod/aws/render-primary-user-data.py `
-  --upload-token $env:W30_UPLOAD_TOKEN `
-  --output deploy/.w30-primary-user-data.sh `
-  --archive-output deploy/.w30-w29-source.tar.gz
-(Get-Item deploy/.w30-primary-user-data.sh).Length  # keep below the Lightsail user-data limit
-(Get-Item deploy/.w30-w29-source.tar.gz).Length    # source uploaded after the static IP is attached
+.\deploy\prod\aws\ssh-deploy.ps1 -KeyPath <private-key-outside-repo> -StaticIp 35.154.156.136
 ```
+The script ships `git archive HEAD` and `install-vm.sh`. The installer installs Docker, extracts to
+`/opt/rippleback`, keeps any existing `deploy/.env` (it writes a mode-600 one on first run with the
+sslip.io hostname, a random Postgres password and control token, `RB_OPS_ALLOWED_HOSTS=*`, LLM spend
+cap 0, ACME staging), installs `rippleback.service` (compose up at boot) and the
+`rippleback-promote-tls.timer`, which switches Caddy to the production Let's Encrypt CA after
+`/healthz` answers over HTTPS. Containers use `restart: unless-stopped`. No AWS credential goes to
+the VM.
 
-Create only the named primary and static IP:
-
-```powershell
-$env:AWS_PAGER = ''
-$env:AWS_PROFILE = 'rippleback'
-$env:AWS_REGION = 'ap-south-1'
-$env:LIGHTSAIL_SSH_CIDR = $sshCidr
-$env:AWS_USER_DATA_FILE = ((Resolve-Path deploy/.w30-primary-user-data.sh).Path -replace '\\', '/')
-$env:CONFIRM_LIGHTSAIL_PRIMARY_CREATE = 'YES'
-$gitBash = 'C:\Program Files\Git\bin\bash.exe'
-$null | & $gitBash deploy/prod/aws/create-primary.sh
-```
-
-The script creates `rippleback-primary`, waits for `running`, creates and attaches
-`rippleback-primary-ip`, closes the default public rule set, and opens only TCP 80, TCP 443 and TCP
-22 from `$sshCidr`. It prints the static IP and the derived hostname. It does not list or modify any
-other resource. Upload the archive immediately after the static IP is attached:
-
-```powershell
-$ip = (aws lightsail get-static-ip --profile rippleback --region ap-south-1 `
-  --static-ip-name rippleback-primary-ip --query 'staticIp.ipAddress' --output text).Trim()
-$uploadUrl = "http://$ip/upload"
-curl.exe --fail-with-body --max-time 120 -X POST `
-  -H "X-Upload-Token: $env:W30_UPLOAD_TOKEN" `
-  --data-binary '@deploy/.w30-w29-source.tar.gz' $uploadUrl
-```
-
-The upload must return HTTP 202. Clear the token and remove both temporary local files after the
-install has started:
-
-```powershell
-Remove-Item Env:W30_UPLOAD_TOKEN
-Remove-Item deploy/.w30-primary-user-data.sh, deploy/.w30-w29-source.tar.gz
-```
-
-The user-data startup does the following on the VM:
-
-1. Runs the one-time upload server on port 80, accepting only the generated token and a bounded
-   source archive.
-2. Installs Docker and the Compose plugin, extracts the merged W29 repository, and generates a
-   mode-600 `deploy/.env` with the sslip.io hostname, `RB_OPS_ALLOWED_HOSTS=*`, and LLM cap zero.
-3. Builds `deploy/ops.Dockerfile`, starts W29's four-agent slice with `rippleback-primary.service`,
-   and keeps ops private on `ops_net`; only Caddy has 80 and 443.
-4. Retries a timer that switches the certificate from ACME staging to production after `/healthz`
-   responds over HTTPS.
-
-Inspect only the two named resources:
-
-```powershell
-$null | bash deploy/prod/aws/describe-primary.sh
-```
-
-After the static IP is attached, compute the URL from the script output. Until the promotion timer
-completes, use `curl -k` or the Let's Encrypt staging root. Do not copy any VM or profile key.
+Inspect only the two named resources: `$null | bash deploy/prod/aws/describe-primary.sh`.
 
 ## 2. TLS, health and external MCP checks
 
@@ -187,7 +131,7 @@ Create the monitor yourself. No coding agent logs into UptimeRobot:
 
 1. Create a team-owned free UptimeRobot account and choose **Add New Monitor**.
 2. Type: **HTTP(s)**. Name: `Rippleback MCP health`.
-3. URL: `https://rippleback-<ip-dashed>.sslip.io/healthz`. Never put a token or password in it.
+3. URL: `https://rippleback-35-154-156-136.sslip.io/healthz`. Never put a token or password in it.
 4. Interval: **5 minutes**. Expect HTTP 200. If keyword checking is available, require
    `"status":"ok"`.
 5. Add team email and optional Slack alerts. Send a test alert and record the result.
@@ -199,8 +143,8 @@ Create the monitor yourself. No coding agent logs into UptimeRobot:
 ### Update
 
 Take a snapshot before changing the live W29 slice. The VM contains the uploaded merged checkout, so
-an update is performed from the approved workstation handover: render a new W29 archive/user-data,
-upload it through a one-time port-80 token, and restart `rippleback-primary.service`. For an image
+an update runs `ssh-deploy.ps1` (section 1): it re-uploads the committed tree, keeps `deploy/.env`,
+and restarts `rippleback.service`. For an image
 published later, set `RB_OPS_IMAGE` and use:
 
 ```bash
@@ -223,7 +167,7 @@ Call the W29 `reset_demo_data` MCP tool for the known-state shared demo. It retu
 restart keeps certificate volumes:
 
 ```bash
-sudo systemctl restart rippleback-primary.service
+sudo systemctl restart rippleback.service
 ```
 
 Do not remove `caddy_data` during a routine reset. The scripted slice has no real money, mail or
@@ -232,38 +176,33 @@ hosted LLM state.
 ### Rollback
 
 Record the current image, logs and snapshot before changing it. Restore the previous uploaded W29
-archive through the approved workstation handover, then restart `rippleback-primary.service` and
+archive through the approved workstation handover, then restart `rippleback.service` and
 re-run health, Inspector and certificate checks. Do not use AWS credentials on the VM.
 
-## 5. Snapshot recovery rehearsal
-
-There is no second cloud standby and no cross-cloud failover rehearsal. After the first good public
-deploy and production certificate, create one named snapshot:
-
+## 5. Snapshot and restore
+Snapshot taken after the first good deploy: `rippleback-primary-snapshot-202611291219`
+(2026-11-29 12:19 UTC). To take another:
 ```powershell
-$env:AWS_PROFILE = 'rippleback'
-$env:AWS_REGION = 'ap-south-1'
-$env:CONFIRM_LIGHTSAIL_PRIMARY_SNAPSHOT = 'YES'
-$null | bash deploy/prod/aws/snapshot-primary.sh
+$env:AWS_PAGER = ''; $a = '--profile','rippleback','--region','ap-south-1','--cli-read-timeout','30'
+$n = 'rippleback-primary-snapshot-' + (Get-Date).ToUniversalTime().ToString('yyyyMMddHHmm')
+$null | aws lightsail create-instance-snapshot --instance-name rippleback-primary --instance-snapshot-name $n @a
+$null | aws lightsail get-instance-snapshot --instance-snapshot-name $n @a --query 'instanceSnapshot.state'
 ```
-
-Record the returned `rippleback-primary-snapshot-<UTC>` name. Test restore using a temporary resource
-whose name also starts with `rippleback-`:
-
-```text
-Create from the named snapshot in ap-south-1a as rippleback-restore-test-<UTC>.
-Wait for running, open only 80/443 and current-IP/32 SSH if access is needed.
-Check its systemd/Compose state and its sslip.io /healthz or MCP response from outside.
-Delete the temporary restore-test instance immediately and release any temporary static IP.
+Restore, as tested (name must start with `rippleback-`):
+```powershell
+$r = 'rippleback-restore-test-' + (Get-Date).ToUniversalTime().ToString('yyyyMMddHHmm')
+$null | aws lightsail create-instances-from-snapshot --instance-names $r --availability-zone ap-south-1a `
+  --bundle-id medium_2_1 --instance-snapshot-name <snapshot> --key-pair-name rippleback-primary-key @a
+# Immediately: close 22 to 0.0.0.0/0, open 22 to your /32 and 443 to all (close-/open-instance-public-ports).
 ```
-
-The restore test proves the recovery artifact without creating a second always-on cloud. Record the
-snapshot name, restore-test name, start/end times, health/MCP result and deletion confirmation in
-`deploy/W30_REPORT.md`. Do not delete `rippleback-primary` or `rippleback-primary-ip` during this
-rehearsal.
-
-DuckDNS remains a later hostname switch. If selected, use `deploy/prod/duckdns-update.sh` with
-`DUCKDNS_TOKEN` only in the operator environment, then wait for DNS and repeat the TLS checks.
+The restored VM boots with the compose stack running. It has a new public IP, so to make it the live
+endpoint after losing the primary: attach `rippleback-primary-ip` to it (`detach-static-ip` then
+`attach-static-ip`), keeping the hostname. Without the static IP its certificate hostname will not
+match; the test checked it with `curl --resolve rippleback-35-154-156-136.sslip.io:443:<new-ip>`.
+Rehearsal result (2026-11-29): restore instance `rippleback-restore-test-202611291226` was running at
+12:27 UTC; about 2 minutes later `rippleback.service` and the promote timer were active, all eight
+containers were up and healthy, and `/healthz` returned 200 with the valid certificate. The instance
+was deleted at 12:30 UTC and `get-instance` returned NotFound. `rippleback-primary` was untouched.
 
 ## 6. Reboot and teardown
 
@@ -272,7 +211,7 @@ Verify boot recovery:
 ```bash
 sudo reboot
 # From an unrelated network, poll https://<host>/healthz until it returns 200.
-sudo systemctl status rippleback-primary.service --no-pager
+sudo systemctl status rippleback.service --no-pager
 ```
 
 For teardown, disable UptimeRobot first, then delete only the named primary resources after retaining

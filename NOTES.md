@@ -854,3 +854,6 @@ credential was touched.
 **Known limits.** The live URL, public certificate, reboot check, UptimeRobot monitor, Lightsail
 standby and failover remain pending the user's go-ahead, cloud project/region/hostname decisions,
 AWS handover and W29's ops image on `main`. `deploy/W30_REPORT.md` records the evidence and handoff.
+
+## W30 live deployment (29 Nov 2026)
+The ops slice is live at https://rippleback-35-154-156-136.sslip.io/mcp on Lightsail `rippleback-primary` (ap-south-1, medium_2_1, about US$24/month) with static IP 35.154.156.136, Caddy with a production Let's Encrypt certificate, `rippleback.service` plus restart policies (reboot tested), and a tested snapshot restore. Inspector CLI called all 12 tools over the public URL without 401, 403 or 421. The bootstrap user-data upload server never started, so deploy is now `deploy/prod/aws/ssh-deploy.ps1` and `install-vm.sh`. The SSH rule follows this machine's rotating NAT address, so re-open port 22 to the current /32 before SSH. UptimeRobot is for the user to create: RUNBOOK section 3.
