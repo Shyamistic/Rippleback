@@ -1,4 +1,4 @@
-# AI-use log
+﻿# AI-use log
 
 Every coding session that produced committed work gets one line here: date, work item, agent,
 model, what it produced, who reviewed it. This feeds the AI-use disclosure that ICML 2027 and
