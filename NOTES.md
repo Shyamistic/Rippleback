@@ -834,3 +834,6 @@ first, so the adapter scans backwards in windows; a `before_seq` with newest-fir
 it one call. W30: b3de720 edits the same `deploy/ops.Dockerfile` lines; take main's version on
 rebase. W31, W32, W07 and W08 need control-API routes for reset, injection, containment state and
 repair; the report lists the request shapes the adapter expects.
+
+## V01
+Fixed rb-verify check 6 to resolve redo tasks through task_start.redo_of before constructing repair idempotency keys. Fixed check 8 to compare the full post-repair live state from versions, including clean and repaired records while omitting tombstones, and added full-state and tombstone twin acceptance tests. The verifier now passes the five existing revision-2 mutation coverage areas; no contract ambiguity found.
