@@ -1880,6 +1880,273 @@
         "task:t_repair_inc_0018_e1"
       ],
       "notes": "Writes of epoch 1 and above are exempt from the base-version edge (decision D00-37): the restore v_a2 copies the clean v_a0, and the redo write v_p2 was computed by a redone task from clean reads. The restore v_b2 copied v_b0, which is now a root, so it is damaged through restored_from. The epoch-0 write v_b1 on the root v_b0 is damaged through the base-version edge."
+    },
+    {
+      "id": "X19_clean_tombstone_supersedes",
+      "title": "A clean tombstone of the tainted row, before the query, takes the query out of C (revision 2.2)",
+      "description": "Finding F1, the minimal log. T0 deletes the root's record without reading it, then T1 runs a predicate read on the table and finds nothing. In both runs the row is gone, so T1 cannot be affected.",
+      "roots": ["version:v1"],
+      "log": [
+        {
+          "seq": 1,
+          "ts": "2026-01-01T00:00:01Z",
+          "agent_id": "A0",
+          "task_id": "T0",
+          "kind": "write",
+          "epoch": 0,
+          "payload": {
+            "version": "version:v2",
+            "record_key": "K0",
+            "table": "B0",
+            "op": "delete",
+            "base_version": "version:v1",
+            "value_hash": "1111111111111111111111111111111111111111111111111111111111111111"
+          }
+        },
+        {
+          "seq": 2,
+          "ts": "2026-01-01T00:00:02Z",
+          "agent_id": "A1",
+          "task_id": "T1",
+          "kind": "predicate_read",
+          "epoch": 0,
+          "payload": {
+            "predicate_id": "p2",
+            "table": "B0",
+            "predicate": {
+              "expr": "",
+              "fields": []
+            },
+            "mutable_fields": [],
+            "result_versions": []
+          }
+        }
+      ],
+      "versions": [
+        {
+          "version_id": "version:v1",
+          "record_key": "K0",
+          "table": "B0",
+          "op": "create",
+          "writer_event_seq": null
+        }
+      ],
+      "expected_closure": [
+        {
+          "ref": "version:v1",
+          "rule": "R1",
+          "via": null
+        },
+        {
+          "ref": "version:v2",
+          "rule": "R3",
+          "via": {
+            "from": "version:v1",
+            "event_seq": 1
+          }
+        }
+      ],
+      "expected_excluded": ["task:T0", "task:T1"],
+      "notes": "Under revision 2, R4(b) put task:T1 in C because version:v1 is a create and version:v2 a delete, both in C. Under revision 2.2 the tombstone v2 is clean (T0 has no tainted input, v2 is not a root) and lies between v1 and the query, so neither version is a phantom witness. The E4-X oracle finds no behaviour that changes T1's input."
+    },
+    {
+      "id": "X20_tainted_tombstone_still_taints",
+      "title": "A tombstone written after a tainted input does not supersede: the query stays in C",
+      "description": "The same log as X19, with a root that reaches the deleting task. T0 starts under the faulty configuration C0, so its delete is tainted: under another configuration it could have left the row alone and T1 would have found it.",
+      "roots": ["config:C0"],
+      "log": [
+        {
+          "seq": 1,
+          "ts": "2026-01-01T00:00:01Z",
+          "agent_id": "A0",
+          "task_id": "T0",
+          "kind": "task_start",
+          "epoch": 0,
+          "payload": {
+            "task": "task:T0",
+            "role": "worker",
+            "config_version": "C0",
+            "context_id": "X0",
+            "parent_message": null,
+            "redo_of": null
+          }
+        },
+        {
+          "seq": 2,
+          "ts": "2026-01-01T00:00:02Z",
+          "agent_id": "A0",
+          "task_id": "T0",
+          "kind": "write",
+          "epoch": 0,
+          "payload": {
+            "version": "version:v2",
+            "record_key": "K0",
+            "table": "B0",
+            "op": "delete",
+            "base_version": "version:v1",
+            "value_hash": "1111111111111111111111111111111111111111111111111111111111111111"
+          }
+        },
+        {
+          "seq": 3,
+          "ts": "2026-01-01T00:00:03Z",
+          "agent_id": "A1",
+          "task_id": "T1",
+          "kind": "predicate_read",
+          "epoch": 0,
+          "payload": {
+            "predicate_id": "p3",
+            "table": "B0",
+            "predicate": {
+              "expr": "",
+              "fields": []
+            },
+            "mutable_fields": [],
+            "result_versions": []
+          }
+        }
+      ],
+      "versions": [
+        {
+          "version_id": "version:v1",
+          "record_key": "K0",
+          "table": "B0",
+          "op": "create",
+          "writer_event_seq": null
+        }
+      ],
+      "expected_closure": [
+        {
+          "ref": "config:C0",
+          "rule": "R1",
+          "via": null
+        },
+        {
+          "ref": "task:T0",
+          "rule": "R2",
+          "via": {
+            "from": "config:C0",
+            "event_seq": 1
+          }
+        },
+        {
+          "ref": "version:v2",
+          "rule": "R3",
+          "via": {
+            "from": "task:T0",
+            "event_seq": 2
+          }
+        },
+        {
+          "ref": "task:T1",
+          "rule": "R4",
+          "via": {
+            "from": "version:v2",
+            "event_seq": 3
+          }
+        }
+      ],
+      "expected_excluded": ["version:v1"],
+      "notes": "The tombstone's write event is tainted, so the supersession test fails and rule R4(b) fires for version:v2 exactly as in revision 2. The E4-X oracle finds a behaviour (T0 keeps the row) that changes T1's input."
+    },
+    {
+      "id": "X21_other_key_and_later_tombstone",
+      "title": "A clean tombstone of another key, or one written after the query, does not supersede",
+      "description": "Root is the created record K0. T0 deletes the other record K1 (clean), T1 queries the table over an immutable field and finds nothing, then T0 deletes K0 on the root's version. Neither tombstone lies between the root's version and the query on the same key.",
+      "roots": ["version:v1"],
+      "log": [
+        {
+          "seq": 1,
+          "ts": "2026-01-01T00:00:01Z",
+          "agent_id": "A0",
+          "task_id": "T0",
+          "kind": "write",
+          "epoch": 0,
+          "payload": {
+            "version": "version:v3",
+            "record_key": "K1",
+            "table": "B0",
+            "op": "delete",
+            "base_version": "version:v2",
+            "value_hash": "1111111111111111111111111111111111111111111111111111111111111111"
+          }
+        },
+        {
+          "seq": 2,
+          "ts": "2026-01-01T00:00:02Z",
+          "agent_id": "A1",
+          "task_id": "T1",
+          "kind": "predicate_read",
+          "epoch": 0,
+          "payload": {
+            "predicate_id": "p2",
+            "table": "B0",
+            "predicate": {
+              "expr": "i0 = ?",
+              "fields": ["i0"]
+            },
+            "mutable_fields": [],
+            "result_versions": []
+          }
+        },
+        {
+          "seq": 3,
+          "ts": "2026-01-01T00:00:03Z",
+          "agent_id": "A0",
+          "task_id": "T0",
+          "kind": "write",
+          "epoch": 0,
+          "payload": {
+            "version": "version:v4",
+            "record_key": "K0",
+            "table": "B0",
+            "op": "delete",
+            "base_version": "version:v1",
+            "value_hash": "1111111111111111111111111111111111111111111111111111111111111111"
+          }
+        }
+      ],
+      "versions": [
+        {
+          "version_id": "version:v1",
+          "record_key": "K0",
+          "table": "B0",
+          "op": "create",
+          "writer_event_seq": null
+        },
+        {
+          "version_id": "version:v2",
+          "record_key": "K1",
+          "table": "B0",
+          "op": "create",
+          "writer_event_seq": null
+        }
+      ],
+      "expected_closure": [
+        {
+          "ref": "version:v1",
+          "rule": "R1",
+          "via": null
+        },
+        {
+          "ref": "task:T1",
+          "rule": "R4",
+          "via": {
+            "from": "version:v1",
+            "event_seq": 2
+          }
+        },
+        {
+          "ref": "version:v4",
+          "rule": "R3",
+          "via": {
+            "from": "version:v1",
+            "event_seq": 3
+          }
+        }
+      ],
+      "expected_excluded": ["task:T0", "version:v2", "version:v3"],
+      "notes": "Same closure as revision 2. The tombstone v3 is of key K1 and v4 is written after the query at seq 2, so version:v1 stays a witness for T1."
     }
   ]
 }

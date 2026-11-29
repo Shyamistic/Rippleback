@@ -1,22 +1,22 @@
-"""A third, flag-driven implementation of the closure rules, for the revision-1 ablations (X12b).
+"""A third, flag-driven implementation of the closure rules, for the ablations (X12b, V03).
 
-With every flag on it must equal both the engine and rb-verify (the checker asserts this on every
-log). With a flag off it is the closure as revision 1 had it, so the checker can show that the
-oracle finds a counterexample for that rule by itself.
+With every flag on it is revision 2.2 and must equal both the engine and rb-verify (the checker
+asserts this on every log). With a flag off it is the closure without that rule, so the checker
+can show that the oracle finds a counterexample for it by itself.
 
-Flags (each names the revision-2 rule it removes):
+Flags (each names the rule it removes):
   r4_membership   R4(b) fires for a tainted create or delete whatever the predicate fields (D00-34)
   base_edge       R3(c) the product-only base-version edge (D00-37)
   task_roots      R5(a) a task root taints its outputs (D00-35)
   spawn_fault_only  a child is fault-only when a tainted *spawn* made it (D00-36); off means the
                   revision-1 prose: also when the spawning event's ``from_message`` is tainted
-
-``r4_clean_delete`` is not a revision-1 rule. It is the candidate refinement of R4(b) that the
-exhaustive run suggests (finding F1): a version of a row is not a phantom witness for a predicate
-read when a tombstone of the same key, written by an untainted task and itself not a root, lies
-between the version (or is the version) and the read. The tombstone happens in both runs, so the
-row is gone in both and the query cannot see the difference. It is monotone in C: a tombstone that
-later becomes tainted stops discounting, which only adds members.
+  r4_clean_delete revision 2.2 (D00-58, finding F1): a version of a row is not a phantom witness
+                  for a predicate read when an epoch-0 tombstone of the same key, written by an
+                  untainted task and itself not a root, lies between the version (or is the
+                  version) and the read. The tombstone happens in both runs, so the row is gone
+                  in both and the query cannot see the difference. It is monotone in C: a
+                  tombstone that later becomes tainted stops discounting, which only adds
+                  members. Off, it is revision 2, and the checker counts the pairs it over-taints.
 """
 
 from __future__ import annotations
@@ -28,9 +28,10 @@ FLAGS_ON = {
     "base_edge": True,
     "task_roots": True,
     "spawn_fault_only": True,
-    "r4_clean_delete": False,  # the candidate refinement below; off in revision 2
+    "r4_clean_delete": True,
 }
 ABLATIONS = {
+    "revision_2": {"r4_clean_delete": False},
     "no_r4_membership": {"r4_membership": False},
     "no_base_edge": {"base_edge": False},
     "no_task_roots": {"task_roots": False},
@@ -64,7 +65,7 @@ def ref_closure(
     for e in events:
         if e["kind"] == "write":
             key_of[e["payload"]["version"]] = e["payload"]["record_key"]
-            if e["payload"]["op"] == "delete":
+            if e["payload"]["op"] == "delete" and e.get("epoch", 0) == 0:
                 deletes.setdefault(e["payload"]["record_key"], []).append((e["seq"], e["payload"]["version"]))
     for v in versions:
         key_of[v["version_id"]] = v["record_key"]

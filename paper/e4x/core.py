@@ -220,17 +220,6 @@ def _pair(
             S.c["omission_counterexamples"] += 1
             S.example("omission", (n, len(refs), json.dumps(st.ops)), _example(events, vtab, root, _names(extra, refs), []))
     if cfg.ablate:
-        cand = _mask(refclosure.ref_closure([root], events, vtab, r4_clean_delete=True), bit)
-        S.c["candidate_pairs"] += 1
-        c_unsound, c_unwit = U & ~cand, cand & ~(U | Uf)
-        S.c["candidate_unsound_pairs"] += bool(c_unsound)
-        S.c["candidate_unwitnessed_pairs"] += bool(c_unwit)
-        S.c["candidate_exact_pairs"] += not (c_unsound or c_unwit)
-        S.c["candidate_differs_from_engine_pairs"] += cand != cmask
-        if unwitnessed:
-            S.c["minimality_violation_pairs_explained_by_f1"] += not (c_unsound or c_unwit)
-        if c_unsound or c_unwit:
-            S.example("candidate_inexact", (n, len(refs), json.dumps(st.ops)), _example(events, vtab, root, _names(c_unsound, refs), _names(c_unwit, refs)))
         for name, flags in refclosure.ABLATIONS.items():
             c = _mask(refclosure.ref_closure([root], events, vtab, **flags), bit)
             miss, over = U & ~c, c & ~U

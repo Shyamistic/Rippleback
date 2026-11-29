@@ -143,7 +143,9 @@ class LedgerView(Protocol):
         memory reads of it, queue claims whose `claimed` item it is, deliveries of it, tool results
         derived from it, task starts under it, predicate reads whose result set holds it), plus,
         for a version written in the view, every predicate read on the version's table that refers
-        to a mutable field and is logged after the write (rule R4 case b).
+        to a mutable field and is logged after the write (rule R4 case b). Revision 2.2 drops from
+        case b the reads a clean tombstone of the version's key supersedes; whether a tombstone is
+        clean depends on the damage set, so this form lists them and `closure()` removes them.
         """
         ...
 

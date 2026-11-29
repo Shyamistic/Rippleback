@@ -71,12 +71,12 @@ switch ($Target) {
         Invoke-Step 'ruff format --check' { & $py -m ruff format --check . }
         Invoke-Step 'mypy --strict rippleback' { & $py -m mypy --strict rippleback }
         Invoke-Step 'pytest' { & $py -m pytest }
-        Invoke-Step 'e4x quick' { & $py paper\e4x\checker.py }
+        Invoke-Step 'e4x quick' { & $py paper\e4x\checker.py --strict }
         Write-Host 'check: OK' -ForegroundColor Green
     }
     'e4x' {
         Assert-Venv
-        Invoke-Step 'e4x full' { & $py paper\e4x\checker.py --full --write }
+        Invoke-Step 'e4x full' { & $py paper\e4x\checker.py --full --strict --write }
     }
     'compose-config' {
         Invoke-Step 'docker compose config' {

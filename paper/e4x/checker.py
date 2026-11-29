@@ -1,6 +1,6 @@
 """E4-X: exhaustive bounded check of Theorem 1 (work item X12b).
 
-    python paper/e4x/checker.py                         quick bound, used by `make check`
+    python paper/e4x/checker.py --strict                quick bound, used by `make check`
     python paper/e4x/checker.py --full [--write]        every full bound, resumable
     python paper/e4x/checker.py --full --bound S4       one bound
     python paper/e4x/checker.py --full --fresh          discard saved progress first
@@ -72,7 +72,7 @@ def main() -> None:
     ap.add_argument("--workers", type=int, default=runner.default_workers())
     ap.add_argument("--fresh", action="store_true")
     ap.add_argument("--write", action="store_true", help="write paper/results/e4x.json")
-    ap.add_argument("--strict", action="store_true", help="any minimality finding fails the run")
+    ap.add_argument("--strict", action="store_true", help="any minimality gap fails the run (every gap does, since revision 2.2)")
     args = ap.parse_args()
     cfg_quick = core.Cfg(schema="all")
     if not args.full:

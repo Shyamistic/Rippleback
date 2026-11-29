@@ -1,5 +1,5 @@
 """`closure(roots, view)`: the least fixed point of rules R1 to R5(a) (contracts/closure_spec.md,
-revision 2).
+revision 2.2).
 
 The function is pure: it reads the view through `ClosureView` and nothing else, and the same roots
 over the same view give the same damage set, attributions included. Rule R5(b), the repair-time
@@ -11,11 +11,16 @@ It runs in two phases.
    reference taints the input events that name it (`direct_inputs`), adds the versions written on
    it as a base or restore source (R3(c), product-only), and, for a record version with a site,
    stages rule R4 case b for its table: every later predicate read on the table when the version is
-   a create or delete, otherwise every later predicate read that refers to a mutable field. R4 is
-   staged per table with a coverage pointer per reader list, so each predicate read is tainted at
-   most once however many versions of its table enter C. A tainted input puts its task in C and
-   taints the task's later outputs (R2); a tainted output puts its product in C (R3(a)); a tainted
-   `spawn` makes the child fault-only (R3(b)); a task root has every output tainted (R5(a)). Each
+   a create or delete, otherwise every later predicate read that refers to a mutable field. A
+   version stops being a witness at the first clean tombstone of its record key at or after it
+   (revision 2.2, "superseded before the query"), so its readers are those between the two. A
+   tombstone is clean while its `write` event is untainted and its version is not a root; when its
+   event becomes tainted, the versions it bounded are staged again over the longer range. R4 is
+   staged per table with a coverage pointer per reader list and range end, so a predicate read is
+   scanned once per range end however many versions of its table enter C. A tainted input puts its
+   task in C and taints the task's later outputs (R2); a tainted output puts its product in C
+   (R3(a)); a tainted `spawn` makes the child fault-only (R3(b)); a task root has every output
+   tainted (R5(a)). Each
    reference is expanded once and each event tainted once, so the result is the least fixed point
    whatever order the worklist runs in, in time linear in the view plus the taint incidences.
    (A single `seq`-ordered pass would compute the same set, `theory.tex` Lemma 2; the worklist is
@@ -29,7 +34,7 @@ from __future__ import annotations
 
 from bisect import bisect_left, bisect_right
 from collections import deque
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 
 from rippleback.closure.damage import RULE_RANK, DamageSet, LogRange, Member, Rule, Via
 from rippleback.closure.events import TaskInput, TaskOutput
@@ -39,6 +44,8 @@ from rippleback.closure.view import ClosureView, VersionSite
 _ALL_OUTPUTS = 0
 """`first_taint` of a fault-only or root task: every output (seq >= 1) is after it."""
 _MEMBERSHIP_OPS = frozenset({"create", "delete"})
+_NO_END = 1 << 62
+"""`end` of a witness range that no clean tombstone bounds: every later read is covered."""
 
 
 class UnresolvedRootError(ValueError):
@@ -101,7 +108,10 @@ class _Closure:
         self.base_edges: list[tuple[ObjRef, int, ObjRef]] = []
         self.first_taint: dict[str, int] = {}
         self.fault_only: set[str] = set()
-        self.cover: dict[tuple[str, bool], int] = {}
+        self.root_set: frozenset[ObjRef] = frozenset(roots)
+        self.cover: dict[tuple[str, bool, int], int] = {}
+        self.staged: dict[str, list[tuple[ObjRef, VersionSite]]] = {}
+        self.retombed: deque[tuple[str, int]] = deque()
 
     # --- phase 1: reachability ----------------------------------------------------------------
 
@@ -109,8 +119,11 @@ class _Closure:
         for ref in self.roots:
             if ref.startswith("task:"):
                 self._lower_first_taint(ref[5:], _ALL_OUTPUTS)  # R5(a)
-        while self.worklist:
-            self._expand(self.worklist.popleft())
+        while self.worklist or self.retombed:
+            while self.worklist:
+                self._expand(self.worklist.popleft())
+            while self.retombed:
+                self._restage(*self.retombed.popleft())
 
     def _expand(self, ref: ObjRef) -> None:
         for inp in self.view.direct_inputs(ref):
@@ -120,29 +133,62 @@ class _Closure:
             self._add(write.product)
         site = self.view.version_site(ref)
         if site is not None:
-            self._stage_r4b(site)
+            record_key = self._record_key(ref)
+            if record_key is not None:
+                self.staged.setdefault(record_key, []).append((ref, site))
+            self._stage_r4b(ref, site)
 
-    def _stage_r4b(self, site: VersionSite) -> None:
+    def _record_key(self, ref: ObjRef) -> str | None:
+        meta = self.view.version(ref)
+        return None if meta is None else meta.record_key
+
+    def _witness_end(self, ref: ObjRef, site: VersionSite) -> int:
+        """The position of the first clean tombstone of the version's record key at or after it
+        (rule R4(b), revision 2.2), or `_NO_END`. The version is a witness only for predicate
+        reads before it. A tombstone is clean when it is an epoch-0 write whose event is untainted
+        and whose version is not a root; it may be the version itself."""
+        record_key = self._record_key(ref)
+        if record_key is None:
+            return _NO_END
+        for info in self.view.versions_of(record_key):
+            if (
+                info.write_seq >= site.write_seq
+                and info.op == "delete"
+                and info.epoch == 0
+                and info.write_seq not in self.tainted_outputs
+                and info.ref not in self.root_set
+            ):
+                return info.write_seq
+        return _NO_END
+
+    def _stage_r4b(self, ref: ObjRef, site: VersionSite) -> None:
+        end = self._witness_end(ref, site)
         membership = site.op in _MEMBERSHIP_OPS
-        self._taint_predicate_reads(site, mutable_only=not membership)
+        self._taint_predicate_reads(site, end, mutable_only=not membership)
         if membership:
             # The mutable-field readers are a subset of all readers: mark them covered too.
             seqs, _ = self.view.predicate_reads(site.table, mutable_only=True)
-            key = (site.table, True)
+            key = (site.table, True, end)
             low = bisect_right(seqs, site.write_seq)
-            self.cover[key] = min(self.cover.get(key, len(seqs)), low)
+            self.cover[key] = min(self.cover.get(key, bisect_left(seqs, end)), low)
 
-    def _taint_predicate_reads(self, site: VersionSite, *, mutable_only: bool) -> None:
+    def _restage(self, record_key: str, tombstone_seq: int) -> None:
+        """A tombstone of `record_key` became tainted: the versions it bounded reach further."""
+        for ref, site in list(self.staged.get(record_key, ())):
+            if site.write_seq <= tombstone_seq:
+                self._stage_r4b(ref, site)
+
+    def _taint_predicate_reads(self, site: VersionSite, end: int, *, mutable_only: bool) -> None:
         seqs, reads = self.view.predicate_reads(site.table, mutable_only=mutable_only)
         if not reads:
             return
-        key = (site.table, mutable_only)
+        key = (site.table, mutable_only, end)
         low = bisect_right(seqs, site.write_seq)
-        high = self.cover.get(key, len(reads))
+        high = self.cover.get(key, bisect_left(seqs, end))
         for inp in reads[low:high]:
             self._taint_input(inp)
         if low < high:
-            self.cover[key] = low
+            self.cover[key] = min(self.cover.get(key, low), low)
 
     def _taint_input(self, inp: TaskInput) -> None:
         if inp.seq in self.tainted_inputs:
@@ -169,6 +215,8 @@ class _Closure:
             if out.seq in self.tainted_outputs:
                 continue
             self.tainted_outputs[out.seq] = out
+            if out.op == "delete" and out.epoch == 0 and out.record_key is not None:
+                self.retombed.append((out.record_key, out.seq))
             self._add(out.product)
             if out.kind == "spawn":
                 self._mark_fault_only(out.product[5:])
@@ -181,7 +229,7 @@ class _Closure:
     # --- phase 2: attribution -----------------------------------------------------------------
 
     def damage_set(self) -> DamageSet:
-        index = _TaintedVersionIndex(self.view, self.members)
+        index = _TaintedVersionIndex(self.view, self.members, self._witness_end)
         best: dict[ObjRef, tuple[int, int, ObjRef, bool]] = {}
 
         def offer(ref: ObjRef, seq: int, rule: Rule, via_from: ObjRef, is_p2: bool) -> None:
@@ -228,22 +276,39 @@ class _Closure:
 
 
 class _TaintedVersionIndex:
-    """Tainted record versions per table, sorted by write position, with running ASCII minima
-    over all of them and over the creates and deletes only, so the R4 cause of a predicate read is
-    two binary searches."""
+    """Tainted record versions per table, sorted by write position, so the R4 cause of a predicate
+    read is a binary search and a short scan.
 
-    def __init__(self, view: ClosureView, members: set[ObjRef]) -> None:
-        by_table: dict[str, list[tuple[int, ObjRef, bool]]] = {}
+    A version no clean tombstone bounds is a witness for every later read: those get running ASCII
+    minima over all of them and over the creates and deletes only. A bounded version (revision
+    2.2) is a witness only for the reads before its tombstone, so those are scanned one by one."""
+
+    def __init__(
+        self,
+        view: ClosureView,
+        members: set[ObjRef],
+        witness_end: Callable[[ObjRef, VersionSite], int],
+    ) -> None:
+        open_: dict[str, list[tuple[int, ObjRef, bool]]] = {}
+        self.bounded: dict[str, list[tuple[int, ObjRef, bool, int]]] = {}
         for ref in members:
             if ref.startswith("version:"):
                 site = view.version_site(ref)
                 if site is not None:
-                    entry = (site.write_seq, ref, site.op in _MEMBERSHIP_OPS)
-                    by_table.setdefault(site.table, []).append(entry)
+                    membership = site.op in _MEMBERSHIP_OPS
+                    end = witness_end(ref, site)
+                    if end == _NO_END:
+                        open_.setdefault(site.table, []).append((site.write_seq, ref, membership))
+                    else:
+                        self.bounded.setdefault(site.table, []).append(
+                            (site.write_seq, ref, membership, end)
+                        )
+        for bounded_entries in self.bounded.values():
+            bounded_entries.sort()
         self.seqs: dict[str, list[int]] = {}
         self.min_any: dict[str, list[ObjRef | None]] = {}
         self.min_membership: dict[str, list[ObjRef | None]] = {}
-        for table, entries in by_table.items():
+        for table, entries in open_.items():
             entries.sort()
             self.seqs[table] = [write_seq for write_seq, _, _ in entries]
             any_min: ObjRef | None = None
@@ -270,6 +335,11 @@ class _TaintedVersionIndex:
                 candidate = limb[table][count - 1]  # R4 case b
                 if candidate is not None:
                     causes.append(candidate)
+        for write_seq, ref, membership, end in self.bounded.get(table, ()):
+            if write_seq >= inp.seq:
+                break
+            if inp.seq < end and (inp.phantom or membership):  # R4 case b, not superseded
+                causes.append(ref)
         return min(causes)
 
 

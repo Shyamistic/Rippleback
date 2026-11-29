@@ -175,8 +175,9 @@ class InMemoryLedgerView:
 
     def inputs_touching(self, ref: ObjRef) -> Sequence[TaskInput]:
         """Direct readers of `ref` and, for a version with a site, the R4(b) predicate reads of
-        its table logged after its write. `closure()` uses the staged methods above; this is the
-        strategy.md `LedgerView` form for other callers."""
+        its table logged after its write. `closure()` uses the staged methods above and, from
+        revision 2.2, drops the readers that a clean tombstone of the version's key supersedes;
+        this is the strategy.md `LedgerView` form for other callers, before that refinement."""
         direct = self._direct.get(ref, [])
         site = self._site.get(ref)
         if site is None:

@@ -1,4 +1,4 @@
-"""A second implementation of the revision-2 closure specification."""
+"""A second implementation of the revision-2.2 closure specification."""
 
 from __future__ import annotations
 
@@ -36,6 +36,17 @@ class VersionInfo:
     table: str
     op: str
     seq: int | None
+    record_key: str | None = None
+
+
+@dataclass(frozen=True)
+class _Tombstones:
+    """Rule R4(b), revision 2.2: the epoch-0 `delete` writes of the view as (seq, version, record
+    key), the roots, and the seqs of the tainted write events (shared with the closure loop)."""
+
+    deletes: list[tuple[int, str, str]]
+    roots: frozenset[str]
+    tainted_outputs: set[int]
 
 
 _INPUT_KINDS = {"task_start", "read", "predicate_read", "msg_deliver", "tool_result"}
@@ -47,7 +58,7 @@ def closure(
     events: list[JsonObject],
     versions: list[JsonObject] | None = None,
 ) -> ClosureResult:
-    """Compute the monotone fixed point defined by closure_spec.md revision 2."""
+    """Compute the monotone fixed point defined by closure_spec.md revision 2.2."""
     members = {root: Attribution("R1", None, None) for root in roots}
     task_roots = {root for root in roots if root.startswith("task:")}
     ordered = sorted(events, key=lambda e: _integer(e.get("seq")) or 0)
@@ -55,6 +66,7 @@ def closure(
     tainted_inputs: set[int] = set()
     tainted_outputs: set[int] = set()
     fault_only: set[str] = set()
+    tombs = _Tombstones(_epoch0_deletes(ordered), frozenset(roots), tainted_outputs)
     changed = True
     while changed:
         changed = False
@@ -65,7 +77,7 @@ def closure(
             if seq is None or not isinstance(kind, str) or task is None:
                 continue
             if kind in _INPUT_KINDS and seq not in tainted_inputs:
-                causes = _input_causes(event, members, info, ordered)
+                causes = _input_causes(event, members, info, ordered, tombs)
                 if task in task_roots and kind == "task_start":
                     causes = [(task, "R2", None)]
                 if causes:
@@ -78,7 +90,7 @@ def closure(
                     )
             if kind in _OUTPUT_KINDS and seq not in tainted_outputs:
                 cause = _output_cause(
-                    event, ordered, members, info, tainted_inputs, fault_only, task_roots
+                    event, ordered, members, info, tainted_inputs, fault_only, task_roots, tombs
                 )
                 if cause is not None:
                     tainted_outputs.add(seq)
@@ -121,7 +133,13 @@ def _version_info(events: list[JsonObject], versions: list[JsonObject]) -> dict[
         table, op = line.get("table"), line.get("op")
         if isinstance(version_id, str) and isinstance(table, str) and isinstance(op, str):
             writer = line.get("writer_event_seq")
-            result[version_id] = VersionInfo(table, op, writer if isinstance(writer, int) else None)
+            key = line.get("record_key")
+            result[version_id] = VersionInfo(
+                table,
+                op,
+                writer if isinstance(writer, int) else None,
+                key if isinstance(key, str) else None,
+            )
     for event in events:
         if event.get("kind") != "write":
             continue
@@ -133,9 +151,46 @@ def _version_info(events: list[JsonObject], versions: list[JsonObject]) -> dict[
             and seq is not None
         ):
             table, op = payload.get("table"), payload.get("op")
+            key = payload.get("record_key")
             if isinstance(table, str) and isinstance(op, str):
-                result[payload["version"]] = VersionInfo(table, op, seq)
+                result[payload["version"]] = VersionInfo(
+                    table, op, seq, key if isinstance(key, str) else None
+                )
     return result
+
+
+def _epoch0_deletes(events: list[JsonObject]) -> list[tuple[int, str, str]]:
+    found: list[tuple[int, str, str]] = []
+    for event in events:
+        payload = event.get("payload")
+        seq = _integer(event.get("seq"))
+        if event.get("kind") != "write" or not isinstance(payload, dict) or seq is None:
+            continue
+        version, key = payload.get("version"), payload.get("record_key")
+        if (
+            payload.get("op") == "delete"
+            and (_integer(event.get("epoch")) or 0) == 0
+            and isinstance(version, str)
+            and isinstance(key, str)
+        ):
+            found.append((seq, version, key))
+    return found
+
+
+def _superseded(ref: str, meta: VersionInfo, read_seq: int, tombs: _Tombstones) -> bool:
+    """Closure_spec.md R4(b), revision 2.2: a clean epoch-0 tombstone of the version's record key
+    at or after the version and before the read. A version written before the view counts as
+    position 0."""
+    if meta.record_key is None:
+        return False
+    start = meta.seq if meta.seq is not None else 0
+    return any(
+        key == meta.record_key
+        and start <= seq < read_seq
+        and seq not in tombs.tainted_outputs
+        and version not in tombs.roots
+        for seq, version, key in tombs.deletes
+    )
 
 
 def _input_causes(
@@ -143,6 +198,7 @@ def _input_causes(
     members: dict[str, Attribution],
     info: dict[str, VersionInfo],
     events: list[JsonObject],
+    tombs: _Tombstones,
 ) -> list[tuple[str, str, str | None]]:
     payload = event.get("payload")
     if not isinstance(payload, dict):
@@ -214,7 +270,8 @@ def _input_causes(
         if meta is None or meta.table != table or (meta.seq is not None and meta.seq >= seq):
             continue
         if meta.op in {"create", "delete"} or set(fields).intersection(mutable):
-            causes.append((ref, "R4", None))
+            if not _superseded(ref, meta, seq, tombs):
+                causes.append((ref, "R4", None))
     return causes
 
 
@@ -226,6 +283,7 @@ def _output_cause(
     tainted_inputs: set[int],
     fault_only: set[str],
     task_roots: set[str],
+    tombs: _Tombstones,
 ) -> tuple[str, str, str | None] | None:
     task = _task_ref(event)
     seq = _integer(event.get("seq"))
@@ -239,7 +297,7 @@ def _output_cause(
             continue
         prior_seq = _integer(prior.get("seq"))
         if prior_seq is not None and prior_seq < seq:
-            causes = _input_causes(prior, members, info, events)
+            causes = _input_causes(prior, members, info, events, tombs)
             if causes:
                 candidates.extend((prior_seq, cause) for cause in causes)
     if not candidates:

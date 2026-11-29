@@ -39,7 +39,7 @@ def summarise(B: gen.Bound, res: dict[str, Any], wall_this_call: float) -> dict[
     c: dict[str, int] = st["c"]
     ex = {k: v[1] for k, v in st["ex"].items()}
     abl: dict[str, Any] = {}
-    for name in ("no_r4_membership", "no_base_edge", "no_task_roots", "from_message_fault_only", "revision_1"):
+    for name in ("revision_2", "no_r4_membership", "no_base_edge", "no_task_roots", "from_message_fault_only", "revision_1"):
         abl[name] = {
             "unsound_log_root_pairs": c.get(f"ablation_{name}_unsound_pairs", 0),
             "over_tainted_log_root_pairs": c.get(f"ablation_{name}_overtaint_pairs", 0),
@@ -64,15 +64,6 @@ def summarise(B: gen.Bound, res: dict[str, Any], wall_this_call: float) -> dict[
         "soundness_violation_pairs": c.get("soundness_violation_pairs", 0),
         "minimality_violation_pairs": c.get("minimality_violation_pairs", 0),
         "minimality_violation_members": c.get("minimality_violation_members", 0),
-        "minimality_violations_explained_by_f1": c.get("minimality_violation_pairs_explained_by_f1", 0),
-        "candidate_refinement": {
-            "pairs": c.get("candidate_pairs", 0),
-            "exact_pairs": c.get("candidate_exact_pairs", 0),
-            "unsound_pairs": c.get("candidate_unsound_pairs", 0),
-            "unwitnessed_pairs": c.get("candidate_unwitnessed_pairs", 0),
-            "pairs_where_it_differs_from_revision_2": c.get("candidate_differs_from_engine_pairs", 0),
-            "smallest_inexact": ex.get("candidate_inexact"),
-        },
         "smallest_soundness_violation": ex.get("soundness_violation"),
         "smallest_minimality_violation": ex.get("minimality_violation"),
         "well_formed_logs_checked": c.get("wellformed_checked", 0),
@@ -106,34 +97,33 @@ def brief(s: dict[str, Any]) -> dict[str, Any]:
     keys = (
         "logs", "log_root_pairs", "behaviours_checked", "closure_members_checked",
         "soundness_violation_pairs", "minimality_violation_pairs",
-        "minimality_violations_explained_by_f1", "malformed_logs",
+        "malformed_logs",
         "engine_verify_disagreements", "reference_closure_disagreements", "cpu_seconds", "wall_seconds",
     )
     return {"bound": s["bound"]["name"], **{k: s[k] for k in keys}}
 
 
 def exit_code(s: dict[str, Any], strict: bool) -> int:
-    """Soundness violations, malformed logs and disagreements always fail. A minimality violation
-    fails unless it is the registered finding F1 (the candidate refinement is exact on its pair);
-    ``strict`` fails on F1 too."""
+    """Soundness violations, malformed logs, disagreements and minimality gaps all fail the run.
+    Revision 2.2 has no registered finding left to excuse a gap (F1 was the last), so ``strict``
+    and the default mean the same; ``make check`` and the full runs pass ``--strict`` so that a
+    future registered finding has to be added here on purpose."""
     bad = (
         s["soundness_violation_pairs"]
         or s["malformed_logs"]
         or s["engine_verify_disagreements"]
         or s["reference_closure_disagreements"]
-        or s["minimality_violation_pairs"] - s["minimality_violations_explained_by_f1"]
+        or s["minimality_violation_pairs"]
     )
-    if bad or (strict and s["minimality_violation_pairs"]):
-        return 1
-    return 0
+    return 1 if bad else 0
 
 
 def assemble(results: list[dict[str, Any]], machine: dict[str, Any], commit: str, wall: float) -> dict[str, Any]:
     top = max(results, key=lambda r: (r["bound"]["events"], r["logs"]))
     return {
         "experiment": "E4-X",
-        "revision": "2",
-        "work_item": "X12b",
+        "revision": "2.2",
+        "work_item": "V03",
         "generated_utc": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "commit_of_checker": commit,
         "machine": machine,

@@ -1,4 +1,4 @@
-"""The worked examples of closure_spec.md section 7 (revision 2: X1 to X18), loaded from the
+"""The worked examples of closure_spec.md section 7 (revision 2.2: X1 to X21), loaded from the
 fixture file.
 
 Each example must give exactly its expected members (reference, rule, edge, refinement and
@@ -54,12 +54,12 @@ def computed(example: dict[str, Any]) -> DamageSet:
     return closure(example["roots"], view_of(example))
 
 
-def test_the_fixture_has_the_eighteen_revision_2_vectors() -> None:
+def test_the_fixture_has_the_twenty_one_revision_2_2_vectors() -> None:
     ids = [example["id"] for example in EXAMPLES]
     assert ids == [
         f"X{n}_" + example["id"].split("_", 1)[1] for n, example in enumerate(EXAMPLES, 1)
     ]
-    assert len(ids) == 18
+    assert len(ids) == 21
     for negative in ("X6_predicate_immutable_field", "X7_queue_claim_refinement"):
         assert BY_ID[negative]["expected_excluded"]
 
@@ -176,14 +176,28 @@ def test_result_does_not_depend_on_root_or_worklist_order(example: dict[str, Any
 
 @pytest.mark.parametrize("example", EXAMPLES, ids=[e["id"] for e in EXAMPLES])
 def test_inputs_touching_agrees_with_the_staged_lookups(example: dict[str, Any]) -> None:
-    """The strategy.md `inputs_touching` form names exactly the inputs the engine taints from a
-    member: its direct readers and, for a version, its R4(b) readers."""
+    """The strategy.md `inputs_touching` form names the inputs a member can taint: its direct
+    readers and, for a version, its R4(b) readers. The closure drops an R4(b) reader that a
+    tombstone of the member's key supersedes (revision 2.2), because whether that tombstone is
+    clean depends on C, which the view does not know; every other listed input is tainted."""
     view = view_of(example)
     damage = computed(example)
     tainted_tasks = {m.ref for m in damage.members if m.ref.startswith("task:")}
+    log = example["log"]
     for member in damage.members:
         for inp in view.inputs_touching(member.ref):
-            assert "task:" + inp.task_id in tainted_tasks
+            if "task:" + inp.task_id in tainted_tasks:
+                continue
+            meta, site = view.version(member.ref), view.version_site(member.ref)
+            assert meta is not None and site is not None, (member.ref, inp)
+            assert inp.kind == "predicate_read"
+            assert any(
+                e["kind"] == "write"
+                and e["payload"]["op"] == "delete"
+                and e["payload"]["record_key"] == meta.record_key
+                and site.write_seq <= e["seq"] < inp.seq
+                for e in log
+            ), (member.ref, inp)
 
 
 def test_invalid_root_is_rejected() -> None:

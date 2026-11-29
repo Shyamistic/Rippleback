@@ -158,7 +158,7 @@ def test_oracle_pruning_is_lossless() -> None:
 
 
 def test_the_closure_is_sound_and_minimal_on_a_small_bound() -> None:
-    """Soundness holds on every log; every minimality gap is the superseded-row finding F1."""
+    """Soundness and minimality hold on every log of the bound (revision 2.2)."""
     B = _bound(
         events=3, tasks=2, keys=1, tables=1, fields=1, tool_max=0, msgs=1, effs=0, pred_new=0
     )
@@ -173,7 +173,70 @@ def test_the_closure_is_sound_and_minimal_on_a_small_bound() -> None:
     for name in ("no_r4_membership", "no_base_edge", "no_task_roots", "revision_1"):
         assert S.c[f"ablation_{name}_unsound_pairs"] > 0, name
     assert S.c["omission_counterexamples"] > 0
-    assert (
-        S.c["minimality_violation_pairs"] == S.c["minimality_violation_pairs_explained_by_f1"] > 0
-    )
-    assert S.c["candidate_unsound_pairs"] == S.c["candidate_unwitnessed_pairs"] == 0
+    assert S.c["minimality_violation_pairs"] == 0
+    # Revision 2 (rule off) over-taints exactly the superseded-row case F1, never unsound.
+    assert S.c["ablation_revision_2_overtaint_pairs"] > 0
+    assert S.c["ablation_revision_2_unsound_pairs"] == 0
+
+
+def _vector_state(
+    ops: list[tuple[object, ...]],
+    keys: dict[int, object],
+    tabs: dict[int, object],
+    seeds: list[tuple[str, int]],
+) -> gen.St:
+    st = gen.St()
+    st.ops, st.keys, st.tabs, st.seeds = tuple(ops), keys, tabs, tuple(seeds)  # type: ignore[assignment]
+    st.nev = len(ops)
+    return st
+
+
+# The three revision 2.2 vectors as generator logs, keyed by their fixture id.
+VECTOR_LOGS = {
+    "X19_clean_tombstone_supersedes": (
+        [("write", 0, "delete", 0, "v2", "v1"), ("pred", 1, 0, (), ())],
+        {0: (0, "d", ("v1", "v2"))},
+        {0: ()},
+        [("v1", 0)],
+    ),
+    "X20_tainted_tombstone_still_taints": (
+        [("start", 0, 0), ("write", 0, "delete", 0, "v2", "v1"), ("pred", 1, 0, (), ())],
+        {0: (0, "d", ("v1", "v2"))},
+        {0: ()},
+        [("v1", 0)],
+    ),
+    "X21_other_key_and_later_tombstone": (
+        [
+            ("write", 0, "delete", 1, "v3", "v2"),
+            ("pred", 1, 0, (0,), ()),
+            ("write", 0, "delete", 0, "v4", "v1"),
+        ],
+        {0: (0, "d", ("v1", "v4")), 1: (0, "d", ("v2", "v3"))},
+        {0: ((0, "i"),)},
+        [("v1", 0), ("v2", 1)],
+    ),
+}
+
+
+def test_revision_2_2_vectors_are_the_generated_logs_and_the_oracle_agrees() -> None:
+    """X19 to X21 are the logs the generator emits; for every root of each log the engine,
+    rb-verify and the reference closure agree with each other, and the oracle finds the closure
+    sound with a witness for every member."""
+    doc = json.loads((ROOT / "contracts/fixtures/closure/closure_examples.json").read_text("utf-8"))
+    by_id = {ex["id"]: ex for ex in doc["examples"]}
+    for vid, (ops, keys, tabs, seeds) in VECTOR_LOGS.items():
+        st = _vector_state(ops, keys, tabs, seeds)
+        events, vtab = emit.events(st.ops, st.keys, st.tabs, st.seeds)
+        assert events == by_id[vid]["log"], vid
+        assert vtab == by_id[vid].get("versions", []), vid
+        S = core.Stats()
+        core.process(st, core.Cfg(schema="all", omit=True), S)
+        assert S.c["pairs"] >= len(by_id[vid]["roots"]), vid
+        for name in (
+            "soundness_violation_pairs",
+            "minimality_violation_pairs",
+            "engine_verify_disagreements",
+            "ref_engine_disagreements",
+        ):
+            assert S.c[name] == 0, (vid, name)
+        assert not S.bad["malformed"], vid

@@ -21,9 +21,9 @@ types:
 test:
 	$(PY) -m pytest
 check: lint types test
-	$(PY) paper/e4x/checker.py
+	$(PY) paper/e4x/checker.py --strict
 e4x:
-	$(PY) paper/e4x/checker.py --full --write
+	$(PY) paper/e4x/checker.py --full --strict --write
 compose-config:
 	docker compose -f deploy/compose.yaml config --quiet
 format:
