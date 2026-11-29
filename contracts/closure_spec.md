@@ -1,6 +1,6 @@
 # contracts/closure_spec.md — the damage set
 
-Owner: Shyam. Frozen; revision 2 (C01, see `contracts/CHANGELOG.md`). This file is the whole
+Owner: Shyam. Frozen; revision 2.2 (C01 and V03, see `contracts/CHANGELOG.md`). This file is the whole
 specification of the damage set. W06 (closure engine) implements it. W10 (`rb-verify`)
 reimplements it independently from this file alone and must not read `rippleback/`. If the two
 disagree, this file decides who is wrong. The proofs behind it are in `paper/theory/theory.tex`
@@ -59,7 +59,10 @@ C(X) is the smallest sound set among functions of that view. A closure that also
 constants and compared record values could leave out a predicate read whose immutable-field
 clauses exclude every tainted row (vector `X16`); this one deliberately does not (decision D00-41),
 because the closure must stay value-free, deterministic and identical in two independent
-implementations. That over-taint is part of what the R4 ablation measures.
+implementations. That over-taint is part of what the R4 ablation measures. The view does hold write operations,
+record keys and write positions, so a clean tombstone that removes a tainted row before a query
+is visible to the closure, and revision 2.2 uses it (R4(b), "superseded before `q`"; vector
+`X19`).
 
 Soundness is why repair is complete; minimality is why healthy work survives.
 
@@ -150,8 +153,9 @@ positional, because an output cannot depend on an input the agent had not yet re
 
 - (a) `result_versions(q) ∩ C ≠ ∅` — the result set contains a tainted version; or
 - (b) there is a version `v ∈ C` of a record in table `T_q`, written at a position `< p` (or before
-  the view), such that **either** `v`'s write operation is a `create` or a `delete` (a membership
-  change), **or** `predicate.fields(q) ∩ mutable_fields(q) ≠ ∅`.
+  the view), that is **not superseded before `q`** (below), such that **either** `v`'s write
+  operation is a `create` or a `delete` (a membership change), **or**
+  `predicate.fields(q) ∩ mutable_fields(q) ≠ ∅`.
 
 Case (b) is the phantom case: a tainted version could have changed which rows the query returned,
 so the query is tainted even when no tainted version appears in its result. A tainted update leaves
@@ -163,6 +167,30 @@ taints every later predicate read on the table, whatever the predicate's fields 
 looks at field names only, never at predicate constants or record values, so a predicate that also
 pins an immutable field to a value the tainted row cannot have is still tainted (vector `X16`,
 section 1).
+
+**Superseded before `q` (revision 2.2).** A version `v` is superseded before `q` when the view
+holds a `write` event `s` with all of:
+
+1. `s.op` is `delete` and `s.record_key` is the record key of `v`;
+2. `s` lies at or after `v` and before `q`: `seq(v) ≤ seq(s) < p`, where a version written before
+   the view counts as written before every event (so `s` may be the event that wrote `v`);
+3. `s` is in epoch 0 (a tombstone written during a repair never supersedes: the bounded check does
+   not cover repair history, and ignoring it can only keep a member);
+4. `s` is **clean**: the `write` event `s` is not tainted (no tainted input of its task precedes
+   it, and its task is neither fault-only nor a task root), and the version it produces is not a
+   root (`∉ X`). The version may still be in C through the base-version edge R3(c).
+
+A superseded `v` is not a phantom witness for `q`. The tombstone `s` happens in the clean run as
+well as the real one, so from `seq(s)` on the row is gone in both runs, whatever `v` was, and `q`
+cannot observe the difference; the only things that could differ for `q` are other tainted
+versions, which rules (a) and (b) still consider. A tombstone that is tainted or is itself a root
+does not discount, and neither does one of another key or one after the query (vectors `X12`,
+`X20` and `X21`). Supersession reads only operation, record key and position, all in the view, so
+the closure stays value-free.
+
+The refined (b) is monotone in C. Growing C adds witnesses, and it can only turn a clean
+tombstone tainted, which removes a discount. So the least fixed point of section 5 still exists,
+and since `s` precedes `q`, the taint of `s` is settled before `q` is read.
 
 Proposition 1 notes the cost: once a table holds a tainted membership change, or a tainted
 mutable-field change, every later predicate read on that table that the rule covers is tainted, so
@@ -224,7 +252,7 @@ closure(roots, view):                        # view: events of epochs < e, plus 
         changed = False
         for e in view.events_in_seq_order():
             if e is an input event and not marked_tainted(e) and input_tainted(e, C):
-                mark_tainted(e)              # input_tainted: section 4, with R4(b) as amended
+                mark_tainted(e)              # input_tainted: section 4, with R4(b) as amended (2.2)
                 rule = R4 if e.kind == "predicate_read" else R2
                 add(C, task_ref(e.task_id), rule, via_from=cause_ref(e, C), via_seq=e.seq)
                 changed = True
@@ -243,6 +271,14 @@ closure(roots, view):                        # view: events of epochs < e, plus 
                     add(C, e.payload.version, R3, via_from=e.payload.restored_from, via_seq=e.seq)
                 (set changed = True when either add is new)
     return DamageSet(members)
+
+superseded(v, q, C):                         # R4(b), revision 2.2
+    for s in view.write_events():
+        if s.op == "delete" and s.epoch == 0 and record_key(s) == record_key(v) \
+           and seq_of(v) <= s.seq < q.seq \
+           and not marked_tainted(s) and s.payload.version not in roots:
+            return True
+    return False
 ```
 
 `add` keeps the attribution rule below when a reference is added twice. `task_is_root` is R5(a): a
@@ -351,6 +387,9 @@ for every member, `expected_excluded` (objects that must stay out), and a note.
 | `X16_mixed_predicate_granularity` | R4(b) looks at field names only, so a mixed predicate that pins another row's immutable field is still tainted |
 | `X17_preexisting_version_root` | a version root written before the view resolves its table from the version table and still drives R4(b) |
 | `X18_repair_history` | in a later repair's view, an earlier restore or redo write on a tainted base stays out, and a restore from a tainted source comes in |
+| `X19_clean_tombstone_supersedes` | R4(b), revision 2.2: a clean tombstone of the tainted row, before the query, takes the query out of C |
+| `X20_tainted_tombstone_still_taints` | R4(b): a tombstone written after a tainted input is tainted, does not supersede, and the query stays in C |
+| `X21_other_key_and_later_tombstone` | R4(b): a clean tombstone of another key, or one after the query, does not supersede |
 
 ### X1 `X1_chain`
 
@@ -501,6 +540,33 @@ out, and so do the epoch-1 redo task and its write over the tainted payment vers
 write `v_b1` built on the root `v_b0` comes in through the base-version edge, and the epoch-1
 restore `v_b2`, which copied `v_b0`, comes in through its `restored_from`.
 
+### X19 `X19_clean_tombstone_supersedes`
+
+The minimal log of finding F1 (X12b, `paper/e4x/SUMMARY.md`), two events. Root is `version:v1`, a
+record `K0` of table `B0` created before the view. Task `T0` deletes `K0` (tombstone `v2`, base
+`v1`) and has read nothing. Task `T1` then runs a predicate read on `B0` and gets no rows. `v2` is
+in C by the base-version edge. Under revision 2, R4(b) taints `T1`: `v1` is a create in C and `v2`
+a delete in C. Under revision 2.2 `v1` is superseded by `v2`, a clean tombstone of `K0` between `v1`
+and the query, and `v2` supersedes itself, so `T1` stays out and C is `{v1, v2}`. No agent behaviour
+changes what `T1` reads: `T0`'s delete happens in both runs, so the row is gone in both.
+
+### X20 `X20_tainted_tombstone_still_taints`
+
+The same two tasks with a root that reaches the tombstone's writer. Root is `config:C0`. `T0`
+starts under it, so its `task_start` is a tainted input, and it then deletes `K0` (tombstone `v2`,
+base `v1`). `T1` runs the same predicate read. The delete is tainted: under another configuration
+`T0` could have left the row alone, and then `T1` would have found it. `v2` is in C by R3(a), the
+tombstone `s` is not clean, nothing supersedes, and R4(b) taints `T1`. C is `{C0, T0, v2, T1}`. The
+exhaustive check agrees that `T1` has a witness behaviour. `v1` stays out.
+
+### X21 `X21_other_key_and_later_tombstone`
+
+Root is `version:v1`, the created record `K0`; the seeded record `K1` of the same table `B0` has
+`version:v2`. (1) `T0` deletes `K1` (tombstone `v3`, clean). (2) `T1` runs a predicate read on `B0`
+over an immutable field and gets no rows. (3) `T0` deletes `K0` (tombstone `v4`, base `v1`). The
+tombstone `v3` is of another key and `v4` comes after the query, so `v1` is not superseded before
+the query and `T1` is in C, as under revision 2. `v4` joins by the base-version edge. Supersession
+needs the same key, a position at or after the tainted version, and a position before the query.
 ## 8. What the closure does not do
 
 - It does not decide whether an object can be restored, compensated or only listed as open. That is

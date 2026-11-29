@@ -13,6 +13,42 @@ what changed and which work items must change code or tests because of it.
 
 ---
 
+## Revision 2.2 — V03, 30 Nov 2026
+
+Decision D00-58, approved by Shyam on 30 Nov 2026. Source: finding F1 of the exhaustive check
+X12b (`paper/e4x/SUMMARY.md`) and the candidate rule `r4_clean_delete` in `paper/e4x/refclosure.py`.
+Rules R1 to R3 and R5 are unchanged.
+
+### What changed
+
+- `closure_spec.md`: R4(b) ignores a witness version that is *superseded before the query*: a
+  tombstone of the same record key, written at or after the version and before the query, in
+  epoch 0, by a write event that is not tainted, and whose version is not a root. Before 2.2 the
+  closure put a task in C for a predicate read that no agent behaviour could change, once a clean
+  tombstone had removed the tainted row (2-event minimal log; 2,008 / 72,162 / 102,284 (log, root)
+  pairs at bounds S3 / S4 / S5 had a minimality gap, all of this kind). Section 1 (minimality), the
+  pseudocode in section 5 and the vector list change with it. Vectors `X19` to `X21` are new.
+- `fixtures/closure/closure_examples.json`: `X19_clean_tombstone_supersedes`,
+  `X20_tainted_tombstone_still_taints`, `X21_other_key_and_later_tombstone`. X1 to X18 expect the same
+  closures as before.
+- The change only removes members, never adds one. The candidate rule is sound and exact against
+  the E4-X oracle on all 32,525,453 (log, root) pairs of bounds S3, S4 and S5 in the X12b run.
+  The V03 re-runs of S3 and S4 on the three implementations are in `paper/e4x/SUMMARY.md`.
+- Tombstones written in a repair epoch (1 and above) never supersede. The bounded check generates
+  epoch 0 only, so this choice stays on the safe side of what has been checked.
+
+### Who must act
+
+| Item | Must do |
+|---|---|
+| W06 closure | Done in V03: the engine implements the refined R4(b) and passes X1 to X21. |
+| W10 verifier | Done in V03, written from the contract text alone; `rb-verify` passes X1 to X21 and agrees with the engine on every pair of the E4-X bounds. |
+| `paper/e4x` | Done in V03: `refclosure.py` is revision 2.2, `--strict` fails on any minimality gap. |
+| `paper/theory` | Not done. A later run must rewrite the minimality proof (the R4 phantom case) and the closure definition, and state the refined R4(b) and its monotonicity. |
+| Receipts and bundles | Bundles of revision 2 name `@2`. A revision 2.2 closure can be smaller than revision 2's on the same log, so a receipt made by a revision 2 engine can fail check 3 against a 2.2 verifier. |
+
+---
+
 ## Revision 2 — C01, 28 Nov 2026
 
 Approved through the orchestrator by Shyam (events, tools, closure, receipt, strategy) and Agnibha
