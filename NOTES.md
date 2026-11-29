@@ -939,3 +939,13 @@ the fence install when no `alert` names the root.
 call. Redo needs each task's program and transcript (`repair/runtime.py`), which sim mode keeps; a
 real agent runtime must offer the same replay.
 **R1 follow-up (orchestrator decision, merged as is).** Open for a contract owner: clean-lane records written during repair are left out of both clean sets, which conflicts with bundle.md section 4 and needs a decision. Open for repair hardening: store.restore and the as-of tools have no repair-role check, work only on the in-memory store, and RepairService attaches only to a sim World. The V01 key-lookup fix is a verifier-only item; it will turn the two xfails in tests/repair/test_bundle_verify.py into passes (they are not strict).
+
+## V02 - verifier check 6 key lookup (part of run R2a)
+Fixed `verify/rb_verify/verifier.py`: `redo_originals` is now keyed by the bare task id, so a redo
+task's `effect_submit` finds its original and check 6 accepts the `rb-repair:` key. New verifier test
+`test_honest_bundle_whose_redo_task_submits_an_effect_passes` (builder option `redo_effect`); it fails
+without the fix. `tests/repair` no longer builds a patched verifier copy, and the two xfails are gone.
+Known limit: the one honest bundle with a redo effect is built from the contract fixture plus two
+appended events, not from a real repair; the repair-test bundles pass check 6 through the CLI.
+While the bug stood, every honest bundle failed, so `test_any_edit_to_the_bundle_makes_rb_verify_fail`
+passed on edits that changed nothing (four of its eight). They now edit something real.
