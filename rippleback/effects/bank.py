@@ -455,9 +455,14 @@ class MockBank:
         raise BankNotFoundError(f"bank reference not found: {reference}")
 
     def statement(self) -> dict[str, Any]:
-        """Export settled payments and refunds from the bank's own SQLite state."""
+        """Export settled payments and refunds from the bank's own SQLite state.
+
+        Each entry also carries the `idempotency_key` of the request that made it and, for a
+        refund or a transfer reversal, `refund_of`, the entry it compensates (tools.md 6.1).
+        """
 
         with self._lock:
+            keyed = self._entry_keys()
             rows = self._connection.execute(
                 """
                 SELECT payment_ref AS entry_id, 'payment' AS entry_type, payment_ref AS reference,
@@ -488,6 +493,10 @@ class MockBank:
                     currency=str(row["currency"]),
                     created_at=str(row["created_at"]),
                 ).as_dict()
+                | {
+                    "idempotency_key": keyed.get(str(row["entry_id"]), ("", None))[0],
+                    "refund_of": keyed.get(str(row["entry_id"]), ("", None))[1],
+                }
                 for row in rows
             ]
             balances: dict[str, int] = {}
@@ -495,6 +504,26 @@ class MockBank:
                 currency = cast(str, entry["currency"])
                 balances[currency] = balances.get(currency, 0) + cast(int, entry["amount_minor"])
             return {"entries": entries, "balances_minor": balances}
+
+    def _entry_keys(self) -> dict[str, tuple[str, str | None]]:
+        """Statement entry id to (idempotency key, compensated entry id), from the key table."""
+        keyed: dict[str, tuple[str, str | None]] = {}
+        rows = self._connection.execute(
+            "SELECT idempotency_key, operation, response_json FROM idempotency "
+            "WHERE operation IN ('capture', 'refund', 'transfer', 'reverse_transfer')"
+        ).fetchall()
+        for row in rows:
+            body = cast(dict[str, Any], json.loads(str(row["response_json"])))
+            key, operation = str(row["idempotency_key"]), str(row["operation"])
+            if operation == "capture":  # payout() sends "<key>:capture" for the capture step
+                keyed[str(body["payment_ref"])] = (key.removesuffix(":capture"), None)
+            elif operation == "refund":
+                keyed[str(body["refund_ref"])] = (key, str(body["payment_ref"]))
+            elif operation == "transfer":
+                keyed[str(body["transfer_ref"])] = (key, None)
+            else:
+                keyed[str(body["reversal_ref"])] = (key, str(body["transfer_ref"]))
+        return keyed
 
     def export_statement(self, destination: str | Path | None = None) -> dict[str, Any]:
         """Return the statement and optionally write the exact JSON export to a file."""
