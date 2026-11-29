@@ -62,12 +62,20 @@ class LiveSession:
     async def call(self, tool: str, **arguments: object) -> Reply:
         core = self._world.core
         head = core.ledger.head
-        first = (head.seq if head else 0) + 1
+        before = head.seq if head else 0
         result = await core.call_tool(self._identity, tool, arguments, protocol_version=PROTOCOL)
-        tail = core.ledger.head
         reply = Reply.of(result)
+        # Other tasks may append meanwhile, so find this call's group by its own events.
+        mine = [e for e in core.ledger.events(before + 1) if e["task_id"] == self.task_id]
+        call = next(e for e in mine if e["kind"] == "tool_call")
+        call_id = call["payload"]["call_id"]  # type: ignore[index]
+        done = next(
+            e
+            for e in mine
+            if e["kind"] == "tool_result" and e["payload"]["call_id"] == call_id  # type: ignore[index]
+        )
         self.run.calls.append(
-            CallRecord(tool, dict(arguments), reply, first, tail.seq if tail else first)
+            CallRecord(tool, dict(arguments), reply, int(call["seq"]), int(done["seq"]))  # type: ignore[call-overload]
         )
         return reply
 
