@@ -217,7 +217,7 @@ class RepairContext:
                 "tombstone" if tombstone else "restore",
                 target,
                 "skipped",
-                f"{key}: the live version is no longer tainted",
+                f"record={key}; the live version is no longer tainted",
             )
             self.restores.append(RestoreRecord(key, "skipped", tainted, None, live, seq))
             return
@@ -231,7 +231,7 @@ class RepairContext:
             mode,
             target,
             "done",
-            f"{'tombstoned' if tombstone else 'restored'} {key}"
+            f"record={key}; {'tombstoned' if tombstone else 'restored'}"
             + (f" to the value of {source}" if source else ""),
             approved_by=None,
         )
