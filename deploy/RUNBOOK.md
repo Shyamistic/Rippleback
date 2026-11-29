@@ -121,7 +121,8 @@ and use the equivalent URL/transport/method options. Record the exact commands, 
 tool result and the negotiated protocol. There must be no 401, 403, 421 or application 5xx response.
 
 The current deployment already builds W29 from `deploy/ops.Dockerfile`. Keep `RB_OPS_IMAGE=rb-ops:local`,
-`RB_OPS_ALLOWED_HOSTS=*`, `RB_OPS_BACKEND=slice`, and the zero LLM cap. When a later W29 image is
+`RB_OPS_ALLOWED_HOSTS=*`, `RB_OPS_BACKEND=simulation` (the slice plus the repair loop on a simulated
+World; `install-vm.sh` rewrites an older `slice` value), and the zero LLM cap. When a later W29 image is
 published, set `RB_OPS_IMAGE` to that image and use `docker compose ... pull ops` followed by
 `up -d --no-build ops caddy`. Re-run all external checks before presenting the endpoint.
 

@@ -5,6 +5,14 @@ what changed and which work items must change code or tests because of it.
 
 ---
 
+## ops_mcp.md addendum, R5a, 30 Nov 2026
+
+`contracts/ops_mcp.md` section 9 gains OPS-14 to OPS-16 and the `get_job` status list gains
+`awaiting_approval` (owner: Shyam). Who acts: the ops server (done in R5a); the real-gateway backend
+(R5b) must report the same job states and serve `verify_receipt` through a bundle route.
+
+---
+
 ## Revision 2 — C01, 28 Nov 2026
 
 Approved through the orchestrator by Shyam (events, tools, closure, receipt, strategy) and Agnibha

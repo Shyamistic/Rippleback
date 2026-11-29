@@ -44,7 +44,7 @@ RB_TLS_EMAIL=
 RB_OPS_IMAGE=rb-ops:local
 RB_OPS_PORT=8000
 RB_OPS_ALLOWED_HOSTS=*
-RB_OPS_BACKEND=slice
+RB_OPS_BACKEND=simulation
 RB_GATEWAY_CONTROL_URL=http://gateway-control:8081
 RB_OPS_DISABLED_TOOLS=
 RB_GLOBAL_LLM_SPEND_CAP=0
@@ -53,6 +53,8 @@ RB_OPS_SLICE_INTERVAL_S=20
 RB_OPS_LOG_LEVEL=INFO
 ENV
 fi
+# R5a: an .env written by an earlier install names the plain slice; the repair tools need this one.
+sed -i 's/^RB_OPS_BACKEND=slice$/RB_OPS_BACKEND=simulation/' "$root/deploy/.env"
 chmod 600 "$root/deploy/.env"
 sed -i 's/\r$//' "$root"/deploy/prod/*.sh
 cat > "$root/deploy/prod/promote-staging.sh" <<'PROMOTE'

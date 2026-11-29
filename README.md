@@ -16,8 +16,24 @@ Switch, with the research paper aimed at ICML 2027.
 
 ## State
 
-Work item W00 of the build plan: the repository, the rules, the frozen contracts and the compose
-skeleton. The packages under `rippleback/` are empty and typed; W01 onwards fills them.
+Built and tested (about 690 tests): the gateway with task tokens, capture and the control API; the
+store (memory and PostgreSQL) and the hash-chained ledger; the closure engine (damage sets),
+containment and the fence; the monitor, the repair engine, the signed receipt and the independent
+verifier `rb-verify`; the fault harness and two baselines; the stateless ops MCP server on `/mcp`.
+
+What runs where, stated plainly:
+
+- **The public MCP endpoint is a simulation.** It serves 20 tools. The 13 demo tools run four
+  scripted agents through an in-process stand-in for the gateway, and its alerts come from a
+  stand-in document scanner, not the monitor. The repair tools (`rollback_agent`, `approve_repair`,
+  `execute_repair`, `get_receipt`, `verify_receipt`, `list_incidents`, `get_incident`) run the real
+  closure, fence, repair and receipt code on a separate simulated World (`rippleback/repair/sim.py`:
+  the real `GatewayCore`, an in-memory store, the outbox and a mock bank), and `verify_receipt` runs
+  the real `rb-verify` on its bundle. `get_system_health.backend` says `simulation`.
+- **Not done yet:** the gateway is not wired to PostgreSQL in compose, the monitor is not in the
+  gateway's policy chain, repair is not attached to the real stack (agents in containers have no
+  redo path), and there are no sealed-prompt tasks, no red-team tools, no LLM proxy and only four
+  fault families. Nothing here has been measured on the real stack. Those are the next runs.
 
 ## Getting started
 

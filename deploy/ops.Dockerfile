@@ -23,6 +23,10 @@ COPY agents /srv/agents
 COPY baselines /srv/baselines
 COPY harness /srv/harness
 COPY contracts /srv/contracts
+# The independent verifier (R5a). It is installed as its own distribution and never imports
+# rippleback; verify_receipt runs it as a child process on the exported bundle.
+COPY verify /srv/verify
+RUN python -m pip install --no-cache-dir /srv/verify
 
 RUN adduser --system --uid 10001 --no-create-home rippleback
 USER rippleback
