@@ -23,6 +23,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from baselines.strategies import AgentOnlyUndo
 from rippleback.closure import VersionMeta, closure
 from rippleback.contain.rooted import agent_roots
+from rippleback.effects.outbox import EffectConflictError
 from rippleback.gateway import control_incidents
 from rippleback.receipt.builder import Bundle, build_bundle
 from rippleback.receipt.crypto import LocalWitness
@@ -213,7 +214,9 @@ class RepairService:
         idempotency_key: str | None = None,
     ) -> Job:
         """Undo an agent's changes and repair what they contaminated (ops_mcp.md)."""
-        incident_id = incident_id or f"rollback-{agent_id}"
+        incident_id = incident_id or (
+            f"rollback-{agent_id}" if mode == "sound" else f"rollback-{agent_id}-agent-only"
+        )
         if mode == "agent_only":
             roots = tuple(agent_roots(self.world.view(), agent_id)) or (f"task:{agent_id}",)
         else:
@@ -255,20 +258,25 @@ class RepairService:
             job.status, job.error = "error", {"code": type(error).__name__, "message": str(error)}
 
     async def _finish(self, incident: Incident, repaired: Repaired) -> dict[str, Any]:
-        twin = await self._twin() if self._twin is not None else None
-        bundle = await build_bundle(
-            self.world,
-            incident,
-            epoch=repaired.ctx.epoch,
-            signing_key=self.signing_key,
-            witness=self.witness,
-            twin=twin,
-        )
-        self.bundles[incident.incident_id] = bundle
+        known = self.bundles.get(incident.incident_id)
+        if repaired.noop and known is not None:
+            bundle = known  # nothing changed, so the receipt stands as it is
+        else:
+            twin = await self._twin() if self._twin is not None else None
+            bundle = await build_bundle(
+                self.world,
+                incident,
+                epoch=repaired.ctx.epoch,
+                signing_key=self.signing_key,
+                witness=self.witness,
+                twin=twin,
+            )
+            self.bundles[incident.incident_id] = bundle
         return {
             "incident_id": incident.incident_id,
             "mode": "sound",
             "receipt_available": True,
+            "noop": repaired.noop,
             "counts": bundle.receipt["counts"],
             "open_items": bundle.receipt["open_items"],
         }
@@ -298,13 +306,23 @@ class RepairService:
                 await _apply(ctx, name, args)
         finally:
             await ctx.close()
-        return {
+        result: dict[str, Any] = {
             "incident_id": incident.incident_id,
             "mode": "agent_only",
             "receipt_available": False,
             "counts": {"steps": len(recorder.calls)},
             "open_items": [],
         }
+        twin = await self._twin() if self._twin is not None else None
+        if twin is not None:
+            # The records that differ from the fault-free run are the ones still wrong.
+            now = self.world.records()
+            wrong = sorted(
+                key for key in {*now, *twin.records} if now.get(key) != twin.records.get(key)
+            )
+            result["wrong_records_left"] = len(wrong)
+            result["wrong_record_keys"] = wrong
+        return result
 
 
 def agent_id_task(view: _View, agent_id: str) -> str:
@@ -333,7 +351,13 @@ async def _apply(ctx: Any, name: str, args: tuple[str, ...]) -> None:  # noqa: A
             "tombstone", args[0], "done" if reply.ok else "failed", f"record={args[0]}; B1"
         )
     elif name == "cancel_effect":
-        await ctx.cancel_effect(args[0])
+        try:
+            await ctx.cancel_effect(args[0])
+        except EffectConflictError:
+            # B1 only knows how to cancel; a payout the bank already took stays paid.
+            await ctx.log_step(
+                "cancel_effect", args[0], "failed", "already executed; B1 cannot compensate"
+            )
     elif name == "compensate_effect":
         await ctx.compensate_effect(args[0], "refund", None)
     elif name == "open_item":
