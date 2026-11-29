@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import os
+import shutil
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -18,7 +20,9 @@ from rippleback.repair.model import Incident
 from rippleback.repair.sim import World
 
 ROOT = Path(__file__).resolve().parents[2]
+VERIFY_PYTHON = ROOT / "verify" / ".venv" / "Scripts" / "python.exe"
 RB_VERIFY = ROOT / "verify" / ".venv" / "Scripts" / "rb-verify.exe"
+KEY_BUG = "redo task has no original task"
 
 
 def incident_of(world: World, cascade: Cascade, incident_id: str = "inc_0007") -> Incident:
@@ -53,13 +57,46 @@ async def repair_and_bundle(
     return Built(bundle, result, witness, key)
 
 
+def patched_verifier(directory: Path) -> Path:
+    """A copy of verify/rb_verify with the one-line key fix V01 missed (NOTES.md, R1).
+
+    V01 keys `redo_originals` by the `task_start` payload `task`, which is a task reference
+    (`task:<id>`), and looks it up by the bare task id. The copy strips the prefix. The checked-in
+    verify/ is not edited.
+    """
+    target = directory / "rb_verify"
+    shutil.copytree(
+        ROOT / "verify" / "rb_verify", target, ignore=shutil.ignore_patterns("__pycache__")
+    )
+    source = target / "verifier.py"
+    text = source.read_text("utf-8")
+    old = 'redo_originals[task] = redo_of.removeprefix("task:")'
+    assert old in text
+    new = 'redo_originals[task.removeprefix("task:")] = redo_of.removeprefix("task:")'
+    source.write_text(text.replace(old, new), "utf-8")
+    return directory
+
+
 def verify(
-    path: Path, built: Built, *, twin: bool = False, extra: tuple[str, ...] = ()
+    path: Path,
+    built: Built,
+    *,
+    twin: bool = False,
+    extra: tuple[str, ...] = (),
+    patched: Path | None = None,
 ) -> tuple[int, dict[str, Any]]:
-    """Run rb-verify from verify\\.venv through its CLI; return the exit code and JSON report."""
+    """Run rb-verify from verify\\.venv through its CLI; return the exit code and JSON report.
+
+    With `patched`, run the copy made by `patched_verifier` instead of the checked-in package."""
     report = path.with_suffix(".report.json")
+    report.unlink(missing_ok=True)
+    launcher = (
+        [str(VERIFY_PYTHON), "-c", "import sys; from rb_verify.cli import main; sys.exit(main())"]
+        if patched is not None
+        else [str(RB_VERIFY)]
+    )
     command = [
-        str(RB_VERIFY),
+        *launcher,
         str(path),
         "--pubkey",
         built.bundle.public_key,
@@ -70,8 +107,12 @@ def verify(
         *(["--twin"] if twin else []),
         *extra,
     ]
-    done = subprocess.run(command, capture_output=True, text=True, check=False, timeout=120)
+    env = {**os.environ, **({"PYTHONPATH": str(patched)} if patched is not None else {})}
+    done = subprocess.run(
+        command, capture_output=True, text=True, check=False, timeout=120, env=env
+    )
     data = json.loads(report.read_text("utf-8")) if report.exists() else {}
+    data["_exit"] = done.returncode
     return done.returncode, data
 
 
