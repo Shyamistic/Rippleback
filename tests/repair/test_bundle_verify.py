@@ -49,7 +49,10 @@ def expect_pass(report: dict[str, Any]) -> None:
     if problems and all(
         code == "E_IDEMPOTENCY_KEY" and KEY_BUG in why for _, code, why in problems
     ):
-        pytest.xfail("verify/ (V01) cannot read redo keys: task_start.task is a task reference")
+        pytest.xfail(
+            "V01 redo_originals keyed by 'task:<id>', looked up by bare id; "
+            "verifier-only fix pending"
+        )
     assert problems == [], report
     assert report["_exit"] == 0 and report["verdict"] == "pass"
 

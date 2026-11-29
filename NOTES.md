@@ -938,3 +938,4 @@ the fence install when no `alert` names the root.
 6. `RipplebackStrategy.execute` is a wrapper over `execute_async`: every repair write is a gateway
 call. Redo needs each task's program and transcript (`repair/runtime.py`), which sim mode keeps; a
 real agent runtime must offer the same replay.
+**R1 follow-up (orchestrator decision, merged as is).** Open for a contract owner: clean-lane records written during repair are left out of both clean sets, which conflicts with bundle.md section 4 and needs a decision. Open for repair hardening: store.restore and the as-of tools have no repair-role check, work only on the in-memory store, and RepairService attaches only to a sim World. The V01 key-lookup fix is a verifier-only item; it will turn the two xfails in tests/repair/test_bundle_verify.py into passes (they are not strict).
