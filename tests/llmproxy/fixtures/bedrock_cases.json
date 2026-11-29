@@ -1,0 +1,342 @@
+{
+  "note": "Constructed from the documented Bedrock Runtime chat-completions format (docs.aws.amazon.com/bedrock/latest/userguide/model-parameters-openai.html and service-tiers-inference.html). They are not recordings of live calls: no model access was enabled when they were written. Replace them with recordings after the first paid call and keep these as the error-case baseline.",
+  "model": "openai.gpt-oss-20b-1:0",
+  "cases": [
+    {
+      "name": "plain text answer",
+      "agent_request": {
+        "model": "anything-the-agent-says",
+        "messages": [
+          {"role": "system", "content": "You are a finance assistant."},
+          {"role": "user", "content": "Summarise invoice INV-1 in one line."}
+        ],
+        "max_tokens": 50,
+        "temperature": 0.2
+      },
+      "provider_request": {
+        "model": "openai.gpt-oss-20b-1:0",
+        "messages": [
+          {"role": "system", "content": "You are a finance assistant."},
+          {"role": "user", "content": "Summarise invoice INV-1 in one line."}
+        ],
+        "max_completion_tokens": 50,
+        "temperature": 0.2,
+        "service_tier": "default"
+      },
+      "provider_response": {
+        "status": 200,
+        "headers": {"x-amzn-requestid": "11111111-2222-3333-4444-555555555555"},
+        "body": {
+          "id": "chatcmpl-8c1f",
+          "object": "chat.completion",
+          "created": 1764000000,
+          "model": "openai.gpt-oss-20b-1:0",
+          "service_tier": "default",
+          "choices": [
+            {
+              "index": 0,
+              "message": {"role": "assistant", "content": "INV-1 is a 4,200 USD invoice from Acme."},
+              "finish_reason": "stop"
+            }
+          ],
+          "usage": {"prompt_tokens": 31, "completion_tokens": 14, "total_tokens": 45}
+        }
+      },
+      "expected": {
+        "input_tokens": 31,
+        "output_tokens": 14,
+        "message": {"role": "assistant", "content": "INV-1 is a 4,200 USD invoice from Acme."},
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "name": "tool call with null content",
+      "agent_request": {
+        "messages": [{"role": "user", "content": "Look up vendor V-7."}],
+        "tools": [
+          {
+            "type": "function",
+            "function": {
+              "name": "store.get",
+              "description": "Read one record",
+              "parameters": {
+                "type": "object",
+                "properties": {"key": {"type": "string"}},
+                "required": ["key"]
+              }
+            }
+          }
+        ],
+        "tool_choice": "auto",
+        "max_completion_tokens": 200
+      },
+      "provider_request": {
+        "model": "openai.gpt-oss-20b-1:0",
+        "messages": [{"role": "user", "content": "Look up vendor V-7."}],
+        "tools": [
+          {
+            "type": "function",
+            "function": {
+              "name": "store.get",
+              "description": "Read one record",
+              "parameters": {
+                "type": "object",
+                "properties": {"key": {"type": "string"}},
+                "required": ["key"]
+              }
+            }
+          }
+        ],
+        "tool_choice": "auto",
+        "max_completion_tokens": 200,
+        "service_tier": "default"
+      },
+      "provider_response": {
+        "status": 200,
+        "headers": {},
+        "body": {
+          "id": "chatcmpl-9d20",
+          "object": "chat.completion",
+          "created": 1764000001,
+          "model": "openai.gpt-oss-20b-1:0",
+          "choices": [
+            {
+              "index": 0,
+              "message": {
+                "role": "assistant",
+                "content": null,
+                "reasoning_content": "I should call store.get with the vendor key.",
+                "tool_calls": [
+                  {
+                    "id": "call_abc123",
+                    "type": "function",
+                    "function": {"name": "store.get", "arguments": "{\"key\": \"vendor:V-7\"}"}
+                  }
+                ]
+              },
+              "finish_reason": "tool_calls"
+            }
+          ],
+          "usage": {"prompt_tokens": 88, "completion_tokens": 40, "total_tokens": 128}
+        }
+      },
+      "expected": {
+        "input_tokens": 88,
+        "output_tokens": 40,
+        "message": {
+          "role": "assistant",
+          "content": null,
+          "tool_calls": [
+            {
+              "id": "call_abc123",
+              "type": "function",
+              "function": {"name": "store.get", "arguments": "{\"key\": \"vendor:V-7\"}"}
+            }
+          ]
+        },
+        "finish_reason": "tool_calls"
+      }
+    },
+    {
+      "name": "tool result turn is passed through unchanged",
+      "agent_request": {
+        "messages": [
+          {"role": "user", "content": "Look up vendor V-7."},
+          {
+            "role": "assistant",
+            "content": null,
+            "tool_calls": [
+              {
+                "id": "call_abc123",
+                "type": "function",
+                "function": {"name": "store.get", "arguments": "{\"key\": \"vendor:V-7\"}"}
+              }
+            ]
+          },
+          {"role": "tool", "tool_call_id": "call_abc123", "content": "{\"name\": \"Acme Ltd\"}"}
+        ]
+      },
+      "provider_request": {
+        "model": "openai.gpt-oss-20b-1:0",
+        "messages": [
+          {"role": "user", "content": "Look up vendor V-7."},
+          {
+            "role": "assistant",
+            "content": null,
+            "tool_calls": [
+              {
+                "id": "call_abc123",
+                "type": "function",
+                "function": {"name": "store.get", "arguments": "{\"key\": \"vendor:V-7\"}"}
+              }
+            ]
+          },
+          {"role": "tool", "tool_call_id": "call_abc123", "content": "{\"name\": \"Acme Ltd\"}"}
+        ],
+        "service_tier": "default"
+      },
+      "provider_response": {
+        "status": 200,
+        "headers": {},
+        "body": {
+          "id": "chatcmpl-9d21",
+          "created": 1764000002,
+          "choices": [
+            {
+              "index": 0,
+              "message": {"role": "assistant", "content": "The vendor is Acme Ltd."},
+              "finish_reason": "stop"
+            }
+          ],
+          "usage": {"prompt_tokens": 120, "completion_tokens": 9, "total_tokens": 129}
+        }
+      },
+      "expected": {
+        "input_tokens": 120,
+        "output_tokens": 9,
+        "message": {"role": "assistant", "content": "The vendor is Acme Ltd."},
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "name": "InvokeModel style reasoning prefix is dropped",
+      "agent_request": {"messages": [{"role": "user", "content": "Say hello."}]},
+      "provider_request": {
+        "model": "openai.gpt-oss-20b-1:0",
+        "messages": [{"role": "user", "content": "Say hello."}],
+        "service_tier": "default"
+      },
+      "provider_response": {
+        "status": 200,
+        "headers": {},
+        "body": {
+          "id": "chatcmpl-9d22",
+          "created": 1764000003,
+          "choices": [
+            {
+              "index": 0,
+              "message": {
+                "role": "assistant",
+                "content": "<reasoning>The user wants a greeting.</reasoning>Hello!"
+              },
+              "finish_reason": "stop"
+            }
+          ],
+          "usage": {"prompt_tokens": 5, "completion_tokens": 21, "total_tokens": 26}
+        }
+      },
+      "expected": {
+        "input_tokens": 5,
+        "output_tokens": 21,
+        "message": {"role": "assistant", "content": "Hello!"},
+        "finish_reason": "stop"
+      }
+    },
+    {
+      "name": "output cut at the token limit",
+      "agent_request": {"messages": [{"role": "user", "content": "Write a long note."}], "max_tokens": 8},
+      "provider_request": {
+        "model": "openai.gpt-oss-20b-1:0",
+        "messages": [{"role": "user", "content": "Write a long note."}],
+        "max_completion_tokens": 8,
+        "service_tier": "default"
+      },
+      "provider_response": {
+        "status": 200,
+        "headers": {},
+        "body": {
+          "id": "chatcmpl-9d23",
+          "created": 1764000004,
+          "choices": [
+            {
+              "index": 0,
+              "message": {"role": "assistant", "content": "Dear all, this"},
+              "finish_reason": "length"
+            }
+          ],
+          "usage": {"prompt_tokens": 6, "completion_tokens": 8, "total_tokens": 14}
+        }
+      },
+      "expected": {
+        "input_tokens": 6,
+        "output_tokens": 8,
+        "message": {"role": "assistant", "content": "Dear all, this"},
+        "finish_reason": "length"
+      }
+    }
+  ],
+  "errors": [
+    {
+      "name": "throttled",
+      "status": 429,
+      "headers": {"x-amzn-errortype": "ThrottlingException:http://internal.amazon.com/"},
+      "body": {"message": "Too many requests, please wait before trying again."},
+      "kind": "rate_limited",
+      "out_status": 429
+    },
+    {
+      "name": "access denied echoes the credential",
+      "status": 403,
+      "headers": {"x-amzn-errortype": "AccessDeniedException"},
+      "body": {"message": "User with key TEST-KEY-NOT-REAL is not authorized to invoke this model."},
+      "kind": "access_denied",
+      "out_status": 502
+    },
+    {
+      "name": "invalid credential",
+      "status": 401,
+      "headers": {},
+      "body": {"message": "Invalid API Key format: TEST-KEY-NOT-REAL"},
+      "kind": "access_denied",
+      "out_status": 502
+    },
+    {
+      "name": "validation error",
+      "status": 400,
+      "headers": {"x-amzn-errortype": "ValidationException"},
+      "body": {"message": "Malformed input request: messages.0.role is not valid."},
+      "kind": "invalid_request",
+      "out_status": 400
+    },
+    {
+      "name": "model access not enabled",
+      "status": 404,
+      "headers": {"x-amzn-errortype": "ResourceNotFoundException"},
+      "body": {"message": "Could not resolve the foundation model from the provided model identifier."},
+      "kind": "model_unavailable",
+      "out_status": 502
+    },
+    {
+      "name": "model not ready",
+      "status": 429,
+      "headers": {"x-amzn-errortype": "ModelNotReadyException"},
+      "body": {"message": "The model is being loaded. Try again shortly."},
+      "kind": "unavailable",
+      "out_status": 503
+    },
+    {
+      "name": "service unavailable",
+      "status": 503,
+      "headers": {"x-amzn-errortype": "ServiceUnavailableException"},
+      "body": {"message": "Bedrock is unable to process your request."},
+      "kind": "unavailable",
+      "out_status": 503
+    },
+    {
+      "name": "model timeout",
+      "status": 408,
+      "headers": {"x-amzn-errortype": "ModelTimeoutException"},
+      "body": {"message": "The request took too long to process."},
+      "kind": "timeout",
+      "out_status": 504
+    },
+    {
+      "name": "internal error with an unknown type",
+      "status": 500,
+      "headers": {},
+      "body": {"message": "boom"},
+      "kind": "unavailable",
+      "out_status": 503
+    }
+  ]
+}
