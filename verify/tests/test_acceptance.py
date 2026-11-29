@@ -36,6 +36,15 @@ def test_honest_bundle_passes_and_twin_is_skipped(honest: BuiltBundle) -> None:
     assert twin.code is None
 
 
+def test_honest_bundle_whose_redo_task_submits_an_effect_passes(tmp_path: Path) -> None:
+    """The redo task_start names its task as `task:<id>`; its effect_submit event carries the bare
+    id. Check 6 must still find the original task and accept the `rb-repair` key."""
+    built = build_honest_bundle(tmp_path, redo_effect=True)
+    report = load_and_verify(str(built.path), built.public_key)
+    assert [(c.id, c.code) for c in report.checks if c.result == "fail"] == []
+    assert report.verdict == "pass"
+
+
 def test_cli_writes_contract_report(honest: BuiltBundle, tmp_path: Path) -> None:
     output = tmp_path / "report.json"
     assert main([str(honest.path), "--pubkey", honest.public_key, "--json", str(output)]) == 0

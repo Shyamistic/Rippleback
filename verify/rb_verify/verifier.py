@@ -492,7 +492,7 @@ def _check_bank(
         task = payload.get("task")
         redo_of = payload.get("redo_of")
         if isinstance(task, str) and isinstance(redo_of, str):
-            redo_originals[task] = redo_of.removeprefix("task:")
+            redo_originals[task.removeprefix("task:")] = redo_of.removeprefix("task:")
     redo_tasks: set[str] = set()
     for event in chain_view.events:
         if event.get("kind") == "repair_step" and isinstance(event.get("payload"), dict):

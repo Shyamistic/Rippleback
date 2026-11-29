@@ -12,7 +12,7 @@ from typing import Any
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from rb_verify.canonical import encode_base64, jcs, sha256_jcs
+from rb_verify.canonical import encode_base64, jcs, sha256_bytes, sha256_jcs
 from rb_verify.merkle import merkle_root
 from rb_verify.models import JsonObject
 
@@ -26,10 +26,14 @@ class BuiltBundle:
     witness_private_key: Ed25519PrivateKey
 
 
-def build_honest_bundle(tmp_path: Path, *, open_item: bool = False) -> BuiltBundle:
+def build_honest_bundle(
+    tmp_path: Path, *, open_item: bool = False, redo_effect: bool = False
+) -> BuiltBundle:
     root = Path(__file__).parents[2]
     events = _read_json(root / "contracts" / "fixtures" / "events" / "incident_inc_0007.json")
     receipt = _read_json(root / "contracts" / "fixtures" / "receipt" / "receipt_inc_0007.json")
+    if redo_effect:
+        _append_redo_with_effect(events, receipt)
     private_key = Ed25519PrivateKey.generate()
     public_key = encode_base64(private_key.public_key().public_bytes_raw())
 
@@ -139,7 +143,8 @@ def build_honest_bundle(tmp_path: Path, *, open_item: bool = False) -> BuiltBund
         "bank/statement.json": _json_bytes({"schema_version": 1, "entries": []}),
         "witness/checkpoints.jsonl": _jsonl_bytes(witness),
     }
-    path = tmp_path / ("honest-open.zip" if open_item else "honest.zip")
+    name = "honest-open.zip" if open_item else "honest-redo.zip" if redo_effect else "honest.zip"
+    path = tmp_path / name
     _write_bundle(path, receipt, files)
     return BuiltBundle(path, public_key, private_key, witness_public_key, witness_private_key)
 
@@ -160,6 +165,47 @@ def mutate_bundle(
     files["receipt.json"] = _json_bytes(receipt)
     _write_bundle(destination, receipt, files)
     return destination
+
+
+def _append_redo_with_effect(events: list[JsonObject], receipt: JsonObject) -> None:
+    """Append a redo of task:t_pay1 that submits a bank.payout under the repair key.
+
+    The fixture redoes tasks but never lets a redo submit an effect. The two events are chained,
+    and the receipt head and the witness checkpoint move to the new head."""
+    submit = next(event for event in events if event["kind"] == "effect_submit")
+    key = f"rb-repair:{receipt['incident_id']}:{receipt['repair_epoch']}:t_pay1:1"
+    additions: list[tuple[str, JsonObject]] = [
+        (
+            "task_start",
+            {
+                "task": "task:t_pay1_r1",
+                "role": "payments",
+                "config_version": "cfg_1",
+                "context_id": "ctx_t_pay1_r1",
+                "parent_message": None,
+                "redo_of": "task:t_pay1",
+            },
+        ),
+        ("effect_submit", dict(submit["payload"], effect="effect:e_pay1_r1", idempotency_key=key)),
+    ]
+    for kind, payload in additions:
+        previous = events[-1]
+        event: JsonObject = {
+            "seq": previous["seq"] + 1,
+            "ts": previous["ts"],
+            "agent_id": "payments",
+            "task_id": "t_pay1_r1",
+            "kind": kind,
+            "payload": payload,
+            "payload_hash": sha256_jcs(payload),
+            "prev_hash": previous["hash"],
+        }
+        event["hash"] = sha256_bytes(previous["hash"].encode("ascii") + jcs(event))
+        events.append(event)
+    head = events[-1]
+    receipt["log_range"]["to_seq"] = head["seq"]
+    receipt["chain"].update(head_seq=head["seq"], head_hash=head["hash"], event_count=len(events))
+    receipt["witness_checkpoints"][0].update(seq=head["seq"], head_hash=head["hash"])
 
 
 def _version(
