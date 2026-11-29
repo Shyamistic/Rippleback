@@ -169,7 +169,13 @@ class Store:
         return current, current.version_id if current else None
 
     def _new_version(
-        self, key: str, table: str, value: dict[str, Any] | None, previous: str | None, op: str
+        self,
+        key: str,
+        table: str,
+        value: dict[str, Any] | None,
+        previous: str | None,
+        op: str,
+        extra: Mapping[str, Any] | None = None,
     ) -> Version:
         self._counter += 1
         version_id = f"version:{op}-{self._counter:08d}"
@@ -182,6 +188,7 @@ class Store:
                 "op": op,
                 "base_version": previous,
                 "value_hash": _hash(value),
+                **(extra or {}),
             },
         )
         if previous and previous in self._versions:
@@ -317,6 +324,129 @@ class Store:
                 "version": version.version_id,
                 **self._meta([base_version], [version.version_id]),
             }
+
+    def live_version(self, key: str) -> str | None:
+        """The live version of the record, a tombstone's included, or None if never written."""
+        with self._lock:
+            current = self._current(key)
+            return current.version_id if current else None
+
+    # -- repair tools (admin surface of the repair task; not an agent tool, tools.md section 7) ---
+    def restore(
+        self, key: str, base_version: str, source_version: str | None = None
+    ) -> dict[str, Any]:
+        """A repair write: copy the value of `source_version` over the live record, or, with no
+        source, tombstone it. The write event carries `restored_from` (events.schema.json), so
+        closure rule R3(c) does not follow its base version (D00-37)."""
+        with self._lock:
+            current = self._current(key)
+            if current is None:
+                raise StoreError("RB_NOT_FOUND", f"no record {key}")
+            if base_version != current.version_id:
+                raise StoreError(
+                    "RB_CONFLICT", f"stale base version for {key}", [current.version_id]
+                )
+            source = self._versions.get(source_version) if source_version else None
+            if source_version and (source is None or source.key != key):
+                raise StoreError("RB_INVALID", f"{source_version} is not a version of {key}")
+            value = copy.deepcopy(source.value) if source is not None else None
+            if value is None and current.value is None:
+                return {
+                    "key": key,
+                    "version": current.version_id,
+                    "noop": True,
+                    **self._meta(),
+                }
+            op = "delete" if value is None else ("create" if current.value is None else "update")
+            version = self._new_version(
+                key, current.table, value, current.version_id, op, {"restored_from": source_version}
+            )
+            return {
+                "key": key,
+                "version": version.version_id,
+                "noop": False,
+                **self._meta(writes=[version.version_id]),
+            }
+
+    def get_as_of(self, key: str, version: str | None) -> dict[str, Any]:
+        """`store.get` served from a named version instead of the live one (repair redo). The
+        `read` event is the one `store.get` logs, naming that version."""
+        return self.get_many_as_of({key: version}, single=True)
+
+    def get_many_as_of(
+        self, versions: Mapping[str, str | None], *, single: bool = False
+    ) -> dict[str, Any]:
+        with self._lock:
+            records: list[dict[str, Any]] = []
+            named: list[str] = []
+            for key, version_id in versions.items():
+                found = self._versions.get(version_id) if version_id else None
+                if version_id and (found is None or found.key != key):
+                    raise StoreError("RB_INVALID", f"{version_id} is not a version of {key}")
+                if found is not None:
+                    named.append(found.version_id)
+                    if found.value is not None:
+                        records.append(
+                            {
+                                "key": key,
+                                "record": copy.deepcopy(found.value),
+                                "version": found.version_id,
+                            }
+                        )
+            self._append(
+                "read",
+                {"primitive": "key_lookup", "record_keys": list(versions), "versions": named},
+            )
+            if single:
+                if not records:
+                    raise StoreError("RB_NOT_FOUND", f"no record {next(iter(versions))}", named)
+                return {
+                    "record": records[0]["record"],
+                    "version": records[0]["version"],
+                    **self._meta(named),
+                }
+            return {"records": records, **self._meta(named)}
+
+    def query_as_of(
+        self, table: str, predicate: Mapping[str, Any] | None, versions: Mapping[str, str]
+    ) -> dict[str, Any]:
+        """`store.query` over the named versions (record key to version) instead of the live
+        state. The `predicate_read` event is the one `store.query` logs."""
+        with self._lock:
+            predicate = predicate or {}
+            matches: list[dict[str, Any]] = []
+            result_versions: list[str] = []
+            for key, version_id in versions.items():
+                found = self._versions.get(version_id)
+                if found is None or found.key != key:
+                    raise StoreError("RB_INVALID", f"{version_id} is not a version of {key}")
+                if (
+                    found.table == table
+                    and found.value is not None
+                    and _matches(found.value, predicate)
+                ):
+                    result_versions.append(found.version_id)
+                    matches.append(
+                        {
+                            "key": key,
+                            "record": copy.deepcopy(found.value),
+                            "version": found.version_id,
+                        }
+                    )
+            predicate_id = f"pr_{self._next_seq()}"
+            table_fields = {
+                name
+                for version in self._versions.values()
+                if version.table == table and version.value is not None
+                for name in version.value
+            }
+            self._append(
+                "predicate_read",
+                predicate_read_payload(
+                    predicate_id, table, predicate, result_versions, table_fields
+                ),
+            )
+            return {"records": matches, **self._meta(result_versions, predicate_id=predicate_id)}
 
     def seed_queue(self, queue: str, items: list[dict[str, Any]]) -> None:
         with self._lock:

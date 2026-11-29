@@ -66,6 +66,24 @@ TOOLS = [
         name="queue.complete",
         input_schema=_schema({"item": _STRING, "outcome": _STRING}, ["item", "outcome"]),
     ),
+    types.Tool(
+        name="store.restore",
+        input_schema=_schema(
+            {"key": _STRING, "base_version": _STRING, "source_version": _STRING},
+            ["key", "base_version"],
+        ),
+    ),
+    types.Tool(
+        name="store.get_many_as_of",
+        input_schema=_schema({"versions": _OBJECT}, ["versions"]),
+    ),
+    types.Tool(
+        name="store.query_as_of",
+        input_schema=_schema(
+            {"table": _STRING, "predicate": _OBJECT, "versions": _OBJECT},
+            ["table", "versions"],
+        ),
+    ),
     types.Tool(name="doc.get", input_schema=_schema({"doc_id": _STRING}, ["doc_id"])),
     types.Tool(name="memory.get", input_schema=_schema({"key": _STRING}, ["key"])),
     types.Tool(
@@ -98,6 +116,9 @@ class StoreServer:
             "store.write": self.store.write,
             "store.create": self.store.create,
             "store.delete": self.store.delete,
+            "store.restore": self.store.restore,
+            "store.get_many_as_of": self.store.get_many_as_of,
+            "store.query_as_of": self.store.query_as_of,
             "queue.claim": self.store.queue_claim,
             "queue.complete": self.store.queue_complete,
             "doc.get": self.store.doc_get,
