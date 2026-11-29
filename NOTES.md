@@ -883,3 +883,58 @@ above was measured on a quiet host at 43f15f1.
 answered with 13 tools, from a deploy of main made before e219490. It has `get_damage_graph`, the
 session-unwind fix and the workload restart, but not the view reuse: its results carry no
 `as_of_seq`. Redeploy from main to get the latency fix.
+
+## R1 - repair engine and receipt (W08 + W09), on the real gateway and store
+Branch r1-repair-receipt. Everything below runs through `GatewayCore.call_tool`, the W02 `Store`
+(in memory), the W04 outbox and mock bank, and the W01 ledger: `rippleback/repair/sim.py` `World`.
+**Built.** `repair/context.py` (repair context: restore and tombstone through the new
+`store.restore` tool with `restored_from`, cancel and refund through `Outbox.cancel`/`compensate`
+keeping `external_ref` and `compensation_ref`, `rb-comp` keys, approval-gated steps that wait for a
+granted `approval` event for the current `damage_set_hash`, every step a `repair_step` of the
+epoch); `repair/redo.py` (suffix redo from the first tainted input, prefix replayed from a
+transcript, all redos served together in aligned-position order with ties by original task ref,
+as-of reads through `store.get_many_as_of` and `store.query_as_of`, `rb-repair:<inc>:<e>:<orig>:<k>`
+keys); `repair/executor.py` (plan, run, then R5(b): footprint differences matched by version id
+(D00-57), observers added as `repair_extension` roots, fence extended, repeat; a step already
+logged `done` is skipped, so a second repair logs nothing); `repair/strategy.py`
+(`RipplebackStrategy`); `repair/service.py` (preview, approve, execute and `rollback_agent` as jobs,
+`mode="agent_only"` hands the agent to B1) and the control-API routes for them;
+`receipt/builder.py`, `crypto.py`, `invariants.py`, `twin.py` (receipt derived from the ledger and
+the store after repair: closure recomputed below the repair epoch, Merkle sets by record key
+(D00-53), members accounted once, covering points and stopwatch from fence and alert events
+(D00-28, D00-48), Ed25519 key and a separate local witness key generated at run time, full bundle
+per bundle.md). Bank statement entries now carry `idempotency_key` and `refund_of`
+(`effects/bank.py`); `effects/server.py` is the effect tool server behind the gateway;
+`harness.twin.gateway_twin` runs the fault-free twin on a `World`.
+**Acceptance.** (a) cascade and inc_0007 shape repaired to the twin's state, clean root unchanged,
+statement shows the refund (released) or nothing (cancelled), second repair a no-op:
+`tests/repair/test_acceptance.py`. (c) every edit to the bundle fails rb-verify:
+`test_any_edit_to_the_bundle_makes_rb_verify_fail`. (d) the rb-check cascade test is un-skipped
+and passes; the latency test is opt-in by design (`RB_LATENCY_TEST=1`) and was run with it.
+(e) `test_repair_beside_a_clean_lane...`, (f) `test_a_redone_task_never_pays_twice`.
+**(b) fails on check 6 in the checked-in verifier, and the bundle is not at fault.** V01 maps
+redo tasks with `redo_originals[task]` where `task` is the `task_start` payload field, a task
+reference (`task:<id>`, events.schema.json), and then looks it up by the bare task id, so a correct
+redo key fails with "redo task has no original task". The same bundle passes all seven checks (and
+check 8 with a twin) under a copy of `verify/rb_verify` with `task.removeprefix("task:")` applied;
+`tests/repair/bundles.py` builds that copy in a temp directory and `verify/` is untouched. The two
+honest-bundle tests call the real CLI and `xfail` only on that exact message, so they start passing
+by themselves when V01 is corrected. The mutation tests run against the corrected copy so a failure
+cannot be the V01 bug.
+**Issues and limits.**
+1. A clean lane that writes during repair moves clean records, so `clean_before` (as of the fence)
+and `clean_after` cannot list the same triples for them (bundle.md section 4 is silent). The
+builder leaves such moved records out of both lists and of the Merkle sets. A contract change
+should say so.
+2. `store.restore`, `store.get_many_as_of` and `store.query_as_of` are in the tool list the gateway
+serves, so an agent could call them. They need a repair-role check in the pipeline.
+3. The repair tools are implemented for the in-memory `Store` only; `PostgresStore` has no
+`restore`, as-of reads or `live_version`.
+4. The `RepairService` attaches to a sim `World`; the compose stack's gateway has no outbox or
+store handle for it yet. Until a service is attached the routes answer 501 as before.
+5. The effect tool returns an ordinary result with `held: true` instead of `RB_HELD`; `msg.send`
+and `task.spawn` log their events and nothing more. The `identified` stopwatch point falls back to
+the fence install when no `alert` names the root.
+6. `RipplebackStrategy.execute` is a wrapper over `execute_async`: every repair write is a gateway
+call. Redo needs each task's program and transcript (`repair/runtime.py`), which sim mode keeps; a
+real agent runtime must offer the same replay.

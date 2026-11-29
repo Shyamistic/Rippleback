@@ -71,8 +71,10 @@ that calls it is declared an A2 breach in the receipt (tools.md section 2, D00-4
 | `POST /control/v1/tools/{name}/classify` | `{effect_class, read_only?, risk?, stateful?: true}` | 200 the tool's registry entry | none |
 | `POST /control/v1/upstreams` | `{name, url, trusted?: false, mode?: "auto"}` | 201 `{name, trusted, tools}` | none |
 | `POST /control/v1/upstreams/{name}/refresh` | `{}` | 200 `{name, tools}` | none |
-| `POST /control/v1/agents/{id}/rollback` | | 501 until W08 | |
-| `POST /control/v1/incidents/{id}/execute` | | 501 until W08 | |
+| `POST /control/v1/agents/{id}/rollback` | `{mode?: "sound"\|"agent_only", idempotency_key?}` | 202 `{job_id, status: "accepted"}`; 501 until a repair service is attached | `fence`, `repair_step`, `write` |
+| `POST /control/v1/incidents/{id}/execute` | `{idempotency_key?}` | 202 `{job_id, status: "accepted"}`; 404 for an unknown incident; 501 until a repair service is attached | `repair_step`, `write`, `effect_compensate` |
+| `GET /control/v1/incidents/{id}/preview` | | 200 the preview counts, the steps and the `damage_set_hash` an approval binds to | |
+| `GET /control/v1/jobs/{job_id}` | | 200 `{job_id, status: queued\|running\|awaiting_approval\|done\|error, progress?, result?, error?}` | |
 
 Notes:
 
