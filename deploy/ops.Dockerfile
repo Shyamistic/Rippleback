@@ -20,6 +20,7 @@ COPY pyproject.toml README.md /srv/
 COPY rippleback /srv/rippleback
 RUN python -m pip install --no-cache-dir /srv
 COPY agents /srv/agents
+COPY baselines /srv/baselines
 COPY harness /srv/harness
 COPY contracts /srv/contracts
 

@@ -350,7 +350,9 @@ class ControlAPI:
 
     async def execute(self, request: Request, body: dict[str, Any]) -> Outcome:
         incident_id = request.path_params["incident_id"]
-        if self.repair is None or incident_id not in self.repair.incidents:
+        if self.repair is None:
+            return await self.not_yet("W08")(request, body)
+        if incident_id not in self.repair.incidents:
             return _fail(404, "not_found", f"no incident {incident_id}")
         key = body.get("idempotency_key")
         job = await self.repair.execute(
@@ -361,7 +363,7 @@ class ControlAPI:
     async def rollback(self, request: Request, body: dict[str, Any]) -> Outcome:
         agent_id = request.path_params["agent_id"]
         if self.repair is None:
-            return self.not_unavailable()
+            return await self.not_yet("W08")(request, body)
         if agent_id not in self.core.agents:
             return _fail(404, "not_found", f"no agent {agent_id}")
         mode = body.get("mode", "sound")

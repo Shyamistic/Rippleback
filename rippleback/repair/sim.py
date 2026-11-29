@@ -259,3 +259,21 @@ class World:
             if record is not None and record.value is not None:
                 out[key] = (record.table, dict(record.value))
         return out
+
+    async def raise_alert(
+        self, incident_id: str, roots: tuple[str, ...], *, detector: str, detail: str
+    ) -> int:
+        """Append the lert that names the incident's roots (decision D00-28: the stopwatch's
+        identified point). The monitor does this in a run; sim tests call it directly."""
+        payload: dict[str, Any] = {
+            "alert_id": self.core.mint("al"),
+            "incident_id": incident_id,
+            "signals": [
+                {"detector": detector, "strength": "hard", "detail": detail, "subject": roots[0]}
+            ],
+            "action": "hold",
+            "root_candidates": [{"ref": r, "score": 1.0, "basis": detector} for r in roots],
+        }
+        async with self.core.commit_lock:
+            [ref] = await self.core.append_locked([PendingEvent("alert", payload)])
+        return int(ref.seq)
