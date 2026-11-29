@@ -861,3 +861,25 @@ The ops slice is live at https://rippleback-35-154-156-136.sslip.io/mcp on Light
 ## X12b - exhaustive E4-X (replaces X12)
 Built paper/e4x/{gen,worlds,emit,wellformed,oracle,refclosure,core,runner,report,bounds,symmetry,checker}.py and tests/e4x/test_exhaustive.py. Generator enumerates every well-formed log up to a bound (first-appearance symmetry reduction, checked against the unreduced enumeration), oracle enumerates black-box behaviours (real run + counterfactual run), checks closure == union of differing sets (soundness and minimality), engine vs rb-verify attribution, and a flag-driven third closure for the revision-1 ablations. Resumable pool: make e4x. Full run on Ryzen 7 7735HS (shared machine): S3/S4/S5 = 95,219 / 2,129,336 / 3,585,078 logs, 2.04e9 behaviours at S5, about 71 min wall, 19.4 CPU-hours.
 Results: soundness holds on every log; 0 engine/rb-verify disagreements; 0 malformed logs. REAL FINDING F1 (minimality): R4(b) taints a later predicate read even when a clean tombstone of the same key (written by an untainted task, base-edge-only) already removed the row in both runs; minimal log is 2 events (see paper/e4x/SUMMARY.md). Candidate refinement r4_clean_delete in refclosure.py is exact on all 32.5M pairs; not adopted (engine and contracts untouched). Also: R5(a) vs theory.tex 'task does not run' give different minimality; tombstones are assumed to keep their row's cells; omission and footprint-change behaviours are outside the class and make the closure unsound (A10 needed). make check treats F1 as registered; --strict fails on it. Limits: single roots, epoch 0, values {0,1}, 5 events max. runner.py was changed once after S3/S4 began (resume comparison of the saved header, no effect on results); S3 and S4 head hashes were rewritten to match.
+## W29 final, addendum — damage-graph latency fix and the re-run acceptance
+
+**Changed.** On a busy host, `get_damage_graph` reached p95 7.6 s (100 calls, 10 in flight),
+because every call copied, re-parsed and re-indexed the whole slice ledger: about 290 ms of CPU at
+5,500 events, against 7.5 ms for the closure itself. The slice now parses each event once, when it
+is appended, and reuses one closure view for up to 2 s while the ledger grows. A root newer than
+the view rebuilds it at once, and results carry `as_of_seq` (OPS-13).
+
+**Verified on e219490**, with the image built from it on 127.0.0.1:18490 and MCP Inspector 2.17.0.
+`tools/list --strict` lists the same 13 tools in the legacy, modern and auto eras. The call matrix
+(34 calls per era, legacy and modern) gave 20 results and 14 plain-words errors per era, and no call
+went without a result. In load mode (100 calls, 10 in flight) every sync tool's p95 was under
+200 ms (`get_damage_graph` 182 ms). The one exception was the first `list_agents` run at 1.14 s;
+its two reruns measured 80 ms. `reset_demo_data` returned its job id in at most 28 ms. With the
+public Host and Origin, 15 raw requests answered 200 and a malformed JSON body answered 400. The
+server logged 1,287 tool calls and no traceback. The "highest p95 476 ms" in the W29 final entry
+above was measured on a quiet host at 43f15f1.
+
+**W30.** At 19:10 on 29 Nov the public endpoint `https://rippleback-35-154-156-136.sslip.io/mcp`
+answered with 13 tools, from a deploy of main made before e219490. It has `get_damage_graph`, the
+session-unwind fix and the workload restart, but not the view reuse: its results carry no
+`as_of_seq`. Redeploy from main to get the latency fix.
