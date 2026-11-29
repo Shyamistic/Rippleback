@@ -73,7 +73,7 @@ def run(
     sessions: list[dict[str, Any]] = []
     if f.exists() and f.stat().st_size:
         lines = f.read_text("utf-8").splitlines()
-        if json.loads(lines[0]) != head:
+        if json.loads(lines[0]) != json.loads(json.dumps(head)):
             raise SystemExit(f"{f} was started with a different bound, option or code; rerun with --fresh")
         for ln in lines[1:]:
             if ln.strip():
