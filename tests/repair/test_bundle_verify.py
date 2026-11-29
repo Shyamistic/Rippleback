@@ -46,7 +46,9 @@ def expect_pass(report: dict[str, Any]) -> None:
     """Every check passes, except check 8 which is skipped without a twin. A failure that is only
     the V01 verifier bug (NOTES.md, R1 issue 1) is an expected failure until V01 is corrected."""
     problems = failures(report)
-    if problems and all(code == "E_IDEMPOTENCY_KEY" and KEY_BUG in why for _, code, why in problems):
+    if problems and all(
+        code == "E_IDEMPOTENCY_KEY" and KEY_BUG in why for _, code, why in problems
+    ):
         pytest.xfail("verify/ (V01) cannot read redo keys: task_start.task is a task reference")
     assert problems == [], report
     assert report["_exit"] == 0 and report["verdict"] == "pass"

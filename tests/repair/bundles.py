@@ -14,6 +14,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from rippleback.receipt.builder import Bundle, build_bundle
 from rippleback.receipt.crypto import LocalWitness
+from rippleback.receipt.twin import TwinState
 from rippleback.repair.cascade import Cascade
 from rippleback.repair.executor import Repaired, repair
 from rippleback.repair.model import Incident
@@ -41,7 +42,7 @@ class Built:
 
 
 async def repair_and_bundle(
-    world: World, incident: Incident, *, twin_files: dict[str, bytes] | None = None
+    world: World, incident: Incident, *, twin: TwinState | None = None
 ) -> Built:
     result = await repair(world, incident)
     witness = LocalWitness(world.core.gateway_id)
@@ -52,7 +53,7 @@ async def repair_and_bundle(
         epoch=result.ctx.epoch,
         signing_key=key,
         witness=witness,
-        twin_files=twin_files,
+        twin=twin,
     )
     return Built(bundle, result, witness, key)
 

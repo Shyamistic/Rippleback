@@ -249,3 +249,13 @@ class World:
             if record is not None and record.value is not None:
                 out[key] = dict(record.value)
         return out
+
+    def records(self) -> dict[str, tuple[str, dict[str, Any]]]:
+        """The live, non-deleted records: key to (table, value). The twin compares these."""
+        out: dict[str, tuple[str, dict[str, Any]]] = {}
+        for key in sorted({v.key for v in self.store.versions()}):
+            live = self.store.live_version(key)
+            record = next((v for v in self.store.versions(key) if v.version_id == live), None)
+            if record is not None and record.value is not None:
+                out[key] = (record.table, dict(record.value))
+        return out

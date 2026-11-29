@@ -28,6 +28,7 @@ from rippleback.repair.sim import World
 
 from .crypto import LocalWitness, jcs, merkle_root, public_key_b64, sha256_jcs, sign_receipt
 from .invariants import evaluate
+from .twin import TwinState
 
 Event = Mapping[str, Any]
 BANK_KIND = {"payment": "payout", "refund": "refund", "transfer": "transfer"}
@@ -244,8 +245,7 @@ async def build_bundle(
     signing_key: Ed25519PrivateKey,
     witness: LocalWitness,
     invariants: Sequence[Mapping[str, Any]] | None = None,
-    twin: Mapping[str, Any] | None = None,
-    twin_files: Mapping[str, bytes] | None = None,
+    twin: TwinState | None = None,
 ) -> Bundle:
     """The signed receipt and the bundle files for the incident repaired in `epoch`."""
     verify = await finish(world, incident, epoch)
@@ -332,11 +332,11 @@ async def build_bundle(
             "clean_versions_untouched": sets["clean"]["leaf_count"],
         },
         "unmediated_channels": CHANNELS,
-        "twin": dict(twin) if twin is not None else None,
+        "twin": _twin_block(twin, facts, sets, restored),
     }
     receipt["signature"] = sign_receipt(receipt, signing_key, "rb-run-key")
     files = _files(world, facts, receipt, sets, results, invariants, all_events)
-    files.update(twin_files or {})
+    files.update(twin.files() if twin is not None else {})
     meta = {
         "schema_version": 1,
         "bundle_id": f"bnd_{incident.incident_id}",
@@ -679,6 +679,27 @@ def _open_items(
             }
         )
     return out
+
+
+def _twin_block(
+    twin: TwinState | None,
+    facts: _Facts,
+    sets: Mapping[str, Any],
+    restored: Sequence[Mapping[str, Any]],
+) -> dict[str, Any] | None:
+    if twin is None:
+        return None
+    state: dict[str, tuple[str, Mapping[str, Any]]] = {}
+    for key in sorted({v.key for v in facts.versions}):
+        live = facts.live(key)
+        if live is not None and live.value is not None:
+            state[key] = (live.table, live.value)
+    classes = {leaf["record_key"]: "clean" for leaf in sets["clean_leaves"]["after"]}
+    for item in restored:
+        classes[item["record_key"]] = "rederived" if item["mode"] == "rederive" else "restored"
+    for key in state:
+        classes.setdefault(key, "rederived")
+    return twin.block(state, classes)
 
 
 def _rows(facts: _Facts) -> dict[str, list[dict[str, Any]]]:

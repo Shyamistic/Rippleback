@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -11,6 +11,8 @@ from agents._fakes import FakeGateway, FakeGatewayServer
 from agents.runtime import FinanceRunResult, GatewayConnection, run_finance_workload
 from harness.generators.g1 import G1Workload, generate
 from harness.runs import RunArtifact, state_leaves
+from rippleback.receipt.twin import TwinState
+from rippleback.repair.sim import World
 
 
 @dataclass(frozen=True)
@@ -176,4 +178,18 @@ def twin(run: object) -> TwinRun:
     return TwinRun(**{**twin_run.__dict__, "difference": compute_twin_difference(faulty, twin_run)})
 
 
-__all__ = ["TwinRun", "compute_twin_difference", "twin"]
+async def gateway_twin(
+    build: Callable[[World], Awaitable[object]], *, run_id: str, seed: int = 0
+) -> TwinState:
+    """Run the fault-free scenario on the real gateway, store and outbox, and keep its final state.
+
+    uild runs the same scripted agents as the faulty run, without the fault, on a fresh
+    World (rippleback.repair.sim). The twin is then the records present at the end, which the
+    bundle carries in 	win/ for check 8 (bundle.md section 7.3).
+    """
+    async with World.open() as world:
+        await build(world)
+        return TwinState(run_id, seed, world.records())
+
+
+__all__ = ["TwinRun", "compute_twin_difference", "gateway_twin", "twin"]
