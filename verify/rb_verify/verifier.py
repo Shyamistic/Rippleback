@@ -484,28 +484,46 @@ def _check_bank(
         return CheckResult(
             6, "bank", "fail", "duplicate effect idempotency key", "E_IDEMPOTENCY_KEY"
         )
+    redo_originals: dict[str, str] = {}
+    for event in chain_view.events:
+        if event.get("kind") != "task_start" or not isinstance(event.get("payload"), dict):
+            continue
+        payload = event["payload"]
+        task = payload.get("task")
+        redo_of = payload.get("redo_of")
+        if isinstance(task, str) and isinstance(redo_of, str):
+            redo_originals[task] = redo_of.removeprefix("task:")
     redo_tasks: set[str] = set()
     for event in chain_view.events:
         if event.get("kind") == "repair_step" and isinstance(event.get("payload"), dict):
             payload = event["payload"]
             if payload.get("step") == "redo_task" and isinstance(payload.get("redo_task"), str):
-                redo_tasks.add(payload["redo_task"])
+                redo_tasks.add(payload["redo_task"].removeprefix("task:"))
     redo_ordinals: dict[str, int] = {}
     for event in chain_view.events:
         if event.get("kind") != "effect_submit" or not isinstance(event.get("task_id"), str):
             continue
-        task_ref = f"task:{event['task_id']}"
+        task_id = event["task_id"]
         payload = event.get("payload")
-        if task_ref in redo_tasks and isinstance(payload, dict):
+        if task_id in redo_tasks and isinstance(payload, dict):
             key = payload.get("idempotency_key")
-            redo_ordinals[task_ref] = redo_ordinals.get(task_ref, 0) + 1
-            expected_key = f"rb-repair:{receipt.get('incident_id')}:{receipt.get('repair_epoch')}:{task_ref[5:]}:{redo_ordinals[task_ref]}"
+            redo_ordinals[task_id] = redo_ordinals.get(task_id, 0) + 1
+            original_id = redo_originals.get(task_id)
+            if original_id is None:
+                return CheckResult(
+                    6,
+                    "bank",
+                    "fail",
+                    f"redo task has no original task: {task_id}",
+                    "E_IDEMPOTENCY_KEY",
+                )
+            expected_key = f"rb-repair:{receipt.get('incident_id')}:{receipt.get('repair_epoch')}:{original_id}:{redo_ordinals[task_id]}"
             if key != expected_key or not repair_key_pattern.fullmatch(str(key)):
                 return CheckResult(
                     6,
                     "bank",
                     "fail",
-                    f"wrong redo idempotency key for {task_ref}",
+                    f"wrong redo idempotency key for task:{task_id}",
                     "E_IDEMPOTENCY_KEY",
                 )
     for effect in effects:
@@ -653,14 +671,10 @@ def _check_twin(bundle: Bundle, receipt: JsonObject, run_twin: bool) -> CheckRes
     try:
         manifest = bundle.json("twin/twin_manifest.json")
         twin_lines = bundle.json_lines("twin/twin_state.jsonl")
-        repaired_lines = bundle.json_lines("state/repaired_after.jsonl")
+        versions = bundle.json_lines("state/versions.jsonl")
     except BundleError as exc:
         return CheckResult(8, "twin", "fail", exc.detail, "E_TWIN_MISMATCH")
-    repaired = {
-        line["record_key"]: line
-        for line in repaired_lines
-        if isinstance(line.get("record_key"), str)
-    }
+    repaired = _post_repair_live_state(versions)
     twin = {
         line["record_key"]: line for line in twin_lines if isinstance(line.get("record_key"), str)
     }
@@ -682,6 +696,14 @@ def _check_twin(bundle: Bundle, receipt: JsonObject, run_twin: bool) -> CheckRes
         for item in restored
         if isinstance(item, dict) and item.get("mode") == "rederive"
     }
+    rederived_keys.update(
+        line.get("record_key")
+        for line in versions
+        if isinstance(line.get("record_key"), str)
+        and isinstance(line.get("epoch"), int)
+        and line["epoch"] >= 1
+        and line.get("record_key") not in restored_keys
+    )
     for key in sorted(set(repaired) | set(twin)):
         cls = (
             "clean"
@@ -761,6 +783,23 @@ def _check_twin(bundle: Bundle, receipt: JsonObject, run_twin: bool) -> CheckRes
     if comparison == "distributional" and allowed >= n:
         return CheckResult(8, "twin", "warn", "tolerance admits every rederived key")
     return CheckResult(8, "twin", "pass", f"twin comparison has {len(differences)} differences")
+
+
+def _post_repair_live_state(versions: list[JsonObject]) -> dict[str, JsonObject]:
+    latest: dict[str, JsonObject] = {}
+    for version in versions:
+        record_key = version.get("record_key")
+        if not isinstance(record_key, str) or version.get("status") not in {"live", "rederived"}:
+            continue
+        previous = latest.get(record_key)
+        seq_no = version.get("seq_no")
+        previous_seq_no = previous.get("seq_no") if previous is not None else None
+        if not isinstance(seq_no, int) or (
+            isinstance(previous_seq_no, int) and seq_no < previous_seq_no
+        ):
+            continue
+        latest[record_key] = version
+    return {key: value for key, value in latest.items() if value.get("value") is not None}
 
 
 def _json_lines_optional(bundle: Bundle, name: str) -> list[JsonObject]:

@@ -11,10 +11,7 @@ import rfc8785
 
 def jcs(value: Any) -> bytes:
     """Return the RFC 8785 UTF-8 representation of a JSON value."""
-    encoded = rfc8785.dumps(value)
-    if isinstance(encoded, bytes):
-        return encoded
-    return encoded.encode("utf-8")
+    return rfc8785.dumps(value)
 
 
 def sha256_bytes(value: bytes) -> str:

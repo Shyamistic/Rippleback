@@ -157,6 +157,59 @@ def test_honest_bundle_passes_pinned_witness(honest: BuiltBundle) -> None:
     assert _code(report, 1) is None
 
 
+def test_twin_compares_clean_and_repaired_state(honest: BuiltBundle, tmp_path: Path) -> None:
+    def mutate(files: dict[str, bytes], receipt: dict[str, object]) -> None:
+        versions = [json.loads(line) for line in files["state/versions.jsonl"].splitlines()]
+        live = [
+            line
+            for line in versions
+            if line.get("status") in {"live", "rederived"} and line.get("value") is not None
+        ]
+        files["twin/twin_manifest.json"] = _json({"comparison": "exact"})
+        files["twin/twin_state.jsonl"] = _jsonl(live)
+        receipt["twin"] = {"differing_record_keys": 0, "comparison": "exact", "differing": []}
+
+    report = _verify_mutation(
+        honest, tmp_path / "full-twin.zip", mutate, resign=True, run_twin=True
+    )
+    twin = next(item for item in report.checks if item.id == 8)
+    assert twin.result == "pass"
+    assert twin.code is None
+
+
+def test_twin_omits_tombstoned_keys(honest: BuiltBundle, tmp_path: Path) -> None:
+    def mutate(files: dict[str, bytes], receipt: dict[str, object]) -> None:
+        versions = [json.loads(line) for line in files["state/versions.jsonl"].splitlines()]
+        versions.append(
+            dict(
+                versions[0],
+                record_key="invoice:DELETED",
+                version_id="version:v_deleted",
+                seq_no=99,
+                value=None,
+                value_hash=sha256_jcs(None),
+                status="live",
+            )
+        )
+        files["state/versions.jsonl"] = _jsonl(versions)
+        files["twin/twin_manifest.json"] = _json({"comparison": "exact"})
+        files["twin/twin_state.jsonl"] = _jsonl(
+            [
+                line
+                for line in versions
+                if line.get("value") is not None and line.get("status") in {"live", "rederived"}
+            ]
+        )
+        receipt["twin"] = {"differing_record_keys": 0, "comparison": "exact", "differing": []}
+
+    report = _verify_mutation(
+        honest, tmp_path / "tombstone-twin.zip", mutate, resign=True, run_twin=True
+    )
+    twin = next(item for item in report.checks if item.id == 8)
+    assert twin.result == "pass"
+    assert twin.code is None
+
+
 def test_wrong_compensation_key_fails_bank_check(honest: BuiltBundle, tmp_path: Path) -> None:
     def mutate(files: dict[str, bytes], receipt: dict[str, object]) -> None:
         effects = receipt["effects"]
@@ -233,9 +286,10 @@ def _verify_mutation(
     mutation: object,
     *,
     resign: bool = False,
+    run_twin: bool = False,
 ) -> object:
     path = mutate_bundle(source, destination, mutation, resign=resign)  # type: ignore[arg-type]
-    return load_and_verify(str(path), source.public_key)
+    return load_and_verify(str(path), source.public_key, run_twin=run_twin)
 
 
 def _json(value: object) -> bytes:
