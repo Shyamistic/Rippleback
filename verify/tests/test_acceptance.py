@@ -235,7 +235,63 @@ def test_wrong_compensation_key_fails_bank_check(honest: BuiltBundle, tmp_path: 
     assert _code(report, 6) == "E_IDEMPOTENCY_KEY"
 
 
-def test_soundness_class_cannot_be_wider(honest: BuiltBundle, tmp_path: Path) -> None:
+def test_missing_witness_gateway_id_fails_chain(honest: BuiltBundle, tmp_path: Path) -> None:
+    def mutate(files: dict[str, bytes], receipt: dict[str, object]) -> None:
+        checkpoints = [json.loads(line) for line in files["witness/checkpoints.jsonl"].splitlines()]
+        for checkpoint in checkpoints:
+            checkpoint.pop("gateway_id", None)
+        files["witness/checkpoints.jsonl"] = _jsonl(checkpoints)
+        receipt["witness_checkpoints"] = checkpoints
+
+    report = _verify_mutation(honest, tmp_path / "missing-gateway.zip", mutate, resign=True)
+    assert _code(report, 1) == "E_WITNESS_MISMATCH"
+
+
+def test_pinned_witness_key_mismatch_fails(honest: BuiltBundle, tmp_path: Path) -> None:
+    def mutate(files: dict[str, bytes], receipt: dict[str, object]) -> None:
+        checkpoints = [json.loads(line) for line in files["witness/checkpoints.jsonl"].splitlines()]
+        for checkpoint in checkpoints:
+            checkpoint["witness_public_key"] = base64.b64encode(b"x" * 32).decode("ascii")
+        files["witness/checkpoints.jsonl"] = _jsonl(checkpoints)
+        receipt["witness_checkpoints"] = checkpoints
+
+    report = _verify_mutation(honest, tmp_path / "wrong-witness-key.zip", mutate, resign=True)
+    report = load_and_verify(
+        str(tmp_path / "wrong-witness-key.zip"),
+        honest.public_key,
+        witness_pubkey=honest.witness_public_key,
+    )
+    assert _code(report, 1) == "E_WITNESS_KEY_MISMATCH"
+
+
+def test_soundness_claim_without_r5_log_fails(honest: BuiltBundle, tmp_path: Path) -> None:
+    def mutate(_: dict[str, bytes], receipt: dict[str, object]) -> None:
+        soundness = receipt["soundness"]
+        assert isinstance(soundness, dict)
+        soundness["r5_fired"] = True
+
+    report = _verify_mutation(honest, tmp_path / "soundness-claim.zip", mutate, resign=True)
+    assert _code(report, 3) == "E_SOUNDNESS_MISMATCH"
+
+
+def test_twin_count_over_tolerance_fails(honest: BuiltBundle, tmp_path: Path) -> None:
+    def mutate(files: dict[str, bytes], receipt: dict[str, object]) -> None:
+        versions = [json.loads(line) for line in files["state/versions.jsonl"].splitlines()]
+        live = [
+            line
+            for line in versions
+            if line.get("status") in {"live", "rederived"} and line.get("value") is not None
+        ]
+        live[0]["value_hash"] = "0" * 64
+        files["twin/twin_manifest.json"] = _json({"comparison": "exact"})
+        files["twin/twin_state.jsonl"] = _jsonl(live)
+        receipt["twin"] = {"differing_record_keys": 1, "comparison": "exact", "differing": []}
+
+    report = _verify_mutation(
+        honest, tmp_path / "twin-over-tolerance.zip", mutate, resign=True, run_twin=True
+    )
+    assert _code(report, 8) == "E_TWIN_MISMATCH"
+
     def mutate(_: dict[str, bytes], receipt: dict[str, object]) -> None:
         soundness = receipt["soundness"]
         assert isinstance(soundness, dict)
