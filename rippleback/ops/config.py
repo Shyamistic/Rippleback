@@ -15,7 +15,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 from .backend import ALL_TOOLS
 
 LOOPBACK_HOSTS: Final = ("127.0.0.1", "localhost", "[::1]")
-BACKENDS: Final = ("slice", "gateway")
+BACKENDS: Final = ("slice", "simulation", "gateway")
 
 
 class ConfigError(ValueError):
@@ -44,6 +44,7 @@ class OpsConfig:
     gateway_control_url: str | None = None
     gateway_control_token: str | None = field(default=None, repr=False)
     console_api_url: str | None = None
+    sim_control_url: str | None = None
     disabled_tools: frozenset[str] = frozenset()
     spend_cap_minor: int = 0
     spend_currency: str = "USD"
@@ -60,7 +61,7 @@ class OpsConfig:
         reader = _Reader(env)
         backend = reader.text("RB_OPS_BACKEND", "slice").lower()
         if backend not in BACKENDS:
-            raise ConfigError("RB_OPS_BACKEND must be 'slice' or 'gateway'.")
+            raise ConfigError("RB_OPS_BACKEND must be 'slice', 'simulation' or 'gateway'.")
         disabled = frozenset(reader.items("RB_OPS_DISABLED_TOOLS"))
         unknown = sorted(disabled - set(ALL_TOOLS))
         if unknown:
@@ -74,6 +75,7 @@ class OpsConfig:
             gateway_control_url=reader.optional("RB_GATEWAY_CONTROL_URL"),
             gateway_control_token=reader.optional("RB_CONTROL_TOKEN"),
             console_api_url=reader.optional("RB_CONSOLE_API_URL"),
+            sim_control_url=reader.optional("RB_SIM_CONTROL_URL"),
             disabled_tools=disabled,
             spend_cap_minor=reader.integer("RB_GLOBAL_LLM_SPEND_CAP", 0, 0, 10**12),
             spend_currency=reader.text("RB_GLOBAL_LLM_SPEND_CURRENCY", "USD").upper(),

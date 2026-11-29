@@ -62,7 +62,14 @@ def _percentile(values: list[float], q: float) -> float | None:
 
 
 class SliceBackend(OpsBackend):
-    label = "four-agent demo slice: scripted W05 agents through the in-process fake gateway"
+    label = "simulation"
+    simulated = True
+    detail = "four-agent demo slice: scripted W05 agents through the in-process fake gateway"
+    simulation_note = (
+        "THIS ENDPOINT IS A SIMULATION. Four scripted agents run through an in-process stand-in "
+        "for the gateway, and the alerts come from a stand-in document scanner, not the real "
+        "monitor. The real gateway, database, monitor and models are not connected."
+    )
 
     def __init__(self, settings: SliceSettings, *, clock: Clock | None = None) -> None:
         self.settings = settings
@@ -279,6 +286,7 @@ class SliceBackend(OpsBackend):
             "incidents_open": 0,
             "demo_driver": "running" if live else "paused",
             "backend": self.label,
+            "backend_detail": self.detail,
             "workload": {
                 "seed": DEMO_SEED_NAME,
                 "invoices_total": len(driver.invoice_keys),

@@ -135,6 +135,10 @@ class OpsBackend(ABC):
 
     #: One plain line naming what this backend is, shown by get_system_health.
     label: str = "unnamed backend"
+    #: True when the world behind the tools is a simulation. Every tool description and the
+    #: server's instructions then say so, and `simulation_note` says what is and is not real.
+    simulated: bool = False
+    simulation_note: str = ""
 
     @abstractmethod
     def capabilities(self) -> frozenset[str]:

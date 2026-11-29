@@ -21,6 +21,10 @@ def build_backend(config: OpsConfig) -> OpsBackend:
         from .slice import SliceBackend
 
         return SliceBackend(config.slice)
+    if config.backend == "simulation":
+        from .sim_backend import SimulationBackend
+
+        return SimulationBackend(config)
     from .gateway_backend import GatewayBackend
 
     return GatewayBackend(config)
