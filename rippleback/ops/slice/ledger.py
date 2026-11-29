@@ -1,19 +1,24 @@
 """The demo slice's event log: W01's in-memory ledger, plus the event rate for the health view.
 
 Events are sealed by `rippleback.ledger` (W01) with the chain rule of decision D00-01, so the
-slice's head hash and chain come from the same code as the real ledger, and W06's closure reads
-the same events.
+slice's head hash and chain come from the same code as the real ledger. Each event is also parsed
+for W06's closure once, when it is appended, so a damage-set preview never re-copies and re-parses
+the whole log.
 """
 
 from __future__ import annotations
 
+import logging
 import time
 from collections import deque
 from typing import Any
 
+from rippleback.closure import LedgerEvent, MalformedEventError, parse_event
 from rippleback.ledger import GENESIS_HASH, EventIn, InMemoryLedger, payload_hash
 
 from ..clock import Clock, rfc3339
+
+logger = logging.getLogger("rippleback.ops.slice")
 
 
 def jcs_hash(value: object) -> str:
@@ -27,6 +32,8 @@ class SliceLedger:
     def __init__(self, clock: Clock) -> None:
         self._clock = clock
         self._ledger = InMemoryLedger()
+        self._parsed: list[LedgerEvent] = []
+        self._unparsed = 0
         self._recent: deque[float] = deque()
 
     def append(
@@ -41,6 +48,21 @@ class SliceLedger:
         ts = rfc3339(self._clock.now())
         event = EventIn(ts=ts, kind=kind, payload=payload, agent_id=agent_id, task_id=task_id)
         ref = self._ledger.append(event)
+        body = {
+            "seq": ref.seq,
+            "ts": ts,
+            "agent_id": agent_id,
+            "task_id": task_id,
+            "kind": kind,
+            "payload": payload,
+        }
+        try:
+            self._parsed.append(parse_event(body))
+        except MalformedEventError:
+            self._unparsed += 1
+            logger.warning(
+                "slice event %d (%s) is not readable by the closure engine", ref.seq, kind
+            )
         now = time.monotonic()
         self._recent.append(now)
         while self._recent and now - self._recent[0] > 60.0:
@@ -59,6 +81,14 @@ class SliceLedger:
 
     def events(self) -> list[dict[str, object]]:
         return list(self._ledger.events())
+
+    def closure_events(self) -> list[LedgerEvent]:
+        """Every event as the closure engine reads it. Raises if one could not be parsed."""
+        if self._unparsed:
+            raise MalformedEventError(
+                f"{self._unparsed} slice events are not readable by the closure engine"
+            )
+        return list(self._parsed)
 
     def events_per_second(self) -> float:
         now = time.monotonic()

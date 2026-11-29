@@ -22,6 +22,7 @@ from rippleback.ops.pagination import Window
 from rippleback.ops.server import OpsServer
 from rippleback.ops.slice import SliceBackend
 from rippleback.ops.slice.backend import CAPABILITIES
+from rippleback.ops.slice.damage import DamagePreview
 
 REPO = Path(__file__).resolve().parents[2]
 OBJ_REF = re.compile(
@@ -274,6 +275,47 @@ def test_damage_graph_from_an_agent_is_the_closure_over_the_slice_ledger() -> No
             assert first_write in narrow_refs
             assert "task:payments.INV000001" in narrow_refs
             assert "task:payments.INV000002" not in narrow_refs, "only invoice 1 is downstream"
+
+    anyio.run(main)
+
+
+def test_the_damage_view_is_reused_briefly_and_rebuilt_for_a_newer_root() -> None:
+    settings = SliceSettings(seed=2026, invoices=8, vendors=3, baseline_invoices=2, driver=False)
+
+    async def main() -> None:
+        backend = SliceBackend(settings)
+        async with backend.running():
+            clock = [0.0]
+            backend._damage = DamagePreview(max_age_s=2.0, now=lambda: clock[0])
+            driver = backend._world()
+            first = await backend.get_damage_graph(None, ("agent:payments",))
+            head = backend._log.ledger.head_seq
+            assert first["as_of_seq"] == head
+
+            driver.release_invoices(1)
+            await driver.run_ready()
+            moved = backend._log.ledger.head_seq
+            assert moved > head
+            cached = await backend.get_damage_graph(None, ("agent:payments",))
+            assert cached["as_of_seq"] == head, "the view is reused within its age limit"
+
+            newer = next(
+                ref
+                for seq, item in backend._log.actions
+                if seq > head
+                for ref in item["writes"]
+                if ref.startswith("version:")
+            )
+            fresh = await backend.get_damage_graph(None, (newer,))
+            assert fresh["as_of_seq"] == moved, "a root the view lacks rebuilds it at once"
+            assert newer in {node["ref"] for node in fresh["nodes"]}
+
+            driver.release_invoices(1)
+            await driver.run_ready()
+            clock[0] += 3.0
+            later = await backend.get_damage_graph(None, ("agent:payments",))
+            assert later["as_of_seq"] == backend._log.ledger.head_seq > moved
+            assert later["members_total"] > first["members_total"]
 
     anyio.run(main)
 

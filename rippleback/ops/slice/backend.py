@@ -356,7 +356,10 @@ class SliceBackend(OpsBackend):
         )
         try:
             graph = await anyio.to_thread.run_sync(
-                self._damage.graph, list(dict.fromkeys(resolved)), facts, log.ledger.events
+                self._damage.graph,
+                list(dict.fromkeys(resolved)),
+                facts,
+                log.ledger.closure_events,
             )
         except UnknownRootError as error:
             raise invalid_input(

@@ -5,14 +5,20 @@ revision 2) over every event the slice has recorded. An `agent:<id>` root stands
 configuration version, which taints every task the agent ran (decision D00-08), so the set is the
 agent's own work and everything other agents built on it. The slice has no repair planner (W08)
 yet, so the preview applies the `rippleback` rules of contracts/strategy.md section 2 to the damage
-set and says so (decision OPS-13). The view is built in a worker thread and reused until the
-ledger head moves.
+set and says so (decision OPS-13).
+
+Building the view costs time in proportion to the log (about 50 ms per 5,000 events), the closure
+itself a few milliseconds. The view is built in a worker thread from events parsed once at append
+time, and reused for up to VIEW_MAX_AGE_S while the ledger grows, so concurrent calls do not each
+rebuild it; `as_of_seq` names the last event a result covers. A root newer than the view rebuilds
+it at once.
 """
 
 from __future__ import annotations
 
 import json
 import threading
+import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Final
@@ -21,23 +27,24 @@ from rippleback.closure import (
     DamageSet,
     EffectInfo,
     InMemoryLedgerView,
+    LedgerEvent,
     UnresolvedRootError,
     VersionMeta,
     closure,
-    parse_event,
 )
 
 from ..envelope import JsonObject
 
 MAX_NODES: Final = 150
 MAX_CHARS: Final = 55_000
+VIEW_MAX_AGE_S: Final = 2.0
 PREVIEW_BASIS: Final = (
     "The damage set is Rippleback's closure over the recorded ledger. The preview counts apply "
     "the damage-led repair rules of contracts/strategy.md to it; the repair planner will "
     "replace them when repair lands."
 )
 
-EventLoader = Callable[[], Sequence[Mapping[str, object]]]
+EventLoader = Callable[[], Sequence[LedgerEvent]]
 
 
 class UnknownRootError(ValueError):
@@ -60,28 +67,49 @@ class SliceFacts:
 
 
 class DamagePreview:
-    """C(roots) over the slice ledger, with the view cached per (generation, head)."""
+    """C(roots) over the slice ledger. One view per world, reused for up to `max_age_s`."""
 
-    def __init__(self) -> None:
+    def __init__(
+        self,
+        *,
+        max_age_s: float = VIEW_MAX_AGE_S,
+        now: Callable[[], float] = time.monotonic,
+    ) -> None:
         self._lock = threading.Lock()
-        self._key: tuple[int, int] | None = None
+        self._max_age = max_age_s
+        self._now = now
         self._view: InMemoryLedgerView | None = None
+        self._generation = -1
+        self._as_of = 0
+        self._built_at = 0.0
 
     def graph(self, roots: Sequence[str], facts: SliceFacts, load: EventLoader) -> JsonObject:
         for root in roots:
             if root not in facts.known_refs and root not in facts.seeded_versions:
                 raise UnknownRootError(root)
-        view = self._view_for(facts, load)
+        view, as_of = self._view_for(facts, load, fresh=False)
         try:
             damage = closure(roots, view)
         except UnresolvedRootError:
-            raise UnknownRootError(roots[0]) from None
-        return render(damage, view, facts)
+            if as_of >= facts.head_seq:
+                raise UnknownRootError(roots[0]) from None
+            view, as_of = self._view_for(facts, load, fresh=True)
+            try:
+                damage = closure(roots, view)
+            except UnresolvedRootError:
+                raise UnknownRootError(roots[0]) from None
+        result = render(damage, view, facts)
+        result["as_of_seq"] = as_of
+        return result
 
-    def _view_for(self, facts: SliceFacts, load: EventLoader) -> InMemoryLedgerView:
-        key = (facts.generation, facts.head_seq)
+    def _view_for(
+        self, facts: SliceFacts, load: EventLoader, *, fresh: bool
+    ) -> tuple[InMemoryLedgerView, int]:
         with self._lock:
-            if self._view is None or self._key != key:
+            now = self._now()
+            current = self._view is not None and self._generation == facts.generation
+            recent = self._as_of >= facts.head_seq or now - self._built_at < self._max_age
+            if fresh or not (current and recent):
                 versions = [
                     VersionMeta(
                         version=version,
@@ -92,10 +120,13 @@ class DamagePreview:
                     )
                     for version, record_key in facts.seeded_versions.items()
                 ]
-                events = [parse_event(event) for event in load()]
+                events = load()
                 self._view = InMemoryLedgerView(events, versions=versions)
-                self._key = key
-            return self._view
+                self._generation = facts.generation
+                self._as_of = events[-1].seq if events else 0
+                self._built_at = now
+            assert self._view is not None
+            return self._view, self._as_of
 
 
 def render(damage: DamageSet, view: InMemoryLedgerView, facts: SliceFacts) -> JsonObject:
