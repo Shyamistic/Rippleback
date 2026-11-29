@@ -1,0 +1,86 @@
+# The LLM proxy (W18), layered on the dev stack. It does not edit compose.yaml:
+#
+#   docker compose -p rb-r3a -f deploy/compose.yaml -f deploy/compose.llmproxy.yaml up -d
+#
+# What this adds:
+#   llmproxy       the only service that holds the provider credential (RB_LLM_API_KEY). It sits on
+#                  agent_net (agents reach it by name), egress_net (the way out to Bedrock) and
+#                  provider_net (the rehearsal provider). Agents have no other path to a model:
+#                  agent_net is internal, so a direct call to the Bedrock endpoint cannot resolve.
+#   fake-provider  a stand-in for the Bedrock chat-completions endpoint on provider_net, which only
+#                  the proxy joins. It checks the bearer key, so the rehearsal shows the proxy
+#                  sending its credential. No AWS account is involved and nothing is billed.
+#
+# What this changes in the dev stack, by merge:
+#   gateway        loses RB_LLM_API_KEY. compose.yaml hands it to the gateway; the provider key now
+#                  lives in the proxy only.
+#   agent          gains RB_LLMPROXY_URL and nothing else: still no credential of any kind.
+#
+# RB_LLM_PROVIDER=fake runs the in-process fake and needs no key. The default below is bedrock
+# against the fake-provider address, which exercises the real adapter over HTTP. To use Bedrock,
+# unset RB_LLM_BEDROCK_ENDPOINT, set a real RB_LLM_API_KEY in deploy/.env and RB_GLOBAL_LLM_SPEND_CAP
+# above 0. deploy/llmproxy.env.example lists every variable. The cap defaults to 0: no model calls.
+networks:
+  provider_net:
+    internal: true
+volumes:
+  llmproxy_data:
+services:
+  llmproxy:
+    build:
+      context: ..
+      dockerfile: deploy/llmproxy.Dockerfile
+    container_name: ${RB_CONTAINER_PREFIX:-rb}-llmproxy
+    networks: [agent_net, egress_net, provider_net]
+    environment:
+      RB_LLM_PROVIDER: ${RB_LLM_PROVIDER:-bedrock}
+      RB_LLM_API_KEY: ${RB_LLM_API_KEY:-}
+      RB_LLM_MODEL: ${RB_LLM_MODEL:-openai.gpt-oss-20b-1:0}
+      RB_LLM_BEDROCK_REGION: ${RB_LLM_BEDROCK_REGION:-us-east-1}
+      RB_LLM_BEDROCK_ENDPOINT: ${RB_LLM_BEDROCK_ENDPOINT-http://fake-provider:8080}
+      RB_LLM_SERVICE_TIER: ${RB_LLM_SERVICE_TIER:-default}
+      RB_GLOBAL_LLM_SPEND_CAP: ${RB_GLOBAL_LLM_SPEND_CAP:-0}
+      RB_GLOBAL_LLM_SPEND_CURRENCY: ${RB_GLOBAL_LLM_SPEND_CURRENCY:-USD}
+      RB_GATEWAY_ID: rb-gw-dev-1
+      # The gateway's public key, so the proxy can check task tokens and cannot mint them.
+      RB_TOKEN_PUBLIC_KEY: ${RB_TOKEN_PUBLIC_KEY:-}
+      # Shared with the gateway and the ops server, never with an agent. Unset: admin routes off.
+      RB_LLMPROXY_ADMIN_TOKEN: ${RB_LLMPROXY_ADMIN_TOKEN:-}
+    ports:
+      - "127.0.0.1:${RB_LLMPROXY_PORT:-18420}:8080"
+    volumes:
+      - llmproxy_data:/var/lib/llmproxy
+    read_only: true
+    tmpfs:
+      - /tmp
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz')
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+  fake-provider:
+    build:
+      context: ..
+      dockerfile: deploy/llmproxy.Dockerfile
+    container_name: ${RB_CONTAINER_PREFIX:-rb}-fake-provider
+    networks: [provider_net]
+    command: ["python", "-m", "rippleback.llmproxy.fake_server"]
+    environment:
+      # The rehearsal provider accepts the same key the proxy was given, and no other.
+      RB_FAKE_PROVIDER_KEY: ${RB_LLM_API_KEY:-}
+      RB_FAKE_PROVIDER_PORT: 8080
+    read_only: true
+    tmpfs:
+      - /tmp
+    restart: unless-stopped
+  gateway:
+    environment:
+      RB_LLM_API_KEY: !reset null
+  agent:
+    environment:
+      RB_LLMPROXY_URL: http://llmproxy:8080
