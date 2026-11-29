@@ -12,7 +12,7 @@ import logging
 import re
 from collections import OrderedDict
 from collections.abc import Awaitable, Callable
-from typing import Any, Final
+from typing import TYPE_CHECKING, Any, Final
 
 from starlette.applications import Starlette
 from starlette.requests import Request
@@ -29,6 +29,9 @@ from .registry import EffectClass, Risk, ToolClass
 from .tasks import MESSAGE_REF, SHA256, TASK_REF
 from .tokens import IDENTIFIER, MAX_LIFETIME_SECONDS
 from .upstream import UpstreamConfig, UpstreamError
+
+if TYPE_CHECKING:
+    from rippleback.repair.service import RepairService
 
 logger = logging.getLogger(__name__)
 PREFIX: Final = "/control/v1"
@@ -69,6 +72,7 @@ class ControlAPI:
         self._token = token.encode("utf-8") if token else None
         self._sources = SourceResolver(policy)
         self._done: OrderedDict[tuple[str, str], Outcome] = OrderedDict()
+        self.repair: RepairService | None = None
         routes = [
             Route(f"{PREFIX}/health", self._get(self.health), methods=["GET"]),
             Route(f"{PREFIX}/agents", self._get(self.agents), methods=["GET"]),
@@ -87,9 +91,15 @@ class ControlAPI:
             ),
             Route(
                 f"{PREFIX}/agents/{{agent_id}}/rollback",
-                self._post(self.not_yet("W08")),
+                self._post(self.rollback),
                 methods=["POST"],
             ),
+            Route(
+                f"{PREFIX}/incidents/{{incident_id}}/preview",
+                self._get(self.preview),
+                methods=["GET"],
+            ),
+            Route(f"{PREFIX}/jobs/{{job_id}}", self._get(self.job), methods=["GET"]),
             Route(
                 f"{PREFIX}/incidents/{{incident_id}}/approve",
                 self._post(self.approve),
@@ -97,7 +107,7 @@ class ControlAPI:
             ),
             Route(
                 f"{PREFIX}/incidents/{{incident_id}}/execute",
-                self._post(self.not_yet("W08")),
+                self._post(self.execute),
                 methods=["POST"],
             ),
             Route(
@@ -326,7 +336,54 @@ class ControlAPI:
         }
 
     async def approve(self, request: Request, body: dict[str, Any]) -> Outcome:
-        return await control_incidents.approve(self.core, request.path_params["incident_id"], body)
+        incident_id = request.path_params["incident_id"]
+        if self.repair is not None and incident_id in self.repair.incidents:
+            return await self.repair.approve(incident_id, body)
+        return await control_incidents.approve(self.core, incident_id, body)
+
+    # ----- repair (W08/W09): the service is attached by the process that owns the stack ------
+    async def preview(self, request: Request) -> Outcome:
+        incident_id = request.path_params["incident_id"]
+        if self.repair is None or incident_id not in self.repair.incidents:
+            return _fail(404, "not_found", f"no incident {incident_id}")
+        return 200, self.repair.preview(incident_id)
+
+    async def execute(self, request: Request, body: dict[str, Any]) -> Outcome:
+        incident_id = request.path_params["incident_id"]
+        if self.repair is None or incident_id not in self.repair.incidents:
+            return _fail(404, "not_found", f"no incident {incident_id}")
+        key = body.get("idempotency_key")
+        job = await self.repair.execute(
+            incident_id, idempotency_key=key if isinstance(key, str) else None
+        )
+        return 202, {"job_id": f"job:{job.job_id}", "status": "accepted"}
+
+    async def rollback(self, request: Request, body: dict[str, Any]) -> Outcome:
+        agent_id = request.path_params["agent_id"]
+        if self.repair is None:
+            return self.not_unavailable()
+        if agent_id not in self.core.agents:
+            return _fail(404, "not_found", f"no agent {agent_id}")
+        mode = body.get("mode", "sound")
+        if mode not in ("sound", "agent_only"):
+            raise BadRequest("mode is sound or agent_only")
+        key = body.get("idempotency_key")
+        job = await self.repair.rollback_agent(
+            agent_id, mode=mode, idempotency_key=key if isinstance(key, str) else None
+        )
+        return 202, {"job_id": f"job:{job.job_id}", "status": "accepted"}
+
+    async def job(self, request: Request) -> Outcome:
+        if self.repair is None:
+            return self.not_unavailable()
+        try:
+            return 200, self.repair.job(request.path_params["job_id"]).describe()
+        except KeyError:
+            return _fail(404, "not_found", "no such job")
+
+    @staticmethod
+    def not_unavailable() -> Outcome:
+        return 501, {"error": "not_implemented", "message": "no repair service is attached"}
 
     def not_yet(self, owner: str) -> Callable[[Request, dict[str, Any]], Awaitable[Outcome]]:
         async def handler(request: Request, body: dict[str, Any]) -> Outcome:
