@@ -44,6 +44,7 @@ switch ($Target) {
         # tests/repair runs its CLI from there.
         $vpy = Join-Path $PSScriptRoot 'verify\.venv\Scripts\python.exe'
         Invoke-Step 'verify venv' { & $bootstrap -m venv verify\.venv }
+        Invoke-Step 'verify pip upgrade' { & $vpy -m pip install --upgrade pip --quiet }
         Invoke-Step 'verify install' { & $vpy -m pip install -e "verify[dev]" --quiet }
     }
     'lint' {
