@@ -27,6 +27,9 @@ logger = logging.getLogger("rippleback.ops.jobs")
 ProgressFn = Callable[[str], None]
 JobWork = Callable[[ProgressFn], Awaitable[JsonObject]]
 
+#: A repair whose plan has steps for a human ends here: `result.status` says so, and approve_repair
+#: then execute_repair finish it (contract section 5, rollback_agent).
+AWAITING_APPROVAL = "awaiting_approval"
 QUEUED_RETRY_AFTER_SECONDS = 5
 BUSY_RETRY_AFTER_SECONDS = 30
 
@@ -147,7 +150,11 @@ class JobQueue:
             with anyio.move_on_after(self.timeout_s) as scope:
                 try:
                     job.result = await work(progress)
-                    job.status = "done"
+                    job.status = (
+                        AWAITING_APPROVAL
+                        if job.result.get("status") == AWAITING_APPROVAL
+                        else "done"
+                    )
                 except OpsError as error:
                     job.status = "error"
                     job.error = {"code": error.code.value, "message": error.message}
