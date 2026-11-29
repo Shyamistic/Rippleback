@@ -40,6 +40,11 @@ switch ($Target) {
         Invoke-Step 'venv' { & $bootstrap -m venv .venv }
         Invoke-Step 'pip upgrade' { & $py -m pip install --upgrade pip --quiet }
         Invoke-Step 'install' { & $py -m pip install -e ".[dev]" --quiet }
+        # rb-verify has its own environment (it must not see Rippleback's dependencies), and
+        # tests/repair runs its CLI from there.
+        $vpy = Join-Path $PSScriptRoot 'verify\.venv\Scripts\python.exe'
+        Invoke-Step 'verify venv' { & $bootstrap -m venv verify\.venv }
+        Invoke-Step 'verify install' { & $vpy -m pip install -e "verify[dev]" --quiet }
     }
     'lint' {
         Assert-Venv

@@ -11,6 +11,8 @@ setup:
 	$(PYTHON) -m venv .venv
 	$(PY) -m pip install --upgrade pip
 	$(PY) -m pip install -e ".[dev]"
+	$(PYTHON) -m venv verify/.venv
+	verify/.venv/bin/python -m pip install -e "verify[dev]"
 lint:
 	$(PY) -m ruff check .
 	$(PY) -m ruff format --check .

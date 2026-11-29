@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -19,7 +20,8 @@ from rippleback.repair.model import Incident
 from rippleback.repair.sim import World
 
 ROOT = Path(__file__).resolve().parents[2]
-RB_VERIFY = ROOT / "verify" / ".venv" / "Scripts" / "rb-verify.exe"
+_VERIFY_BIN = ROOT / "verify" / ".venv" / ("Scripts" if os.name == "nt" else "bin")
+RB_VERIFY = _VERIFY_BIN / ("rb-verify.exe" if os.name == "nt" else "rb-verify")
 
 
 def incident_of(world: World, cascade: Cascade, incident_id: str = "inc_0007") -> Incident:
@@ -64,6 +66,7 @@ def verify(
     """Run rb-verify from verify\\.venv through its CLI; return the exit code and JSON report.
 
     With `patched`, run the copy made by `patched_verifier` instead of the checked-in package."""
+    assert RB_VERIFY.exists(), f"{RB_VERIFY} is missing: run `.\\make.ps1 setup` or `make setup`"
     report = path.with_suffix(".report.json")
     report.unlink(missing_ok=True)
     command = [
