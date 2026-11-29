@@ -9,16 +9,12 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
-import pytest
-
 from rippleback.repair.cascade import run_cascade
 from rippleback.repair.sim import World
 from tests.repair.bundles import (
-    KEY_BUG,
     Built,
     failures,
     incident_of,
-    patched_verifier,
     repair_and_bundle,
     verify,
 )
@@ -43,17 +39,8 @@ async def honest(tmp: Path, *, release: bool = False) -> tuple[Path, Built]:
 
 
 def expect_pass(report: dict[str, Any]) -> None:
-    """Every check passes, except check 8 which is skipped without a twin. A failure that is only
-    the V01 verifier bug (NOTES.md, R1 issue 1) is an expected failure until V01 is corrected."""
-    problems = failures(report)
-    if problems and all(
-        code == "E_IDEMPOTENCY_KEY" and KEY_BUG in why for _, code, why in problems
-    ):
-        pytest.xfail(
-            "V01 redo_originals keyed by 'task:<id>', looked up by bare id; "
-            "verifier-only fix pending"
-        )
-    assert problems == [], report
+    """Every check passes, except check 8 which is skipped without a twin."""
+    assert failures(report) == [], report
     assert report["_exit"] == 0 and report["verdict"] == "pass"
 
 
@@ -69,18 +56,6 @@ def test_the_honest_bundle_of_a_refunded_payout_passes_every_check(tmp_path: Pat
     path, built = asyncio.run(honest(tmp_path, release=True))
     _, report = verify(path, built)
     expect_pass(report)
-
-
-def test_with_the_verifier_key_lookup_corrected_every_check_passes(tmp_path: Path) -> None:
-    """The bundle is right: the same bundle passes all seven checks under a copy of the verifier
-    that strips `task:` before the lookup. Both payout shapes."""
-    patched = patched_verifier(tmp_path / "patched")
-    for release in (False, True):
-        folder = tmp_path / ("released" if release else "held")
-        folder.mkdir()
-        path, built = asyncio.run(honest(folder, release=release))
-        code, report = verify(path, built, patched=patched)
-        assert failures(report) == [] and code == 0, report
 
 
 def mutate(path: Path, name: str, change: Any) -> Path:
@@ -116,7 +91,9 @@ def test_any_edit_to_the_bundle_makes_rb_verify_fail(tmp_path: Path) -> None:
 
     def drop_line(raw: bytes) -> bytes:
         lines = raw.splitlines(keepends=True)
-        return b"".join(lines[:3] + lines[4:])
+        # Drop the second line. repaired_after.jsonl has only three lines, so a drop at index 3
+        # changed nothing there, and the test passed only because the honest bundle failed.
+        return b"".join(lines[:1] + lines[2:])
 
     def tweak_value(raw: bytes) -> bytes:
         lines = raw.splitlines(keepends=True)
@@ -124,8 +101,26 @@ def test_any_edit_to_the_bundle_makes_rb_verify_fail(tmp_path: Path) -> None:
         row["value"] = {"tampered": True} if row["value"] is not None else {"x": 1}
         return b"".join([*lines[:-1], json.dumps(row, sort_keys=True).encode() + b"\n"])
 
+    def drop_invariant(raw: bytes) -> bytes:
+        # The definitions file holds no "pass" text, so a text swap there changed nothing.
+        definitions = json.loads(raw)
+        definitions["invariants"] = definitions["invariants"][1:]
+        return json.dumps(definitions, indent=2, sort_keys=True).encode()
+
+    def tweak_checkpoint(raw: bytes) -> bytes:
+        # The file holds one checkpoint. Dropping it only downgrades check 1 to a warning.
+        row = json.loads(raw.splitlines()[0])
+        row["head_hash"] = "0" * 64
+        return json.dumps(row, sort_keys=True).encode() + b"\n"
+
     def swap_account(raw: bytes) -> bytes:
-        return raw.replace(b'"amount_minor"', b'"amount_minor_x"', 1)
+        # The cancelled payout leaves the statement empty, so there is no amount to edit. Add a
+        # payout the gateway never submitted.
+        statement = json.loads(raw)
+        statement["entries"].append(
+            {"kind": "payout", "idempotency_key": "never-submitted", "amount_minor": 1}
+        )
+        return json.dumps(statement, indent=2, sort_keys=True).encode()
 
     edits = {
         "receipt.json": flip_receipt,
@@ -134,8 +129,8 @@ def test_any_edit_to_the_bundle_makes_rb_verify_fail(tmp_path: Path) -> None:
         "state/clean_after.jsonl": drop_line,
         "state/repaired_after.jsonl": drop_line,
         "bank/statement.json": swap_account,
-        "witness/checkpoints.jsonl": drop_line,
-        "state/invariants.json": lambda raw: raw.replace(b"pass", b"fail"),
+        "witness/checkpoints.jsonl": tweak_checkpoint,
+        "state/invariants.json": drop_invariant,
     }
     for name, change in edits.items():
         mutant = mutate(path, name, change)

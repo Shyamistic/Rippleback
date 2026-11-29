@@ -11,7 +11,6 @@ from rippleback.repair.sim import World
 from tests.repair.bundles import (
     failures,
     incident_of,
-    patched_verifier,
     repair_and_bundle,
     verify,
 )
@@ -35,8 +34,7 @@ async def scenario(tmp: Path, *, break_twin: bool) -> tuple[Path, object]:
 
 def test_the_repaired_cascade_equals_its_twin_on_every_record(tmp_path: Path) -> None:
     path, built = asyncio.run(scenario(tmp_path, break_twin=False))
-    patched = patched_verifier(tmp_path / "patched")
-    code, report = verify(path, built, twin=True, patched=patched)  # type: ignore[arg-type]
+    code, report = verify(path, built, twin=True)  # type: ignore[arg-type]
     assert failures(report) == [] and code == 0, report
     check8 = next(c for c in report["checks"] if c["id"] == 8)
     assert check8["result"] == "pass", check8
@@ -47,7 +45,6 @@ def test_the_repaired_cascade_equals_its_twin_on_every_record(tmp_path: Path) ->
 
 def test_a_twin_that_differs_on_one_record_fails_check_8(tmp_path: Path) -> None:
     path, built = asyncio.run(scenario(tmp_path, break_twin=True))
-    patched = patched_verifier(tmp_path / "patched")
-    code, report = verify(path, built, twin=True, patched=patched)  # type: ignore[arg-type]
+    code, report = verify(path, built, twin=True)  # type: ignore[arg-type]
     assert code != 0
     assert [f[1] for f in failures(report)] == ["E_TWIN_MISMATCH"]
