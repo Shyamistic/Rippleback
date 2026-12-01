@@ -140,6 +140,12 @@ class CallPipeline:
                 "call_id": call.call_id,
                 "epoch": task.epoch,
             }
+            if call.tool == "queue.claim":
+                # The store must not hand out an item an open fence holds (D00-60). Computed under
+                # the commit lock, the same one an install takes, so the fence cannot move.
+                fenced = core.containment.claim_exclusions(task.epoch)
+                if fenced:
+                    caller_meta["fenced"] = fenced
         try:
             result = await core.upstreams.get(entry.upstream).call(
                 call.tool, call.args, caller_meta

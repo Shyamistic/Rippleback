@@ -109,6 +109,18 @@ class Containment:
             "fences": fences,
         }
 
+    def claim_exclusions(self, epoch: int) -> list[ObjRef]:
+        """The queue items and messages a `queue.claim` of a task of `epoch` must not be handed
+        while a fence stands (D00-60). The gateway forwards them to the store with the claim, which
+        refuses the claim when the queue head is one of them, so the item stays queued."""
+        held = {
+            ref
+            for fence in self.fences.open_fences()
+            if fence.applies_to(epoch)
+            for ref in fence.index.claimables
+        }
+        return sorted(held)
+
     # ----- gateway hooks -----------------------------------------------------------------------
 
     def check_start(self, agent_id: str, config_version: str, epoch: int) -> Decision:

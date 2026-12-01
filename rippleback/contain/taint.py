@@ -24,6 +24,7 @@ from rippleback.closure import ClosureView, DamageSet, ObjRef, TaskInput, Versio
 from rippleback.closure.events import parse_event, task_input
 
 _MEMBERSHIP_OPS = frozenset({"create", "delete"})
+_CLAIMABLE = ("queue_item:", "message:")
 
 
 @dataclass(slots=True)
@@ -40,6 +41,8 @@ class TaintIndex:
     _membership_by_table: dict[str, tuple[ObjRef, ...]]
     _any_by_table: dict[str, tuple[ObjRef, ...]]
     _witness_keys: dict[str, tuple[ObjRef, ...]] = field(default_factory=dict)
+    claimables: tuple[ObjRef, ...] = ()
+    """The queue items and messages in C: what a `queue.claim` must not hand out (D00-60)."""
     joined: dict[ObjRef, tuple[ObjRef, ...]] = field(default_factory=dict)
 
     @classmethod
@@ -102,6 +105,7 @@ class TaintIndex:
             _membership_by_table={t: tuple(sorted(r)) for t, r in membership.items()},
             _any_by_table={t: tuple(sorted(r)) for t, r in anything.items()},
             _witness_keys={k: tuple(r) for k, r in by_key.items()},
+            claimables=tuple(sorted(r for r in damage.refs if r.startswith(_CLAIMABLE))),
         )
 
     def supersede(self, record_key: str) -> None:

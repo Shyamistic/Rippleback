@@ -14,7 +14,7 @@ import copy
 import hashlib
 import json
 import threading
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Collection, Iterator, Mapping
 from contextlib import contextmanager
 from queue import Empty, LifoQueue
 from typing import Any, TypeVar, cast
@@ -36,6 +36,7 @@ from .server import (
     _hash,
     _matches,
     _tombstone_of,
+    fenced_claim,
     object_ref,
     predicate_read_payload,
 )
@@ -654,7 +655,7 @@ class PostgresStore(Store):
 
         self._run(work)
 
-    def queue_claim(self, queue: str) -> dict[str, Any]:
+    def queue_claim(self, queue: str, fenced: Collection[str] = ()) -> dict[str, Any]:
         def work(tx: _Txn) -> dict[str, Any]:
             tx.lock()
             row = tx.connection.execute(
@@ -666,6 +667,8 @@ class PostgresStore(Store):
             if row is None:
                 raise StoreError("RB_NOT_FOUND", f"queue {queue} is empty")
             ref = object_ref("queue_item", cast(str, row[0]))
+            if ref in fenced:  # D00-60: nothing is claimed or logged, the item stays the head
+                raise fenced_claim(ref)
             seq = tx.append(
                 "read",
                 {"primitive": "queue_claim", "queue": queue, "claimed": ref, "versions": []},

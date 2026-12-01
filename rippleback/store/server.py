@@ -8,7 +8,7 @@ import json
 import re
 import threading
 from collections import deque
-from collections.abc import Iterator, Mapping
+from collections.abc import Collection, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -62,6 +62,14 @@ class StoreError(Exception):
         self.code = code
         self.message = message
         self.derived_from = derived_from or []
+
+
+def fenced_claim(ref: str) -> StoreError:
+    """The refusal of a claim whose head item an open fence holds. It derives from the item, so
+    the claimer's task joins the damage set like any task that meets a tainted input."""
+    return StoreError(
+        "RB_FENCED", f"{ref} is held by an open incident; retry after the repair", [ref]
+    )
 
 
 @dataclass
@@ -452,14 +460,21 @@ class Store:
         with self._lock:
             self._queues[queue] = deque(copy.deepcopy(items))
 
-    def queue_claim(self, queue: str) -> dict[str, Any]:
+    def queue_claim(self, queue: str, fenced: Collection[str] = ()) -> dict[str, Any]:
+        """Hand out the head of the queue. `fenced` is what an open fence holds (D00-60): when the
+        head is one of those references, nothing is claimed or logged and the claim fails with
+        RB_FENCED, so the item is still the head after the fence is released. The order never
+        skips an item, so it stays content-oblivious (A9')."""
         with self._lock:
             if not self._queues.get(queue):
                 raise StoreError("RB_NOT_FOUND", f"queue {queue} is empty")
+            head = self._queues[queue][0]
+            ref = object_ref("queue_item", str(head.get("item_id", head.get("id", ""))))
+            if ref in fenced:
+                raise fenced_claim(ref)
             item = self._queues[queue].popleft()
             item_id = str(item.get("item_id", item.get("id", "")))
             self._claimed[item_id] = item
-            ref = object_ref("queue_item", item_id)
             self._append(
                 "read", {"primitive": "queue_claim", "queue": queue, "claimed": ref, "versions": []}
             )

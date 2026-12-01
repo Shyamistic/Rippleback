@@ -21,7 +21,7 @@ refuses them earlier; this check makes a call that skipped the gateway fail clos
 from __future__ import annotations
 
 import json
-from collections.abc import AsyncIterator, Callable, Mapping, Sequence
+from collections.abc import AsyncIterator, Callable, Collection, Mapping, Sequence
 from contextlib import asynccontextmanager
 from typing import Any, cast
 
@@ -165,16 +165,28 @@ class StoreServer:
             role = _forwarded_role(ctx.meta)
             if role != REPAIR_ROLE:
                 return _error("RB_DENIED", denial_reason(params.name, role), [], [])
-        return await anyio.to_thread.run_sync(self.call, params.name, arguments)
+        fenced = _forwarded_fenced(ctx.meta)
+        return await anyio.to_thread.run_sync(
+            lambda: self.call(params.name, arguments, fenced=fenced)
+        )
 
-    def call(self, name: str, arguments: Mapping[str, Any]) -> types.CallToolResult:
-        """Run one tool and return the MCP result with the block in ``_meta``."""
+    def call(
+        self, name: str, arguments: Mapping[str, Any], *, fenced: Collection[str] = ()
+    ) -> types.CallToolResult:
+        """Run one tool and return the MCP result with the block in ``_meta``.
+
+        `fenced` is the set of items an open fence holds, which the gateway forwards with a
+        `queue.claim` (D00-60). It is never read from the agent's own arguments.
+        """
         with self.store.collect() as events:
             try:
                 method = self.methods.get(name)
                 if method is None:
                     raise StoreError("RB_INVALID", f"no tool {name}")
-                result = method(**dict(arguments))
+                args = dict(arguments)
+                if name == "queue.claim":
+                    args["fenced"] = tuple(fenced)
+                result = method(**args)
             except StoreError as error:
                 return _error(error.code, error.message, error.derived_from, events)
             except (KeyError, TypeError, ValueError) as error:
@@ -200,6 +212,15 @@ def _forwarded_role(meta: Mapping[str, Any] | None) -> str | None:
     block = (meta or {}).get("rippleback")
     role = block.get("role") if isinstance(block, Mapping) else None
     return role if isinstance(role, str) else None
+
+
+def _forwarded_fenced(meta: Mapping[str, Any] | None) -> tuple[str, ...]:
+    """The held items the gateway forwarded in `_meta.rippleback.fenced` (D00-60)."""
+    block = (meta or {}).get("rippleback")
+    held = block.get("fenced") if isinstance(block, Mapping) else None
+    if not isinstance(held, list):
+        return ()
+    return tuple(ref for ref in held if isinstance(ref, str))
 
 
 def _error(

@@ -220,6 +220,11 @@ class FakeStoreTools:
         items = self.store.queues.get(queue, [])
         if not items:
             return _err(ErrorCode.NOT_FOUND, f"queue {queue} is empty")
+        head = f"message:{items[0]}"
+        if head in (caller.get("fenced") or ()):
+            # An open fence holds the head (D00-60): nothing is claimed, the item stays queued.
+            message = f"{head} is held by an open incident; retry after the repair"
+            return _err(ErrorCode.FENCED, message, {"reads": [head], "writes": []})
         item = items.pop(0)
         self.store.claims[item] = str(caller.get("task_id", ""))
         ref = f"message:{item}"

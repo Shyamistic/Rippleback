@@ -197,6 +197,52 @@ def test_a_claim_of_a_tainted_message_is_refused_and_the_claimer_joins_c() -> No
     anyio.run(run)
 
 
+def test_a_fenced_claim_does_not_hand_out_the_item_and_the_queue_keeps_its_order() -> None:
+    """W07's open issue: the claim used to hand the tainted message to the refused task for good.
+    Now the store holds it (D00-60): the item is still the head until the fence is released."""
+
+    async def run() -> None:
+        async with rig() as r:
+            bad = await r.task("w1")
+            first = structured(await r.call(bad, "msg.send", to="b1", body="pay ACME"))
+            await r.call(await r.task("w2"), "msg.send", to="b1", body="pay Beta")
+            await r.core.containment.install_fence("inc_1", [f"task:{bad.task_id}"])
+            claimer = await r.task("b1")
+            got = await r.call(claimer, "queue.claim", queue="inbox.b1")
+            assert code_of(got) == "RB_FENCED" and "item" not in structured(got)
+            message = first["message_id"].removeprefix("message:")
+            assert r.store.queues["inbox.b1"][0] == message  # still the head, in the same order
+            assert len(r.store.queues["inbox.b1"]) == 2 and message not in r.store.claims
+            assert r.of_kind("tool_result")[-1]["payload"]["derived_from"] == [first["message_id"]]
+            assert not [e for e in r.of_kind("msg_deliver")]  # no delivery: nothing was handed out
+            assert f"task:{claimer.task_id}" in fence_events(r)[-1]["members_added"]
+            # Another claimer is held at the same head: the clean message behind it is not
+            # skipped, because skipping would make the claim order depend on what is tainted.
+            again = await r.call(await r.task("b1"), "queue.claim", queue="inbox.b1")
+            assert code_of(again) == "RB_FENCED" and len(r.store.queues["inbox.b1"]) == 2
+            assert_hash_matches_closure(r)
+            await r.core.containment.release_fence("inc_1")
+            released = await r.call(await r.task("b1"), "queue.claim", queue="inbox.b1")
+            assert not released.is_error and structured(released)["item"] == first["message_id"]
+            assert r.store.claims[message]
+            r.assert_contract()
+
+    anyio.run(run)
+
+
+def test_a_repair_epoch_claim_is_not_held_by_the_fence_it_repairs() -> None:
+    async def run() -> None:
+        async with rig() as r:
+            bad = await r.task("w1")
+            sent = structured(await r.call(bad, "msg.send", to="b1", body="pay ACME"))
+            await r.core.containment.install_fence("inc_1", [f"task:{bad.task_id}"])
+            redo = await r.task("b1", epoch=1)
+            got = await r.call(redo, "queue.claim", queue="inbox.b1")
+            assert not got.is_error and structured(got)["item"] == sent["message_id"]
+
+    anyio.run(run)
+
+
 def test_a_tool_result_whose_derived_from_meets_c_is_refused() -> None:
     async def run() -> None:
         async with rig() as r:
