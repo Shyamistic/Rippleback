@@ -11,8 +11,8 @@ from typing import Any
 
 import uvicorn
 
-from .app import build_gateway
 from .config import GatewaySettings
+from .wiring import build_from_settings
 
 _STANDARD = set(logging.LogRecord("", 0, "", 0, "", (), None).__dict__) | {"message", "asctime"}
 
@@ -47,7 +47,7 @@ def main() -> None:
     handler = logging.StreamHandler(sys.stdout)
     handler.setFormatter(JsonFormatter())
     logging.basicConfig(level=settings.log_level, handlers=[handler], force=True)
-    gateway = build_gateway(settings)
+    gateway = build_from_settings(settings)
     sockets = [_bind(settings.agent_host, settings.agent_port)]
     if settings.control_token:
         sockets.append(_bind(settings.control_host, settings.control_port))

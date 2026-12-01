@@ -6,6 +6,12 @@ RB_CONTROL_HOST/PORT    control listener (default 127.0.0.1:8081); compose binds
                         gateway's ops_net alias so agents cannot reach it
 RB_CONTROL_TOKEN        bearer credential for the control API; unset disables the API
 RB_SIGNING_KEY          base64 32-byte Ed25519 seed for agent tokens; unset generates one
+RB_SIGNING_KEY_FILE     a file holding that seed, used when RB_SIGNING_KEY is unset; the gateway
+                        creates it (mode 600) when it is missing, so tokens survive a restart
+RB_PG_DSN               PostgreSQL DSN of the ledger; unset keeps the ledger in memory
+RB_LEDGER_SYNC         1 to wait for the WAL flush on every append (default: group commit)
+RB_WORKLOAD_SEED       seed of the finance workload; set, the gateway runs the monitor with that
+                        seed's canaries and primes it from the vendor master at start
 RB_SEED                 seed for identifiers (default "dev"); logged at start
 RB_UPSTREAMS            name=url[;untrusted][;mode=auto|legacy|2026-07-28], comma-separated
 RB_UPSTREAM_TOKEN_<NAME> the gateway's own credential for that tool server
@@ -17,6 +23,8 @@ RB_LOG_LEVEL            default INFO
 
 from __future__ import annotations
 
+import base64
+import os
 import re
 import sys
 from collections.abc import Mapping
@@ -55,6 +63,19 @@ def parse_upstreams(value: str | None, env: Mapping[str, str]) -> tuple[Upstream
     return tuple(configs)
 
 
+def signing_key_from_file(path: str) -> str:
+    """The seed in `path`, written there first (owner-only) when the file does not exist."""
+    try:
+        with open(path, encoding="ascii") as handle:
+            return handle.read().strip()
+    except FileNotFoundError:
+        seed = base64.b64encode(os.urandom(32)).decode("ascii")
+        descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(descriptor, "w", encoding="ascii") as handle:
+            handle.write(seed + "\n")
+        return seed
+
+
 @dataclass(frozen=True)
 class GatewaySettings:
     gateway_id: str = "rb-gw-dev-1"
@@ -70,6 +91,9 @@ class GatewaySettings:
     allowed_origins: frozenset[str] = frozenset()
     resolve_sources: bool = False
     log_level: str = "INFO"
+    pg_dsn: str | None = None
+    ledger_sync: bool = False
+    workload_seed: int | None = None
 
     @staticmethod
     def event_loop() -> str:
@@ -88,13 +112,21 @@ class GatewaySettings:
             control_host=env.get("RB_CONTROL_HOST", cls.control_host),
             control_port=int(env.get("RB_CONTROL_PORT", cls.control_port)),
             control_token=env.get("RB_CONTROL_TOKEN") or None,
-            signing_key=env.get("RB_SIGNING_KEY") or None,
+            signing_key=env.get("RB_SIGNING_KEY")
+            or (
+                signing_key_from_file(env["RB_SIGNING_KEY_FILE"])
+                if env.get("RB_SIGNING_KEY_FILE")
+                else None
+            ),
             seed=env.get("RB_SEED", cls.seed),
             upstreams=parse_upstreams(env.get("RB_UPSTREAMS"), env),
             trusted_proxies=_list(env.get("RB_TRUSTED_PROXIES")),
             allowed_origins=_list(env.get("RB_ALLOWED_ORIGINS")),
             resolve_sources=env.get("RB_RESOLVE_SOURCES", "") in ("1", "true", "yes"),
             log_level=env.get("RB_LOG_LEVEL", cls.log_level).upper(),
+            pg_dsn=env.get("RB_PG_DSN") or None,
+            ledger_sync=env.get("RB_LEDGER_SYNC", "") in ("1", "true", "yes"),
+            workload_seed=int(env["RB_WORKLOAD_SEED"]) if env.get("RB_WORKLOAD_SEED") else None,
         )
         # The gateway routes a request to the agent or the control API by the local port it
         # arrived on (app.py), so the two listeners must differ in port, not only in address.

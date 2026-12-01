@@ -106,6 +106,10 @@ class FenceManager:
         self._flushing = False
         self._parsed: list[LedgerEvent] = []  # the log as the closure reads it, seq 1 onward
 
+    def set_version_table(self, versions: VersionTable) -> None:
+        """Where seeded versions, which have no writer event, are looked up (D00-40)."""
+        self._versions = versions
+
     def open_fences(self) -> list[Fence]:
         return [fence for fence in self.fences.values() if fence.open]
 
