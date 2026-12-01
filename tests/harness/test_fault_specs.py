@@ -32,7 +32,7 @@ def test_fault_spec_round_trips_from_manifest() -> None:
 
 def test_unsupported_held_out_family_is_rejected() -> None:
     with pytest.raises(FaultSpecError, match="unsupported W11 family"):
-        FaultSpec.for_family("HELDOUT_NEW_CARRIER", seed=7)
+        FaultSpec.for_family("private_new_carrier", seed=7)
 
 
 def test_f01_supports_each_named_hiding_technique() -> None:

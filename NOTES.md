@@ -1054,3 +1054,10 @@ in environments where rb-verify had also been installed into `.venv`. The backen
 `tests/ops/test_ops_simulation.py` points `RB_VERIFY_BIN` at `verify/.venv`, as `tests/repair` does.
 The ops image is unchanged. Verified: `pytest tests/ops` passes in main's `.venv` (no rb-verify in
 it), ruff and mypy clean on the changed file.
+## W17 ? harness v2 and simulation campaign
+
+**Built.** Expanded the public simulation fault library to F01?F16 with deterministic seed-derived parameters, documented injection surfaces, sealed write labels, and a machine-readable catalogue. F01, F05, F06 and F13 retain their W11 simulation behavior. Added the external-directory loader controlled by `RB_HELDOUT_DIR`, which rejects repository paths, plus the private-author guide and template. Extended the import boundary to monitor, gateway, closure and repair. Added the resumable simulation-World campaign runner, metrics validation, below-normal workers capped at four, and a reserved Docker-mode interface.
+
+**Verified.** One parametrized acceptance test covers every family over five seeds and validates each manifest against `contracts/manifest.schema.json`. The external loader rejects an in-repository path and loads a sample module from a temporary directory outside the repository. The W17 and W11 fault tests pass. The campaign smoke run used 16 World runs and wrote resumable JSON and Markdown outputs. The full campaign measures repair outcome given the true root, ground-truth accounting and simulation retention; it does not measure detector recall, Docker isolation or real provider/bank/mail behavior.
+
+**Known limits.** F12, F13 Docker execution and the remaining Docker forms are pending R2a. The simulation campaign supplies the true root by design, so its repair recall is not detector recall. Private modules and labels must remain outside this repository.

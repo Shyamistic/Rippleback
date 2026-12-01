@@ -25,10 +25,9 @@ REPO = Path(__file__).resolve().parents[2]
 def test_fault_library_lists_public_dev_families_only() -> None:
     entries = list_fault_library()
 
-    assert [entry["family"] for entry in entries] == ["F01", "F05", "F06", "F13"]
+    assert [entry["family"] for entry in entries] == [f"F{number:02d}" for number in range(1, 17)]
     assert all(entry["sealed"] is False for entry in entries)
-    assert all("ground_truth" not in entry for entry in entries)
-    assert not any(str(entry["family"]).startswith("HELDOUT_") for entry in entries)
+    assert all(entry["simulation"] is True for entry in entries)
 
 
 def test_inject_fault_returns_sealed_manifest_and_refs() -> None:

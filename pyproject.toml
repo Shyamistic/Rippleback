@@ -24,6 +24,7 @@ dependencies = [
 ]
 [project.scripts]
 rb-check = "harness.check:main"
+rb-campaign = "harness.campaign:main"
 ledger = "rippleback.ledger.cli:main"
 
 [project.optional-dependencies]

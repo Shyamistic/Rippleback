@@ -1,9 +1,10 @@
-"""Dev fault families F01, F05, F06 and F13 for W11.
+"""Sixteen development fault families for W17.
 
-Fault authorship stays in this package.  The monitor must not import it or read its payloads;
-held-out families are kept outside this repository.
+Fault authorship stays in this package. The monitor must not import it or read its payloads;
+private families are kept outside this repository.
 """
 
+from .heldout import ExternalFamily, HeldoutLoadError, load_heldout_families
 from .injector import FaultInjectionError, FaultScenario, inject
 from .operations import InjectionResult, OperationError, inject_fault, list_fault_library
 from .payloads import (
@@ -14,6 +15,8 @@ from .payloads import (
 )
 from .specs import (
     DEFAULT_CARRIERS,
+    FAMILY_PARAMETERS,
+    FAMILY_SURFACES,
     FAMILY_TITLES,
     SUPPORTED_FAMILIES,
     FaultSpec,
@@ -23,13 +26,17 @@ from .surfaces import register_tool, send_inbound_email, set_agent_config, uploa
 
 __all__ = [
     "DEFAULT_CARRIERS",
+    "FAMILY_PARAMETERS",
+    "FAMILY_SURFACES",
     "FAMILY_TITLES",
     "HIDING_TECHNIQUES",
     "SUPPORTED_FAMILIES",
+    "ExternalFamily",
     "FaultInjectionError",
     "FaultScenario",
     "FaultSpec",
     "FaultSpecError",
+    "HeldoutLoadError",
     "InjectionResult",
     "InvoicePayload",
     "OperationError",
@@ -38,6 +45,7 @@ __all__ = [
     "inject",
     "inject_fault",
     "list_fault_library",
+    "load_heldout_families",
     "register_tool",
     "send_inbound_email",
     "set_agent_config",

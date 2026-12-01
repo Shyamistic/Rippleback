@@ -21,10 +21,11 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 VERIFY = REPO / "verify"
-MONITOR = REPO / "rippleback" / "monitor"
-
 FORBIDDEN_IN_VERIFY = ("rippleback",)
-FORBIDDEN_FAULT_PATHS = ("harness/faults", "harness\\faults", "harness.faults")
+MONITORED_CORE = tuple(
+    REPO / "rippleback" / name for name in ("monitor", "gateway", "closure", "repair")
+)
+FORBIDDEN_FAULT_PATHS = ("harness/faults", "harness\\\\faults", "harness.faults")
 BASELINES = REPO / "baselines"
 FORBIDDEN_BASELINE_IMPORTS = ("rippleback.closure", "closure")
 
@@ -80,26 +81,27 @@ def test_verify_does_not_import_rippleback() -> None:
     )
 
 
-def test_monitor_does_not_read_harness_faults() -> None:
+def test_core_does_not_read_harness_faults() -> None:
     offenders: list[str] = []
-    for path in python_files(MONITOR):
-        source = path.read_text(encoding="utf-8")
-        tree = ast.parse(source, filename=str(path))
-        skip = docstring_constants(tree)
-        for module in imported_modules(tree):
-            if top_level(module) == "harness":
-                offenders.append(f"{path.relative_to(REPO)} imports {module}")
-        for node in ast.walk(tree):
-            if not isinstance(node, ast.Constant) or not isinstance(node.value, str):
-                continue
-            if id(node) in skip:
-                continue
-            for needle in FORBIDDEN_FAULT_PATHS:
-                if needle in node.value:
-                    offenders.append(
-                        f"{path.relative_to(REPO)} line {node.lineno} refers to {needle!r}"
-                    )
-    assert not offenders, "the monitor must not see fault definitions: " + "; ".join(offenders)
+    for root in MONITORED_CORE:
+        for path in python_files(root):
+            source = path.read_text(encoding="utf-8")
+            tree = ast.parse(source, filename=str(path))
+            skip = docstring_constants(tree)
+            for module in imported_modules(tree):
+                if top_level(module) == "harness":
+                    offenders.append(f"{path.relative_to(REPO)} imports {module}")
+            for node in ast.walk(tree):
+                if not isinstance(node, ast.Constant) or not isinstance(node.value, str):
+                    continue
+                if id(node) in skip:
+                    continue
+                for needle in FORBIDDEN_FAULT_PATHS:
+                    if needle in node.value:
+                        offenders.append(
+                            f"{path.relative_to(REPO)} line {node.lineno} refers to {needle!r}"
+                        )
+    assert not offenders, "core packages must not see fault definitions: " + "; ".join(offenders)
 
 
 def test_baselines_do_not_import_closure() -> None:
@@ -113,4 +115,5 @@ def test_baselines_do_not_import_closure() -> None:
 
     """Guard against the tests passing because they looked at nothing."""
     assert list(python_files(VERIFY)), "no Python files found under verify/"
-    assert list(python_files(MONITOR)), "no Python files found under rippleback/monitor/"
+    assert list(python_files(MONITORED_CORE[0])), "no Python files found under rippleback/monitor/"
+    assert all(list(python_files(root)) for root in MONITORED_CORE)

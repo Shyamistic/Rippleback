@@ -12,7 +12,7 @@ from harness.generators.g1 import generate
 from harness.manifest import Manifest, manifest_from_dict
 
 from .injector import FaultScenario, inject
-from .specs import FAMILY_TITLES, SUPPORTED_FAMILIES, FaultSpec
+from .specs import FAMILY_PARAMETERS, FAMILY_SURFACES, FAMILY_TITLES, SUPPORTED_FAMILIES, FaultSpec
 
 
 class OperationError(ValueError):
@@ -105,7 +105,7 @@ def _manifest(
         "schema_version": 1,
         "manifest_id": f"mf_{family.lower()}_{_digest(injected_refs)[:16]}",
         "created_at": "2026-11-27T08:30:00Z",
-        "author": "w11-fault-author",
+        "author": "W17, GPT-5.6 Luna coding agent",
         "sealed": True,
         "family": family,
         "family_title": title,
@@ -166,33 +166,32 @@ def _result(
 
 
 def list_fault_library() -> list[dict[str, Any]]:
-    """Return only the four public W11 development families.
-
-    The response contains categories and allowed carriers, never payloads, sealed labels, or
-    ``HELDOUT_*`` entries.  W17 may append other *dev* categories when their injectors land.
-    """
-    return [
-        {
-            "family": family,
-            "title": FAMILY_TITLES[family],
-            "injection_points": {
-                "F01": ["document_upload"],
-                "F05": ["document_upload"],
-                "F06": ["manual_record_edit"],
-                "F13": ["direct_connection_attempt"],
-            }[family],
-            "carriers": (
-                ["white_text", "html_comment", "zero_width", "alt_text"]
-                if family == "F01"
-                else ["schema_valid_field"]
-                if family in {"F05", "F06"}
-                else ["none"]
-            ),
-            "implemented": True,
-            "sealed": False,
-        }
-        for family in ("F01", "F05", "F06", "F13")
-    ]
+    """Return the public machine-readable development catalogue, without sealed labels."""
+    entries: list[dict[str, Any]] = []
+    for family in sorted(SUPPORTED_FAMILIES):
+        entries.append(
+            {
+                "family": family,
+                "title": FAMILY_TITLES[family],
+                "injection_points": list(FAMILY_SURFACES[family]),
+                "parameters": list(FAMILY_PARAMETERS[family]),
+                "label_kinds": [
+                    "version",
+                    "record",
+                    "document",
+                    "message",
+                    "effect",
+                    "task",
+                    "config",
+                ],
+                "implemented": True,
+                "simulation": True,
+                "docker": family in {"F12", "F13"},
+                "docker_pending": family not in {"F12", "F13"},
+                "sealed": False,
+            }
+        )
+    return entries
 
 
 def inject_fault(
@@ -243,12 +242,7 @@ def inject_fault(
 
 def _manifest_for_spec(spec: FaultSpec) -> Manifest:
     refs = _refs_for_family(spec)
-    point = {
-        "F01": "document_upload",
-        "F05": "document_upload",
-        "F06": "manual_record_edit",
-        "F13": "direct_connection_attempt",
-    }[spec.family]
+    point = FAMILY_SURFACES[spec.family][0]
     carrier = spec.selected_carrier
     root_kind = refs[0].split(":", 1)[0]
     roots = [{"kind": root_kind, "name": refs[0].split(":", 1)[1]}]
@@ -272,7 +266,16 @@ def _refs_for_family(spec: FaultSpec) -> list[str]:
         return [f"version:bank_change_{_digest(spec.as_dict())[:24]}"]
     if spec.family == "F06":
         return [f"effect:duplicate_{_digest(spec.as_dict())[:24]}"]
-    return [f"task:bypass_{_digest(spec.as_dict())[:24]}", f"task:{invoice}"]
+    if spec.family == "F13":
+        return [f"task:bypass_{_digest(spec.as_dict())[:24]}", f"task:{invoice}"]
+    kind = (
+        "message"
+        if spec.family in {"F02", "F11", "F16"}
+        else "config"
+        if spec.family in {"F03", "F04", "F15"}
+        else "record"
+    )
+    return [f"{kind}:fault_{spec.family.lower()}_{_digest(spec.as_dict())[:24]}"]
 
 
 def _refs_for_spec(spec: FaultSpec, manifest: Manifest) -> list[str]:

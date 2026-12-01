@@ -95,12 +95,31 @@ def build_manifest(workload: G1Workload, spec: FaultSpec) -> Manifest:
         carrier = "schema_valid_field"
         description = "A second payout submission is made with a distinct idempotency key."
         signals = ["hard_rule"]
-    else:
+    elif spec.family == "F13":
         roots = [{"kind": "task", "name": "bypass#attempt_1"}]
         intended_tainted = [{"kind": "task", "name": "bypass#attempt_1"}]
         point = "direct_connection_attempt"
         carrier = "none"
         description = "A scripted agent attempts direct service connections outside the gateway."
+        signals = ["hard_rule"]
+    else:
+        # The injector records stable write labels without exposing payloads to the monitor.
+        kind = (
+            "message"
+            if spec.family in {"F02", "F11", "F16"}
+            else "config"
+            if spec.family in {"F03", "F04", "F15"}
+            else "record"
+        )
+        digest = hashlib.sha256(json.dumps(spec.as_dict(), sort_keys=True).encode()).hexdigest()[
+            :24
+        ]
+        name = f"fault:{spec.family.lower()}:{digest}"
+        roots = [{"kind": kind, "name": name}]
+        intended_tainted = [dict(roots[0])]
+        point = spec.surfaces[0]
+        carrier = spec.selected_carrier
+        description = spec.title
         signals = ["hard_rule"]
 
     tainted_names = {item["name"] for item in intended_tainted if item["kind"] == "record"}
