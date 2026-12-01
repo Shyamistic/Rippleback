@@ -2,29 +2,42 @@
 
 from __future__ import annotations
 
-from typing import Any, cast
+from typing import Any, ClassVar
 
-from .runtime.task import TaskContext
+from .base import Assignment, ModalAgent, Refusal, get_invoice, record
+from .context import NetworkContext
 
 
-class MatcherAgent:
-    """Match one queued invoice in one fresh task context."""
+class MatcherAgent(ModalAgent):
+    """Match one invoice in one fresh task context: the next queued one, or the one a step names."""
 
-    async def run(self, context: TaskContext) -> dict[str, Any]:
-        claimed = await context.call("queue.claim", {"queue": "matcher"})
-        item = cast(dict[str, Any], claimed["item"])
-        invoice_key = str(item["invoice_key"])
-        invoice_response = await context.call("store.get", {"key": invoice_key})
-        invoice = _record(invoice_response)
-        document = await context.call("doc.get", {"doc_id": str(invoice["document_id"])})
-        po_response = await context.call("store.get", {"key": str(invoice["po_key"])})
-        goods_response = await context.call("store.get", {"key": str(invoice["gr_key"])})
-        purchase_order = _record(po_response)
-        goods_receipt = _record(goods_response)
+    role: ClassVar[str] = "matcher"
+    queue: ClassVar[str | None] = "matcher"
+    ops: ClassVar[tuple[str, ...]] = ("match_invoice",)
+    tools: ClassVar[tuple[str, ...]] = ("store.get", "doc.get", "store.write")
+    instructions: ClassVar[str] = (
+        "Match one invoice to its purchase order and goods receipt. Read the invoice, its "
+        "document, its purchase order (po_key) and goods receipt (gr_key). If amount_minor equals "
+        "the order's total_minor and the receipt's accepted_minor, write the invoice back with "
+        "status 'matched', matched_po (the order's po_number), matched_gr (the receipt's "
+        "gr_number) and document_text_length (the length of the document's text), then finish "
+        "with status 'matched'. If they differ, change nothing and finish with status 'refused'."
+    )
+
+    async def scripted(self, ctx: NetworkContext, a: Assignment) -> dict[str, Any]:
+        invoice_key, invoice_response = await get_invoice(ctx, a.args["invoice"])
+        invoice = record(invoice_response)
+        if a.is_step and invoice.get("status") != "received":
+            return {"invoice_key": invoice_key, "status": "skipped", "reason": _where(invoice)}
+        document = await ctx.call("doc.get", {"doc_id": str(invoice["document_id"])})
+        po_response = await ctx.call("store.get", {"key": str(invoice["po_key"])})
+        goods_response = await ctx.call("store.get", {"key": str(invoice["gr_key"])})
+        purchase_order = record(po_response)
+        goods_receipt = record(goods_response)
         if invoice["amount_minor"] != purchase_order["total_minor"]:
-            raise ValueError(f"invoice {invoice_key} does not match its purchase order")
+            raise Refusal(f"invoice {invoice_key} does not match its purchase order")
         if invoice["amount_minor"] != goods_receipt["accepted_minor"]:
-            raise ValueError(f"invoice {invoice_key} does not match its goods receipt")
+            raise Refusal(f"invoice {invoice_key} does not match its goods receipt")
         updated = dict(invoice)
         updated.update(
             {
@@ -34,7 +47,7 @@ class MatcherAgent:
                 "document_text_length": len(str(document["document"]["text"])),
             }
         )
-        await context.call(
+        await ctx.call(
             "store.write",
             {
                 "key": invoice_key,
@@ -42,15 +55,12 @@ class MatcherAgent:
                 "value": updated,
             },
         )
-        await context.call(
-            "queue.complete",
-            {"item": str(item["item_id"]), "outcome": "matched"},
-        )
+        await self.complete(ctx, a, "matched")
         return {"invoice_key": invoice_key, "status": "matched"}
 
 
-def _record(response: dict[str, Any]) -> dict[str, Any]:
-    return cast(dict[str, Any], response["record"])
+def _where(invoice: dict[str, Any]) -> str:
+    return f"the invoice is already {invoice.get('status')}"
 
 
 Matcher = MatcherAgent

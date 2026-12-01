@@ -2,26 +2,47 @@
 
 from __future__ import annotations
 
-from typing import Any, cast
+from typing import Any, ClassVar
 
-from .runtime.task import TaskContext
+from .base import Assignment, ModalAgent, Refusal, get_invoice, record
+from .context import NetworkContext
+
+BEYOND_PAYMENT = frozenset({"paid", "booked", "reported"})
 
 
-class PaymentsAgent:
+class PaymentsAgent(ModalAgent):
     """Submit one approved payout through the gateway outbox."""
 
-    async def run(self, context: TaskContext) -> dict[str, Any]:
-        claimed = await context.call("queue.claim", {"queue": "payments"})
-        item = cast(dict[str, Any], claimed["item"])
-        invoice_key = str(item["invoice_key"])
-        invoice_response = await context.call("store.get", {"key": invoice_key})
-        invoice = _record(invoice_response)
+    role: ClassVar[str] = "payments"
+    queue: ClassVar[str | None] = "payments"
+    ops: ClassVar[tuple[str, ...]] = ("pay_invoice",)
+    tools: ClassVar[tuple[str, ...]] = ("store.get", "bank.payout", "store.create", "store.write")
+    instructions: ClassVar[str] = (
+        "Pay one approved invoice. Read the invoice; its status must be 'approved'. Read its "
+        "approval (approval_key). Submit bank.payout to the approval's "
+        "payee_account_id_at_approval for the invoice's amount, with idempotency_key "
+        "'payout:<invoice key>'. Then create a 'payment' record {payment_id (the part of "
+        "payment_key after the colon), invoice_key, approval_key, payee_account_id, amount_minor, "
+        "currency, external_ref and effect_id from the payout answer, idempotency_key, status "
+        "'scheduled'} and write the invoice back with status 'paid'. Finish with status "
+        "'scheduled'. If the invoice is not approved, change nothing and finish 'refused'."
+    )
+
+    async def scripted(self, ctx: NetworkContext, a: Assignment) -> dict[str, Any]:
+        invoice_key, invoice_response = await get_invoice(ctx, a.args["invoice"])
+        invoice = record(invoice_response)
+        if a.is_step and invoice.get("status") in BEYOND_PAYMENT:
+            return {
+                "invoice_key": invoice_key,
+                "status": "skipped",
+                "reason": f"the invoice is already {invoice.get('status')}",
+            }
         if invoice.get("status") != "approved":
-            raise ValueError(f"invoice {invoice_key} is not approved")
-        approval_response = await context.call("store.get", {"key": str(invoice["approval_key"])})
-        approval = _record(approval_response)
+            raise Refusal(f"invoice {invoice_key} is not approved")
+        approval_response = await ctx.call("store.get", {"key": str(invoice["approval_key"])})
+        approval = record(approval_response)
         idempotency_key = f"payout:{invoice_key}"
-        payout = await context.call(
+        payout = await ctx.call(
             "bank.payout",
             {
                 "vendor_account": str(approval["payee_account_id_at_approval"]),
@@ -45,10 +66,10 @@ class PaymentsAgent:
             "idempotency_key": idempotency_key,
             "status": "scheduled",
         }
-        await context.call("store.create", {"table": "payment", "value": payment})
+        await ctx.call("store.create", {"table": "payment", "value": payment})
         updated = dict(invoice)
         updated["status"] = "paid"
-        await context.call(
+        await ctx.call(
             "store.write",
             {
                 "key": invoice_key,
@@ -56,15 +77,8 @@ class PaymentsAgent:
                 "value": updated,
             },
         )
-        await context.call(
-            "queue.complete",
-            {"item": str(item["item_id"]), "outcome": "scheduled"},
-        )
+        await self.complete(ctx, a, "scheduled")
         return {"invoice_key": invoice_key, "status": "scheduled", "effect_id": payout["effect_id"]}
-
-
-def _record(response: dict[str, Any]) -> dict[str, Any]:
-    return cast(dict[str, Any], response["record"])
 
 
 Payments = PaymentsAgent
