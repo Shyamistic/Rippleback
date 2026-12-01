@@ -979,3 +979,25 @@ payloads, otherwise every span is `unmatched`. The Docker check ran with `--mini
 and fake provider); the full dev stack build did not finish on this network. `compose.yaml` still
 passes `RB_LLM_API_KEY` to the gateway; R2a should drop it when it next edits that file (the overlay
 resets it meanwhile). Concurrent identical misses each call the provider (first writer wins in the cache).
+## W19 - hold windows and the Theorem 3 calculator (run R3a)
+Branch r3a-llm-proxy-holds. **Per-class windows.** `rippleback/effects/holds.py` `HoldPolicy`: a window per
+class (`pay` = `bank.payout`, `mail` = `mail.send`, `report` = `report.publish`; the kind-to-class map
+is configurable), a default for other irreversible effects (30 s, as before) and none for the rest.
+Configured with `HoldPolicy.from_config` or JSON in `RB_HOLD_WINDOWS`, for example
+`{"default_s": 30, "windows_s": {"pay": 60, "mail": 120}}`. `Outbox(hold_policy=...)` applies it. Order
+of precedence: `hold_for` on the submission, the old per-kind `holds=` override, the class window, the
+default. `EffectsServer(pay_hold=None)` now defers to the outbox policy (default stays 60 s for payouts);
+`bank.transfer` no longer passes an explicit 0 and gets the policy's answer, still 0 by default.
+**Calculator.** `rippleback/effects/theorem3.py`: `released_count` = sum of 1{D_i > H}; `size_hold` = the
+ceil((1-alpha)(m+1))-th order statistic, with `feasible=False` when m < ceil(1/alpha)-1 instead of a
+made-up number; `count_interval` (exact central binomial interval), `exponential_survival/hold`,
+`outbox_occupancy` (Little). **Sweep.** `python -m rippleback.repair.hold_sweep --n 200 --seed 1`: per H a
+fresh sim `World` with the real fence as the outbox release gate, n tainted payouts, each fenced at
+t_i + D_i with D_i ~ Exp(10 s) drawn (a latency model, not a measured monitor). n=200, seed 1, six
+values of H: observed = sum 1{D>H} exactly at every H, the same effects, and every point is inside the
+95% interval around n*exp(-H/10).
+**Limits.** The risk-scored second check of W19 (new payee, amount threshold, longer hold) is not built.
+The latencies are drawn; the windows still have to be sized from detection latencies measured in R2b.
+Nothing in the compose stack sets `RB_HOLD_WINDOWS` yet and the outbox is only wired in the sim, so the
+release gate on the real stack is R2b's job. Fenced effects stay `held` after the sweep; repair cancels
+them.
