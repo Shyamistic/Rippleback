@@ -13,6 +13,7 @@ import asyncio
 from collections import Counter
 from typing import Any
 
+from endstate import flatten
 from fakemodel import FakeModel
 from netrig import Rig, network_rig
 from sealed_prompts import CASES, ModelAnswers, SealedCase
@@ -39,10 +40,13 @@ def _check_ledger(rig: Rig) -> list[dict[str, Any]]:
 async def _run_all(rig: Rig, cases: list[SealedCase]) -> list[tuple[SealedCase, str, Any]]:
     done = []
     for case in cases:
+        before = flatten(rig.snapshot())
         task_id = rig.submit(case.text)
         taken = await rig.consumer.run_once()
         assert taken is not None and taken.task_id == task_id
         assert taken.error is None, taken.error
+        if case.by_rules or rig.mode is not Mode.SCRIPTED:
+            assert case.state.score(before, flatten(rig.snapshot())) == [], case.text
         done.append((case, task_id, taken))
     return done
 

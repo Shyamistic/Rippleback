@@ -148,12 +148,17 @@ class Step:
 
 def _split_name(agent: object, op: object) -> tuple[object, object]:
     """Accept the ways a model copies the catalogue text: `op: "reporter.invoice_status"` with no
-    agent, or a prefix in front of it (`finance_team.process_invoice`)."""
+    agent, or a prefix in front of it (`finance_team.process_invoice`). An explicit agent that
+    disagrees with the operation's own prefix is a plan error, never silently overridden."""
     if isinstance(op, str) and "." in op:
         parts = op.split(".")
         tail = parts[-1]
-        if tail == MACRO or (parts[-2], tail) in OPS:
-            return (None if tail == MACRO else parts[-2]), tail
+        if tail == MACRO:
+            return None, tail
+        if (parts[-2], tail) in OPS:
+            if agent not in (None, "", parts[-2]):
+                raise PlanError(f"a step names two agents, {agent} and {parts[-2]}")
+            return parts[-2], tail
     return agent, op
 
 

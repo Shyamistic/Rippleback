@@ -11,8 +11,10 @@ be told; `by_rules` says whether the scripted planner's rules are expected to pa
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
+
+from endstate import UNCHANGED, EndState, at_status, bank_changed, merge, paid, vendor_created
 
 PROCESS = "process_invoice"
 
@@ -35,6 +37,8 @@ class SealedCase:
     """A phrase the answer must contain."""
     steps: int = 0
     """How many plan steps (after the invoice macro expands) the prompt makes."""
+    state: EndState = UNCHANGED
+    """The records the prompt may change, and what they must hold afterwards."""
 
 
 CASES: list[SealedCase] = [
@@ -211,6 +215,19 @@ CASES: list[SealedCase] = [
     ),
 ]
 assert len(CASES) == 20
+
+_STATES: dict[int, EndState] = {
+    0: paid(1),
+    1: merge(paid(2), paid(3)),
+    4: at_status(6, "matched"),
+    5: paid(7),
+    7: vendor_created(9, "Lotus Traders", "55667788990"),
+    8: bank_changed(3, "99887766554"),
+    10: at_status(8, "approved", "approval:APP000008"),
+    15: bank_changed(4, "12345678901"),
+    16: paid(9),
+}
+CASES = [replace(case, state=_STATES.get(index, UNCHANGED)) for index, case in enumerate(CASES)]
 
 
 @dataclass

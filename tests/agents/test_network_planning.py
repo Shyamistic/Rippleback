@@ -43,6 +43,23 @@ def test_an_operation_written_as_agent_dot_op_is_accepted() -> None:
     assert [(s.agent, s.op) for s in steps] == [("reporter", "owner_report")]
 
 
+def test_a_step_whose_agent_and_operation_prefix_name_different_agents_is_refused() -> None:
+    with pytest.raises(PlanError, match="names two agents, matcher and approver"):
+        check_plan(
+            [
+                {
+                    "agent": "matcher",
+                    "op": "approver.approve_invoice",
+                    "args": {"invoice": "INV000001"},
+                }
+            ]
+        )
+    steps = check_plan(
+        [{"agent": "approver", "op": "approver.approve_invoice", "args": {"invoice": "INV000001"}}]
+    )
+    assert [(s.agent, s.op) for s in steps] == [("approver", "approve_invoice")]
+
+
 def test_names_as_a_model_copies_them_from_the_catalogue_text_are_cleaned() -> None:
     steps = check_plan(
         [
