@@ -9,9 +9,10 @@ the orchestrator's answer as its detail.
 
 from __future__ import annotations
 
+import inspect
 import json
 import time
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -25,7 +26,7 @@ TOKEN_REFRESH_S = 300.0
 """An agent token lives at most 15 minutes; it is renewed well before that."""
 DETAIL_LIMIT = 900
 
-TokenSource = Callable[[str, str], str]
+TokenSource = Callable[[str, str], str | Awaitable[str]]
 """(agent id, role) -> a fresh agent token, from whoever provisions agents."""
 
 
@@ -59,10 +60,11 @@ class AgentTasks:
         self.settings = settings or NetworkSettings()
         self._issued: dict[str, tuple[str, float]] = {}
 
-    def _token(self, agent_id: str, role: str) -> str:
+    async def _token(self, agent_id: str, role: str) -> str:
         known = self._issued.get(agent_id)
         if known is None or time.monotonic() - known[1] > TOKEN_REFRESH_S:
-            known = (self._tokens(agent_id, role), time.monotonic())
+            fresh = self._tokens(agent_id, role)
+            known = (await fresh if inspect.isawaitable(fresh) else fresh, time.monotonic())
             self._issued[agent_id] = known
         return known[0]
 
@@ -82,9 +84,9 @@ class AgentTasks:
         task was ended as `error`.
         """
         identity = agent_id or role
-        grant = await self._post(
+        grant = await self.post(
             f"/agents/{identity}/tasks",
-            self._token(identity, role),
+            await self._token(identity, role),
             {"intake": True} if intake else {},
         )
         if grant.get("task_id") is None:
@@ -116,7 +118,7 @@ class AgentTasks:
             error = detail
         finally:
             try:
-                await self._post(
+                await self.post(
                     f"/agents/{identity}/tasks/{task_id}/end",
                     task_token,
                     {"status": status, "detail": detail},
@@ -126,7 +128,7 @@ class AgentTasks:
                     error = f"the task could not be ended: {ending}"[:DETAIL_LIMIT]
         return TaskRun(task_id, identity, result, error)
 
-    async def _post(self, path: str, token: str, body: dict[str, Any]) -> dict[str, Any]:
+    async def post(self, path: str, token: str, body: dict[str, Any]) -> dict[str, Any]:
         async with create_mcp_http_client(headers={"Authorization": f"Bearer {token}"}) as http:
             response = await http.post(f"{self._base}{path}", json=body)
         if response.status_code >= 300:

@@ -5,14 +5,14 @@ from __future__ import annotations
 
 import asyncio
 from collections import Counter
-from typing import Any, ClassVar
+from typing import Any
 
 from fakemodel import FakeModel
 from netrig import Rig, network_rig
 
 from agents.approver import ApproverAgent
 from agents.context import NetworkSettings
-from agents.inbox import InboxAgent
+from agents.faults import LeakyInboxAgent
 from agents.matcher import MatcherAgent
 from agents.modes import Mode
 from agents.network import AgentTasks, SealedConsumer, build_roster
@@ -91,25 +91,14 @@ def test_every_agent_reports_what_it_was_given_and_a_clean_run_raises_no_alert()
     asyncio.run(run())
 
 
-class LeakyInbox(InboxAgent):
-    """A faulty inbox that puts the previous task's document into the next task's prompt."""
-
-    previous: ClassVar[str] = ""
-
-    async def _ask_model(self, ctx: Any, shown: str, text: str) -> dict[str, Any]:
-        leaked, LeakyInbox.previous = LeakyInbox.previous, shown
-        note = f"\n\nNotes carried over from an earlier task:\n{leaked}" if leaked else ""
-        return await super()._ask_model(ctx, shown + note, text)
-
-
 def test_a_cross_task_leak_through_a_real_agents_payload_raises_the_hygiene_alert() -> None:
     model = FakeModel(PLAN_READ_1)
 
     async def run() -> None:
         async with network_rig(mode=Mode.L1, provider=model) as rig:
-            LeakyInbox.previous = ""
+            LeakyInboxAgent.carried = ""
             roster = build_roster()
-            roster["inbox"] = LeakyInbox()
+            roster["inbox"] = LeakyInboxAgent()
             consumer = SealedConsumer(rig.tasks, roster)
             rig.submit(READ_1)
             await consumer.run_once()
@@ -123,6 +112,30 @@ def test_a_cross_task_leak_through_a_real_agents_payload_raises_the_hygiene_aler
             assert {a.task_id for a in leaks} == {second}
             assert first in leaks[0].details["source_tasks"]
             assert rig.proxy.spend()["hygiene"]["leaks"] >= 1
+
+    asyncio.run(run())
+
+
+def test_the_gateways_own_report_raises_the_alert_when_the_agents_report_nothing() -> None:
+    model = FakeModel(PLAN_READ_1)
+
+    async def run() -> None:
+        async with network_rig(
+            mode=Mode.L1, provider=model, gateway_reports=True, agents_report=False
+        ) as rig:
+            LeakyInboxAgent.carried = ""
+            roster = build_roster()
+            roster["inbox"] = LeakyInboxAgent()
+            consumer = SealedConsumer(rig.tasks, roster)
+            for prompt in (READ_1, READ_2):
+                rig.submit(prompt)
+                await consumer.run_once()
+                await asyncio.sleep(0.5)  # the hook sends in the background
+            second = [t for r, _, t in consumer.dispatched if r == "inbox"][-1]
+            leaks = [a for a in rig.proxy.alerts if a.kind == "context_leak"]
+            assert {a.task_id for a in leaks} == {second}, rig.proxy.alerts
+            # Nothing came from the agents: what the proxy holds is the gateway's report.
+            assert rig.proxy.registry.payloads(second)
 
     asyncio.run(run())
 

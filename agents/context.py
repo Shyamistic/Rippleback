@@ -79,11 +79,18 @@ class NetworkSettings:
 
     mode: Mode = Mode.SCRIPTED
     proxy_url: str | None = None
+    report_payloads: bool = True
+    """Whether the agent reports what it was given to the proxy. The gateway reports it too, so
+    this is a cross-check; `RB_AGENT_REPORT_PAYLOADS=0` turns it off."""
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> NetworkSettings:
         source = os.environ if env is None else env
-        return cls(mode_from_env(source), source.get("RB_LLMPROXY_URL") or None)
+        return cls(
+            mode_from_env(source),
+            source.get("RB_LLMPROXY_URL") or None,
+            source.get("RB_AGENT_REPORT_PAYLOADS", "1").strip() != "0",
+        )
 
 
 class Bound:
@@ -113,7 +120,7 @@ class Bound:
             if self.settings.proxy_url and token
             else None
         )
-        reporter = PayloadReporter(client)
+        reporter = PayloadReporter(client if self.settings.report_payloads else None)
         role = str(getattr(self.agent, "role", context.role))
         model = (
             AgentModel(client, reporter)

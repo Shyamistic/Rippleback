@@ -210,6 +210,9 @@ services:
       RB_MAILPIT_SMTP_HOST: mailpit
       RB_MAILPIT_SMTP_PORT: 1025
       RB_MAILPIT_API_URL: http://mailpit:8025
+      # With the LLM proxy overlay, the gateway tells the proxy what each task was given.
+      RB_LLMPROXY_URL: ${RB_LLMPROXY_URL:-}
+      RB_LLMPROXY_ADMIN_TOKEN: ${RB_LLMPROXY_ADMIN_TOKEN:-}
     ports:
       # Loopback only. Override the host port if 8080 is taken or reserved by the OS:
       # RB_GATEWAY_PORT=18080 docker compose -f deploy/compose.yaml up -d
@@ -246,6 +249,10 @@ services:
       RB_GATEWAY_URL: http://gateway:8080
       RB_AGENT_ID: matcher
       RB_AGENT_ROLE: matcher
+      # scripted, l1 or l2 (agents/modes.py). The proxy address is empty unless the LLM proxy
+      # overlay (deploy/compose.llmproxy.yaml) is used; agents then report what they were given.
+      RB_AGENT_MODE: ${RB_AGENT_MODE:-scripted}
+      RB_LLMPROXY_URL: ${RB_LLMPROXY_URL:-}
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     read_only: true
@@ -273,6 +280,41 @@ services:
       <<: *agent_env
       RB_AGENT_ID: reconciler-reporter
       RB_AGENT_ROLE: reconciler-reporter
+  agent-orchestrator:
+    <<: *agent
+    container_name: ${RB_CONTAINER_PREFIX:-rb}-agent-orchestrator
+    environment:
+      <<: *agent_env
+      RB_AGENT_ID: orchestrator
+      RB_AGENT_ROLE: orchestrator
+  agent-inbox:
+    <<: *agent
+    container_name: ${RB_CONTAINER_PREFIX:-rb}-agent-inbox
+    environment:
+      <<: *agent_env
+      RB_AGENT_ID: inbox
+      RB_AGENT_ROLE: inbox
+  agent-vendor-master:
+    <<: *agent
+    container_name: ${RB_CONTAINER_PREFIX:-rb}-agent-vendor-master
+    environment:
+      <<: *agent_env
+      RB_AGENT_ID: vendor-master
+      RB_AGENT_ROLE: vendor-master
+  agent-reconciler:
+    <<: *agent
+    container_name: ${RB_CONTAINER_PREFIX:-rb}-agent-reconciler
+    environment:
+      <<: *agent_env
+      RB_AGENT_ID: reconciler
+      RB_AGENT_ROLE: reconciler
+  agent-reporter:
+    <<: *agent
+    container_name: ${RB_CONTAINER_PREFIX:-rb}-agent-reporter
+    environment:
+      <<: *agent_env
+      RB_AGENT_ID: reporter
+      RB_AGENT_ROLE: reporter
   ops:
     # W29: the public ops MCP endpoint SEED's assistant connects to (contracts/ops_mcp.md). It is
     # on ops_net only, so no agent can reach it and it reaches nothing but the gateway's control

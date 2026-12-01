@@ -2,6 +2,7 @@
 
     docker exec <gateway> python -m rippleback.gateway.ctl token <agent_id> <role>
     docker exec <gateway> python -m rippleback.gateway.ctl get /health
+    docker exec <gateway> python -m rippleback.gateway.ctl post /sealed-tasks '{"prompt": "..."}'
 
 The container already holds `RB_CONTROL_TOKEN` and reaches its own control listener, so an operator
 or the harness can mint an agent token without the control credential leaving the container. The
@@ -47,6 +48,8 @@ def main(argv: list[str]) -> int:
         print(call("POST", "/tokens", {"agent_id": argv[1], "role": argv[2]})["token"])
     elif len(argv) == 2 and argv[0] == "get":
         print(json.dumps(call("GET", argv[1])))
+    elif len(argv) == 3 and argv[0] == "post":
+        print(json.dumps(call("POST", argv[1], json.loads(argv[2]))))
     else:
         print(__doc__, file=sys.stderr)
         return 2

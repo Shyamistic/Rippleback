@@ -16,6 +16,7 @@
 from __future__ import annotations
 
 import logging
+import os
 from collections.abc import Callable, Iterator
 from typing import Any
 
@@ -24,10 +25,12 @@ import psycopg
 from rippleback.closure import VersionMeta
 from rippleback.closure.events import WriteOp
 from rippleback.ledger import PostgresLedger
+from rippleback.llmproxy.gateway_hook import from_env as payload_hook_from_env
 from rippleback.monitor import Monitor, MonitorConfig, SeenRecord, canary_records
 
 from .app import Gateway, build_gateway
 from .config import GatewaySettings
+from .policy import PolicyChain, PolicyHook
 from .sources import SystemClock
 
 logger = logging.getLogger(__name__)
@@ -119,7 +122,14 @@ def build_from_settings(settings: GatewaySettings) -> Gateway:
         if settings.workload_seed is not None
         else None
     )
-    gateway = build_gateway(settings, ledger=ledger, policy=monitor)
+    hooks: list[PolicyHook] = []
+    if monitor is not None:
+        hooks.append(monitor)
+    reporter = payload_hook_from_env(os.environ)  # tells the LLM proxy what each task was given
+    if reporter is not None:
+        hooks.append(reporter)
+    policy = hooks[0] if len(hooks) == 1 else PolicyChain(hooks) if hooks else None
+    gateway = build_gateway(settings, ledger=ledger, policy=policy)
     if settings.pg_dsn:
         gateway.core.containment.fences.set_version_table(version_table(settings.pg_dsn))
     return gateway

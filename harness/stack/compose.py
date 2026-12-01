@@ -9,27 +9,33 @@ import os
 import secrets
 import subprocess
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 REPO = Path(__file__).resolve().parents[2]
-PROJECT = "rb-r2a"
-ENV_FILE = REPO / "deploy" / "stack.env"  # gitignored (*.env)
+PROJECT = os.environ.get("RB_STACK_PROJECT", "rb-r2a")
+# A second run sets RB_STACK_PROJECT, RB_STACK_PORT_BASE and RB_STACK_PG_PORT to keep clear of it.
+ENV_FILE = (
+    REPO / "deploy" / ("stack.env" if PROJECT == "rb-r2a" else f"stack-{PROJECT}.env")
+)  # gitignored
+PORT_BASE = int(os.environ.get("RB_STACK_PORT_BASE", "18510"))
 ROLES = ("matcher", "approver", "payments", "reconciler-reporter")
 
 DEFAULTS = {
     "RB_CONTAINER_PREFIX": PROJECT,
-    "RB_PG_PORT": "55412",
-    "RB_GATEWAY_PORT": "18510",
-    "RB_BANK_PORT": "18511",
-    "RB_MAILPIT_SMTP_PORT": "18512",
-    "RB_MAILPIT_API_PORT": "18513",
+    "RB_PG_PORT": os.environ.get("RB_STACK_PG_PORT", "55412"),
+    "RB_GATEWAY_PORT": str(PORT_BASE),
+    "RB_BANK_PORT": str(PORT_BASE + 1),
+    "RB_MAILPIT_SMTP_PORT": str(PORT_BASE + 2),
+    "RB_MAILPIT_API_PORT": str(PORT_BASE + 3),
+    "RB_LLMPROXY_PORT": str(PORT_BASE + 4),
     "RB_WORKLOAD_SEED": "20261209",
 }
 
 
-def ensure_env_file(path: Path = ENV_FILE) -> dict[str, str]:
+def ensure_env_file(path: Path = ENV_FILE, *, llmproxy: bool = False) -> dict[str, str]:
     """Read the stack's settings, creating the file (with fresh secrets) on first use.
 
     The file is gitignored. The signing key is stored in it, so agent tokens survive a gateway
@@ -47,6 +53,16 @@ def ensure_env_file(path: Path = ENV_FILE) -> dict[str, str]:
         "RB_CONTROL_TOKEN": secrets.token_urlsafe(24),
         "RB_SIGNING_KEY": base64.b64encode(os.urandom(32)).decode("ascii"),
     }
+    if llmproxy:  # the LLM proxy overlay: a rehearsal provider with a local key, never a real one
+        from rippleback.llmproxy import public_key_b64
+
+        wanted.update(
+            RB_LLMPROXY_URL="http://llmproxy:8080",
+            RB_LLMPROXY_ADMIN_TOKEN=secrets.token_urlsafe(24),
+            RB_LLM_API_KEY="rehearsal-provider-key-" + secrets.token_urlsafe(8),
+            RB_GLOBAL_LLM_SPEND_CAP="0",
+            RB_TOKEN_PUBLIC_KEY=public_key_b64(wanted["RB_SIGNING_KEY"]),
+        )
     changed = False
     for name, value in wanted.items():
         if name not in values:
@@ -78,6 +94,8 @@ def run(
 @dataclass
 class Stack:
     env: dict[str, str] = field(default_factory=ensure_env_file)
+    llmproxy: bool = False
+    """Add deploy/compose.llmproxy.yaml: the proxy and a rehearsal provider on the stack."""
 
     @property
     def prefix(self) -> str:
@@ -102,6 +120,7 @@ class Stack:
             "deploy/compose.yaml",
             "-f",
             "deploy/compose.hostports.yaml",
+            *(["-f", "deploy/compose.llmproxy.yaml"] if self.llmproxy else []),
             *args,
         ]
         done = run(command, check=check, timeout=timeout)
@@ -115,14 +134,21 @@ class Stack:
     ) -> subprocess.CompletedProcess[str]:
         return run(["docker", "exec", self.container(name), *command], check=check, timeout=timeout)
 
-    def mint(self, agent_id: str) -> str:
+    def mint(self, agent_id: str, role: str | None = None) -> str:
         done = self.exec(
-            "gateway", "python", "-m", "rippleback.gateway.ctl", "token", agent_id, agent_id
+            "gateway", "python", "-m", "rippleback.gateway.ctl", "token", agent_id, role or agent_id
         )
         return done.stdout.strip()
 
     def control(self, path: str) -> dict[str, Any]:
         done = self.exec("gateway", "python", "-m", "rippleback.gateway.ctl", "get", path)
+        answer: dict[str, Any] = json.loads(done.stdout)
+        return answer
+
+    def post(self, path: str, body: dict[str, Any]) -> dict[str, Any]:
+        done = self.exec(
+            "gateway", "python", "-m", "rippleback.gateway.ctl", "post", path, json.dumps(body)
+        )
         answer: dict[str, Any] = json.loads(done.stdout)
         return answer
 
@@ -142,13 +168,22 @@ class Stack:
 class Worker:
     """One `agents.worker run` process, started with `docker exec -i` inside an agent container."""
 
-    def __init__(self, stack: Stack, role: str, token: str) -> None:
+    def __init__(
+        self,
+        stack: Stack,
+        role: str,
+        token: str,
+        *,
+        container_env: dict[str, str] | None = None,
+    ) -> None:
         self.role = role
+        flags = [f"-e{name}={value}" for name, value in (container_env or {}).items()]
         self.process = subprocess.Popen(
             [
                 "docker",
                 "exec",
                 "-i",
+                *flags,
                 stack.container(f"agent-{role}"),
                 "python",
                 "-m",
@@ -182,9 +217,20 @@ class Worker:
         decoded: dict[str, Any] = json.loads(line)
         return decoded
 
-    def task(self) -> dict[str, Any]:
-        self._send({"op": "task"})
+    def task(self, step_key: str | None = None) -> dict[str, Any]:
+        self._send({"op": "task", **({"step_key": step_key} if step_key else {})})
         return self._read()
+
+    def intake(self, dispatch: Callable[[str, str], dict[str, Any]]) -> dict[str, Any]:
+        """Ask the orchestrator for the next sealed prompt. While it works, it asks this process to
+        run the plan steps in other agents' containers (`dispatch(role, step_key)`)."""
+        self._send({"op": "intake"})
+        while True:
+            message = self._read()
+            if "dispatch" not in message:
+                return message
+            asked = message["dispatch"]
+            self._send({"dispatched": dispatch(asked["role"], asked["step_key"])})
 
     def stop(self) -> None:
         with contextlib.suppress(BrokenPipeError, OSError):

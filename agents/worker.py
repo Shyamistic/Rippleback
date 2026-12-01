@@ -1,14 +1,23 @@
-"""The process inside an agent container: it runs one scripted agent, one task per request.
+"""The process inside an agent container: it runs one agent, one task per request.
 
     python -m agents.worker serve     # the container's main process: stays up, holds nothing
     python -m agents.worker run       # started with `docker exec -i`; reads JSON lines on stdin
 
-The container's environment names its identity (`RB_AGENT_ID`, `RB_AGENT_ROLE`) and the gateway
-(`RB_GATEWAY_URL`). The agent token is not in the environment: whoever starts `run` sends it as
+The container's environment names its identity (`RB_AGENT_ID`, `RB_AGENT_ROLE`), the gateway
+(`RB_GATEWAY_URL`), the mode (`RB_AGENT_MODE`: scripted, l1 or l2) and the LLM proxy
+(`RB_LLMPROXY_URL`). The agent token is not in the environment: whoever starts `run` sends it as
 the first stdin line, `{"token": "..."}`, so a restarted container holds no credential until it
-is given one. Each later line is a request, `{"op": "task"}` or `{"op": "stop"}`; every request is
-answered with one JSON line, `{"ok": true, "task_id": ..., "result": ...}` or
-`{"ok": false, "error": ...}`. The process reaches the gateway only, over MCP.
+is given one. Each later line is a request; every request is answered with one JSON line,
+`{"ok": true, "task_id": ..., "result": ...}` or `{"ok": false, "error": ...}`:
+
+- `{"op": "task"}`: take the next item of the agent's queue.
+- `{"op": "task", "step_key": "plan.<task>.<n>"}`: work the plan step the orchestrator wrote.
+- `{"op": "intake"}` (orchestrator): take the next sealed prompt. The orchestrator cannot start
+  other agents' tasks, so for each plan step it writes `{"dispatch": {"role", "step_key"}}` and
+  waits for the harness to answer `{"dispatched": {"task_id", "error"}}` on stdin.
+- `{"op": "stop"}`.
+
+The process reaches the gateway (over MCP) and the LLM proxy, and nothing else.
 """
 
 from __future__ import annotations
@@ -19,23 +28,18 @@ import os
 import sys
 from typing import Any
 
-from .runtime.gateway_tasks import TaskRuntime
+from .context import NetworkSettings
+from .faults import LeakyInboxAgent
+from .network.roster import WORKERS
+from .network.tasks import AgentTasks
+from .orchestrator import Dispatched, OrchestratorAgent
 
 # The runner re-exports the agents; importing an agent module first is a circular import.
-from .runtime.runner import (
-    ApproverAgent,
-    MatcherAgent,
-    PaymentsAgent,
-    ReconcilerReporterAgent,
-    ScriptedAgent,
-)
+from .runtime.runner import ReconcilerReporterAgent
 
-AGENTS: dict[str, type[Any]] = {
-    "matcher": MatcherAgent,
-    "approver": ApproverAgent,
-    "payments": PaymentsAgent,
-    "reconciler-reporter": ReconcilerReporterAgent,
-}
+AGENTS: dict[str, type[Any]] = {**WORKERS, "reconciler-reporter": ReconcilerReporterAgent}
+if os.environ.get("RB_AGENT_FAULT") == "carry_context":  # seeded fault for the hygiene acceptance
+    AGENTS["inbox"] = LeakyInboxAgent
 
 
 def _say(value: dict[str, Any]) -> None:
@@ -43,10 +47,27 @@ def _say(value: dict[str, Any]) -> None:
     sys.stdout.flush()
 
 
+class Renewing:
+    """The agent's token, renewed through the gateway before it ages out (15 minutes)."""
+
+    def __init__(self, token: str) -> None:
+        self.token = token
+        self.fresh = True
+        self.tasks: AgentTasks | None = None
+
+    async def __call__(self, agent_id: str, role: str) -> str:
+        if self.fresh:
+            self.fresh = False
+            return self.token
+        assert self.tasks is not None
+        answer = await self.tasks.post(f"/agents/{agent_id}/token", self.token, {})
+        self.token = str(answer["token"])
+        return self.token
+
+
 async def run() -> int:
     agent_id = os.environ["RB_AGENT_ID"]
     role = os.environ["RB_AGENT_ROLE"]
-    agent: ScriptedAgent = AGENTS[role]()
     loop = asyncio.get_running_loop()
 
     async def line() -> str:
@@ -55,15 +76,38 @@ async def run() -> int:
     first = await line()
     if not first.strip():
         return 1
-    runtime = TaskRuntime(os.environ["RB_GATEWAY_URL"], agent_id, role, json.loads(first)["token"])
+    renewing = Renewing(json.loads(first)["token"])
+    tasks = AgentTasks(os.environ["RB_GATEWAY_URL"], renewing, NetworkSettings.from_env())
+    renewing.tasks = tasks
+
+    async def dispatch(target: str, step_key: str) -> Dispatched:
+        _say({"dispatch": {"role": target, "step_key": step_key}})
+        reply = json.loads(await line()).get("dispatched", {})
+        return Dispatched(reply.get("task_id"), reply.get("error"))
+
     _say({"ok": True, "ready": agent_id})
     while raw := (await line()).strip():
         request = json.loads(raw)
         if request.get("op") == "stop":
             break
         try:
-            execution = await runtime.run(agent)
-            _say({"ok": True, "task_id": execution.task_id, "result": execution.result})
+            if request.get("op") == "intake":
+                agent: Any = OrchestratorAgent(dispatch)
+            else:
+                agent = AGENTS[role]()
+            done = await tasks.run(
+                role,
+                agent,
+                agent_id=agent_id,
+                step_key=request.get("step_key"),
+                intake=request.get("op") == "intake",
+            )
+            if done is None:
+                _say({"ok": True, "task_id": None})
+            elif done.error is not None:
+                _say({"ok": False, "task_id": done.task_id, "error": done.error[:500]})
+            else:
+                _say({"ok": True, "task_id": done.task_id, "result": done.result})
         except Exception as error:  # a failed task is reported, and the next request still runs
             _say({"ok": False, "error": f"{type(error).__name__}: {error}"[:500]})
     return 0

@@ -15,6 +15,7 @@ from dataclasses import dataclass
 
 import psycopg
 
+from agents.network.invoices import eight_agent_queues
 from harness.generators.g1 import G1Workload, generate
 from rippleback.monitor import canary_records
 from rippleback.store import PostgresStore, Store
@@ -67,6 +68,9 @@ def _seed(store: Store, workload: G1Workload, canary_seed: int) -> Seeded:
             [{"item_id": item.item_id, "invoice_key": item.invoice_key} for item in queue],
         )
         items += len(queue)
+    # The eight-agent network's queues (inbox, reconciler, reporter) beside the four-agent ones.
+    for queue_name, entries in eight_agent_queues(workload).items():
+        store.seed_queue(queue_name, entries)
     return Seeded(records, len(workload.documents), items)
 
 

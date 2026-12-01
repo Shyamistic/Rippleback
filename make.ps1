@@ -8,7 +8,7 @@
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('setup', 'lint', 'format', 'types', 'test', 'check', 'e4x', 'compose-config', 'stack-proof', 'clean')]
+    [ValidateSet('setup', 'lint', 'format', 'types', 'test', 'check', 'e4x', 'compose-config', 'stack-proof', 'stack-network-proof', 'clean')]
     [string]$Target = 'check'
 )
 
@@ -100,6 +100,17 @@ switch ($Target) {
         Invoke-Step 'docker compose config' {
             docker compose -f deploy/compose.yaml config --quiet
         }
+    }
+    'stack-network-proof' {
+        # R3b acceptance on the real stack: eight agent containers, the LLM proxy overlay, a paced
+        # scripted run with two clean sealed-prompt lanes, the hygiene, cap-0 and boundary checks.
+        # RB_STACK_PROJECT, RB_STACK_PORT_BASE and RB_STACK_PG_PORT keep it clear of other runs;
+        # RB_NETWORK_MINUTES (default 30) and RB_STACK_INVOICES shorten it; RB_STACK_KEEP=1 keeps it.
+        $netArgs = @('-m', 'harness.stack.network_proof')
+        if ($env:RB_NETWORK_MINUTES) { $netArgs += @('--minutes', $env:RB_NETWORK_MINUTES) }
+        if ($env:RB_STACK_INVOICES) { $netArgs += @('--invoices', $env:RB_STACK_INVOICES) }
+        if ($env:RB_STACK_KEEP) { $netArgs += '--keep' }
+        Invoke-Step 'stack network proof' { & $py @netArgs }
     }
     'stack-proof' {
         # R2a acceptance on the real stack (compose project rb-r2a, Postgres on host port 55412,
