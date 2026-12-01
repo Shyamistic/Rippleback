@@ -30,6 +30,7 @@ from rippleback.monitor import Monitor, MonitorConfig, SeenRecord, canary_record
 
 from .app import Gateway, build_gateway
 from .config import GatewaySettings
+from .control_admin import attach_admin
 from .policy import PolicyChain, PolicyHook
 from .sources import SystemClock
 
@@ -132,4 +133,5 @@ def build_from_settings(settings: GatewaySettings) -> Gateway:
     gateway = build_gateway(settings, ledger=ledger, policy=policy)
     if settings.pg_dsn:
         gateway.core.containment.fences.set_version_table(version_table(settings.pg_dsn))
+    attach_admin(gateway, settings.pg_dsn)
     return gateway

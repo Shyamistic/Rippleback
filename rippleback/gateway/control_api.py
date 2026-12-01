@@ -23,6 +23,7 @@ from starlette.types import Receive, Scope, Send
 from rippleback.contain.control import ContainmentControl
 
 from . import action_log, control_incidents
+from .control_ops import IncidentReads, LedgerIndex, OpsRoutes
 from .core import GatewayCore, TaskRefused
 from .net import BadRequest, NetPolicy, SourceResolver, bearer, read_json, send_json
 from .registry import EffectClass, Risk, ToolClass
@@ -122,7 +123,23 @@ class ControlAPI:
         ]
         # Quarantine, freeze, release, holds, halt and fences (W07, rippleback/contain/control.py).
         routes += ContainmentControl(core.containment).routes(PREFIX, self._get, self._post)
+        # The real-stack routes of the ops tools (rippleback/gateway/control_ops.py).
+        self.ops = OpsRoutes(core, LedgerIndex(core.ledger))
+        self.ops.is_repairing = self._repairing
+        routes += self.ops.routes(PREFIX, self._get, self._post)
         self._app = Starlette(routes=routes)
+
+    @property
+    def incident_reads(self) -> IncidentReads | None:
+        return self.ops.incident_reads
+
+    @incident_reads.setter
+    def incident_reads(self, reads: IncidentReads | None) -> None:
+        self.ops.incident_reads = reads
+
+    def _repairing(self) -> bool:
+        jobs = self.repair.jobs.values() if self.repair is not None else ()
+        return any(job.status in ("queued", "running") for job in jobs)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":

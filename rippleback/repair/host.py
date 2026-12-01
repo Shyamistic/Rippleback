@@ -21,33 +21,24 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import base64
-import hmac
 import logging
 import os
 import sys
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from pathlib import Path
-from tempfile import TemporaryDirectory
 from typing import Any, Final
 
 import uvicorn
-from starlette.requests import Request
-from starlette.responses import JSONResponse
-from starlette.types import ASGIApp, Receive, Scope, Send
+from starlette.types import ASGIApp
 
-from rippleback.closure import closure
-from rippleback.gateway.control_api import PREFIX, ControlAPI
+from rippleback.gateway.control_api import ControlAPI
 from rippleback.gateway.net import NetPolicy
-from rippleback.receipt.builder import Bundle
 from rippleback.receipt.twin import TwinState
 
 from .cascade import EVIL_ACCOUNT, bank_change, pay_invoice, seed_finance
-from .executor import effect_states, incident_epoch
 from .model import Incident
-from .planner import plan, preview
+from .reads import RepairReads
 from .runtime import Program, Session
 from .service import RepairService
 from .sim import World
@@ -177,211 +168,8 @@ class SimHost:
         """The control API with the incident reads, behind the bearer token."""
         api = ControlAPI(self.world.core, NetPolicy(frozenset(), frozenset(), False), self.token)
         api.repair = self.service
-        return _WithIncidentReads(api, self)
-
-    # ----- incident reads ----------------------------------------------------------------------
-
-    def _incident(self, incident_id: str) -> Incident | None:
-        return self.service.incidents.get(incident_id)
-
-    def _plan(self, incident: Incident) -> Any:  # noqa: ANN401
-        """The plan as it stands now, over the closure below the incident's repair epoch."""
-        epoch = incident_epoch(self.world, incident.incident_id)
-        view = self.world.view(below_epoch=epoch)
-        roots = [*incident.roots, *self.service._extension_roots(incident.incident_id)]
-        damage = closure(roots, view)
-        rplan = plan(
-            damage,
-            view,
-            incident,
-            effect_states=effect_states(self.world, damage),
-            cancel_root_tasks=incident.incident_id in self.service.cancel_roots,
-        )
-        return damage, view, rplan
-
-    def pending_steps(self, incident: Incident) -> list[str]:
-        """Targets of the plan's gated steps that no granted approval covers yet."""
-        _, _, rplan = self._plan(incident)
-        granted = [
-            a
-            for a in self.world.core.approvals.for_incident(incident.incident_id)
-            if a.decision == "granted" and a.damage_set_hash == rplan.damage_set_hash
-        ]
-        if any(a.scope == "plan" for a in granted):
-            return []
-        covered = {a.target for a in granted if a.scope == "open_item"}
-        return [s.target for s in rplan.steps if s.needs_approval and s.target not in covered]
-
-    def status(self, incident: Incident) -> str:
-        bundle = self.service.bundles.get(incident.incident_id)
-        if bundle is None:
-            fenced = incident.incident_id in self.world.core.containment.fences.fences
-            return "fenced" if fenced else "open"
-        return "awaiting_approval" if self.pending_steps(incident) else "repaired"
-
-    def describe(self, incident: Incident) -> dict[str, Any]:
-        bundle = self.service.bundles.get(incident.incident_id)
-        body: dict[str, Any] = {
-            "incident_id": incident.incident_id,
-            "roots": [{"ref": root} for root in incident.roots],
-            "status": self.status(incident),
-            "log_range": {"from_seq": incident.log_range[0], "to_seq": incident.log_range[1]},
-            "pending_approval": self.pending_steps(incident),
-            "receipt_available": bundle is not None,
-        }
-        if incident.incident_id.endswith("-agent-only"):
-            body["mode"] = "agent_only"
-        if bundle is not None:
-            body["stopwatch"] = bundle.receipt.get("stopwatch")
-            body["counts"] = bundle.receipt.get("counts")
-        else:
-            _, _, rplan = self._plan(incident)
-            body["counts"] = {"damage_set": rplan.strategy_plan.preview["damage_set"]}
-        return body
-
-    def graph(self, incident: Incident) -> dict[str, Any]:
-        damage, _, rplan = self._plan(incident)
-        nodes = [
-            {
-                "ref": m.ref,
-                "kind": m.ref.split(":", 1)[0],
-                "rule": m.rule,
-                "via": None
-                if m.via is None
-                else {"from": m.via.from_ref, "event_seq": m.via.event_seq},
-                "tainted": True,
-                "fault_only": m.fault_only,
-            }
-            for m in damage.members
-        ]
-        edges = [
-            {"from": m.via.from_ref, "to": m.ref, "rule": m.rule, "event_seq": m.via.event_seq}
-            for m in damage.members
-            if m.via is not None
-        ]
-        head = self.world.ledger.head
-        return {
-            "incident_id": incident.incident_id,
-            "roots": list(damage.roots),
-            "nodes": nodes,
-            "edges": edges,
-            "preview": preview(rplan)["counts"],
-            "members_total": len(damage),
-            "damage_set_hash": damage.damage_set_hash,
-            "as_of_seq": head.seq if head else 0,
-        }
-
-    def export(self, bundle: Bundle) -> dict[str, Any]:
-        """The bundle ZIP, base64, with the keys a verifier pins and whether it holds a twin."""
-        with TemporaryDirectory() as folder:
-            path = bundle.write(Path(folder) / "bundle.zip")
-            raw = path.read_bytes()
-        return {
-            "incident_id": bundle.incident_id,
-            "bundle_zip_b64": base64.b64encode(raw).decode("ascii"),
-            "public_key": bundle.public_key,
-            "witness_public_key": bundle.witness_public_key,
-            "has_twin": "twin/twin_state.jsonl" in bundle.files,
-        }
-
-
-Handler = Callable[[Request, SimHost], Awaitable[JSONResponse]]
-
-
-class _WithIncidentReads:
-    """ASGI wrapper: the incident reads first, everything else to the control API."""
-
-    def __init__(self, api: ControlAPI, host: SimHost) -> None:
-        self._api, self._host = api, host
-        self._token = host.token.encode("utf-8")
-
-    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        path = str(scope.get("path", ""))
-        if (
-            scope["type"] == "http"
-            and scope["method"] == "GET"
-            and path.startswith(f"{PREFIX}/incidents")
-        ):
-            rest = path[len(f"{PREFIX}/incidents") :].strip("/").split("/")
-            handler = self._route(rest)
-            if handler is not None:
-                request = Request(scope, receive)
-                if not self._authorized(request):
-                    response = JSONResponse(
-                        {"error": "unauthorized", "message": "control credential required"}, 401
-                    )
-                else:
-                    response = await handler(request, self._host)
-                await response(scope, receive, send)
-                return
-        await self._api(scope, receive, send)
-
-    def _authorized(self, request: Request) -> bool:
-        header = request.headers.get("authorization", "")
-        presented = header.removeprefix("Bearer ").strip().encode("utf-8")
-        return hmac.compare_digest(presented, self._token)
-
-    @staticmethod
-    def _route(rest: list[str]) -> Handler | None:
-        if rest == [""]:
-            return _list
-        if len(rest) == 1:
-            return _show
-        if len(rest) == 2 and rest[1] in _READS:
-            return _READS[rest[1]]
-        return None
-
-
-def _missing(incident_id: str) -> JSONResponse:
-    return JSONResponse({"error": "not_found", "message": f"no incident {incident_id}"}, 404)
-
-
-async def _list(request: Request, host: SimHost) -> JSONResponse:
-    items = [host.describe(i) for i in host.service.incidents.values()]
-    items.sort(key=lambda item: item["log_range"]["to_seq"], reverse=True)
-    return JSONResponse({"incidents": items})
-
-
-async def _show(request: Request, host: SimHost) -> JSONResponse:
-    incident_id = request.url.path.rsplit("/", 1)[-1]
-    incident = host._incident(incident_id)
-    return _missing(incident_id) if incident is None else JSONResponse(host.describe(incident))
-
-
-def _incident_read(
-    read: Callable[[SimHost, Incident], dict[str, Any] | None],
-) -> Handler:
-    async def handler(request: Request, host: SimHost) -> JSONResponse:
-        incident_id = request.url.path.rsplit("/", 2)[-2]
-        incident = host._incident(incident_id)
-        if incident is None:
-            return _missing(incident_id)
-        body = read(host, incident)
-        if body is None:
-            return JSONResponse(
-                {"error": "not_found", "message": f"incident {incident_id} has no receipt yet"},
-                404,
-            )
-        return JSONResponse(body)
-
-    return handler
-
-
-def _receipt(host: SimHost, incident: Incident) -> dict[str, Any] | None:
-    bundle = host.service.bundles.get(incident.incident_id)
-    return None if bundle is None else dict(bundle.receipt)
-
-
-def _bundle(host: SimHost, incident: Incident) -> dict[str, Any] | None:
-    bundle = host.service.bundles.get(incident.incident_id)
-    return None if bundle is None else host.export(bundle)
-
-
-_READS: Final[dict[str, Handler]] = {
-    "graph": _incident_read(lambda host, incident: host.graph(incident)),
-    "receipt": _incident_read(_receipt),
-    "bundle": _incident_read(_bundle),
-}
+        api.incident_reads = RepairReads(self.service)
+        return api
 
 
 def serve_forever(host: str, port: int, token: str) -> None:

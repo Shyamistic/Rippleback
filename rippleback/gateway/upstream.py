@@ -291,6 +291,11 @@ class UpstreamPool:
         self._upstreams[config.name] = Upstream(config, self._factory)
         return await self.refresh(config.name, registry)
 
+    def add_local(self, name: str, upstream: Any) -> None:  # noqa: ANN401
+        """Register an in-process tool server (the sandbox of
+        egister_tool)."""
+        self._upstreams[name] = upstream
+
     def get(self, name: str) -> Upstream:
         return self._upstreams[name]
 
