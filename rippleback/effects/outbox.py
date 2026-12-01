@@ -14,6 +14,7 @@ from typing import Any, Literal, Protocol, cast
 import rfc8785
 
 from .clock import Clock, SystemClock, as_utc, format_timestamp, parse_timestamp
+from .holds import HoldPolicy
 
 EffectClass = Literal["none", "idempotent", "reversible", "compensable", "irreversible"]
 EffectState = Literal["held", "released", "executed", "cancelled", "compensated", "open"]
@@ -153,7 +154,6 @@ class Reconciliation:
 class Outbox:
     """SQLite-backed outbox that releases effects only after their hold expires."""
 
-    _DEFAULT_HOLD = timedelta(seconds=30)
     _VALID_CLASSES: frozenset[str] = frozenset(
         {"none", "idempotent", "reversible", "compensable", "irreversible"}
     )
@@ -166,6 +166,7 @@ class Outbox:
         bank: BankSink | None = None,
         mail: MailSink | None = None,
         holds: Mapping[str, timedelta] | None = None,
+        hold_policy: HoldPolicy | None = None,
         release_gate: Callable[[EffectRecord], bool] | None = None,
     ) -> None:
         self._connection = sqlite3.connect(str(db_path), check_same_thread=False)
@@ -174,9 +175,15 @@ class Outbox:
         self._bank = bank
         self._mail = mail
         self._holds = dict(holds or {})
+        self._policy = hold_policy or HoldPolicy()
         self._release_gate = release_gate
         self._lock = threading.RLock()
         self._create_schema()
+
+    @property
+    def hold_policy(self) -> HoldPolicy:
+        """The per-class hold windows this outbox applies when a submission gives no hold."""
+        return self._policy
 
     def close(self) -> None:
         """Close the outbox SQLite connection."""
@@ -258,9 +265,7 @@ class Outbox:
         if duration is None:
             duration = self._holds.get(request.kind)
         if duration is None:
-            duration = (
-                self._DEFAULT_HOLD if request.effect_class == "irreversible" else timedelta(0)
-            )
+            duration = self._policy.window_for(request.kind, request.effect_class)
         if duration < timedelta(0):
             raise EffectValidationError("hold_for must not be negative")
         hold_until = now + duration

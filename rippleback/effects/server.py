@@ -79,7 +79,7 @@ class EffectsServer:
         self,
         outbox: Outbox,
         *,
-        pay_hold: timedelta = timedelta(seconds=60),
+        pay_hold: timedelta | None = timedelta(seconds=60),
         allowed_hosts: Sequence[str] | None = None,
     ) -> None:
         self.outbox = outbox
@@ -163,7 +163,7 @@ class EffectsServer:
         payload: dict[str, Any],
         key: str,
         effect_class: Literal["irreversible", "compensable"],
-        hold: timedelta,
+        hold: timedelta | None,
     ) -> dict[str, Any]:
         known = self._by_key.get(key)
         if known is not None:
@@ -223,7 +223,7 @@ class EffectsServer:
             "currency": str(a["currency"]),
         }
         return self._submit(
-            "bank.transfer", payload, str(a["idempotency_key"]), "compensable", timedelta(0)
+            "bank.transfer", payload, str(a["idempotency_key"]), "compensable", None
         )
 
     def _msg_send(self, a: Mapping[str, Any]) -> dict[str, Any]:
