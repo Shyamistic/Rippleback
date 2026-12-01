@@ -1,4 +1,4 @@
-﻿# AI-use log
+# AI-use log
 
 Every coding session that produced committed work gets one line here: date, work item, agent,
 model, what it produced, who reviewed it. This feeds the AI-use disclosure that ICML 2027 and
@@ -42,3 +42,4 @@ Append, never rewrite. One line per session, newest at the bottom.
 | 2026-11-29 | W29 (addendum) | wf-coder | claude-opus-5.5 | Ops slice damage-graph latency fix (events parsed once on append, closure view reused for up to 2 s, `as_of_seq` in results, OPS-13 updated) with tests; Inspector 2.17.0 acceptance re-run on the rebuilt image; NOTES addendum and reports/W29-report.md | Shyam Sharma (pending) |
 | 2026-11-29 | R1 | wf-coder | claude-sonnet-5.5 | Repair engine and receipt on the real gateway and store: restore/tombstone in repair epochs with restored_from, suffix redo with as-of serving and rb-repair keys, R5(b) extension loop, outbox cancel and refund with rb-comp keys, approval gates, RipplebackStrategy, preview/approve/execute/rollback_agent jobs on the control API, Ed25519 receipt, Merkle sets, witness checkpoints and the full bundle; rb-verify passes it under a one-line-corrected copy of V01's verifier | Shyam Sharma (pending) |
 | 2026-11-29 | V02 | wf-coder | claude-opus-5.5 | One-line key fix in rb-verify check 6, a verifier test whose honest bundle redoes a task that submits an effect, removal of the xfails and the patched-verifier copy, and repair of four mutation edits that changed nothing | Shyam Sharma (pending) |
+| 2026-11-30 | W18 (R3a) | wf-coder | claude-sonnet-5.5 | LLM proxy: task-token auth, per-agent metering, global spend cap (default 0, limit_reached), byte-identical response cache, context-hygiene alert, fake provider and Bedrock gpt-oss-20b adapter on constructed fixtures, compose overlay and Docker acceptance | Shyam Sharma (pending) |

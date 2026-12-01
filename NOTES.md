@@ -949,3 +949,33 @@ Known limit: the one honest bundle with a redo effect is built from the contract
 appended events, not from a real repair; the repair-test bundles pass check 6 through the CLI.
 While the bug stood, every honest bundle failed, so `test_any_edit_to_the_bundle_makes_rb_verify_fail`
 passed on edits that changed nothing (four of its eight). They now edit something real.
+## W18 - LLM proxy (run R3a)
+Branch r3a-llm-proxy-holds. `rippleback/llmproxy/`: an OpenAI-compatible `POST /v1/chat/completions`
+(non-streaming) that is the only path from agents to a model. **Built.** Auth with the agent's own
+gateway task token (EdDSA, checked with `RB_TOKEN_PUBLIC_KEY`, so the proxy can verify but not mint;
+a token without `task_id` is refused). Per-agent metering in nano-USD (Standard prices 70 and 300
+nano per input and output token) and one global cap `RB_GLOBAL_LLM_SPEND_CAP` in cents, default 0.
+The cap reserves the worst-case cost before the call, so concurrent calls cannot overshoot. With the
+cap at 0 every uncached request answers HTTP 402 `limit_reached` with a plain message, and `ProxyClient.chat_or`
+runs the scripted path instead. Response cache keyed on the SHA-256 of the canonical (RFC 8785)
+effective request; it stores the exact response bytes, so a replay is byte-identical, also after a
+restart (`RB_LLMPROXY_CACHE_DIR`) and also at cap 0 (a hit costs nothing). Context hygiene
+(`hygiene.py`): `POST /admin/payloads` records what the gateway delivered to a task; a request span
+that holds a payload delivered only to another task raises a `context_leak` alert (soft: counted and
+reported, the call proceeds). Spans that match nothing are counted as `unmatched` and do not alert.
+Providers: `FakeProvider` (tests, deterministic) and `BedrockProvider` for `openai.gpt-oss-20b-1:0`
+(`service_tier` default = Standard, flex by config) over the documented chat-completions endpoint
+with an Amazon Bedrock API key as bearer. The agent cannot choose model or tier (allow-listed fields).
+**Credential.** `RB_LLM_API_KEY` is read only by `llmproxy/config.py` (a test greps for it).
+`deploy/compose.llmproxy.yaml` (layered on compose.yaml, which is untouched) gives it to the
+`llmproxy` service alone and `!reset`s it on the gateway; `deploy/llmproxy_check.py` is the Docker
+acceptance.
+**Limits.** The Bedrock fixtures are constructed from the documentation, not recorded: no model
+access was enabled and nothing paid was called. Replace them with a recording after the first live
+call. Not built: `/v1/responses`, streaming, per-agent caps (only metering plus the global cap),
+retries, alerts forwarded to the monitor (the proxy keeps them and serves `GET /admin/alerts`).
+Nothing calls `/admin/payloads` yet: the gateway or the agent runtime (W16, R2b) must report delivered
+payloads, otherwise every span is `unmatched`. The Docker check ran with `--minimal` (agent, proxy
+and fake provider); the full dev stack build did not finish on this network. `compose.yaml` still
+passes `RB_LLM_API_KEY` to the gateway; R2a should drop it when it next edits that file (the overlay
+resets it meanwhile). Concurrent identical misses each call the provider (first writer wins in the cache).
