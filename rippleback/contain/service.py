@@ -125,9 +125,9 @@ class Containment:
 
     def check_start(self, agent_id: str, config_version: str, epoch: int) -> Decision:
         """Whether a task may start; the caller holds the commit lock (tools.md section 10)."""
-        if self.core.tokens.is_suspended(agent_id):
+        if self.core.tokens.is_suspended(agent_id) and epoch == 0:
             return Decision.quarantine(f"agent {agent_id} is quarantined")
-        if self.ladder.halted:
+        if self.ladder.halted and epoch == 0:
             return Decision.hold("the system is halted at a safe point; no new tasks start")
         config = f"config:{config_version}"
         for fence in self.fences.open_fences():

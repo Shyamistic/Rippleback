@@ -97,6 +97,10 @@ class GatewaySettings:
     ledger_sync: bool = False
     workload_seed: int | None = None
     implicit_idle_seconds: float = 120.0
+    effects_url: str | None = None
+    bank_url: str | None = None
+    release_interval: float = 1.0
+    honeypot_key: str | None = None
 
     @staticmethod
     def event_loop() -> str:
@@ -133,6 +137,10 @@ class GatewaySettings:
             implicit_idle_seconds=float(
                 env.get("RB_IMPLICIT_IDLE_SECONDS", cls.implicit_idle_seconds)
             ),
+            effects_url=env.get("RB_EFFECTS_ADMIN_URL") or None,
+            bank_url=env.get("RB_BANK_URL") or None,
+            release_interval=float(env.get("RB_RELEASE_INTERVAL", "1.0")),
+            honeypot_key=env.get("RB_HONEYPOT_KEY") or None,
         )
         # The gateway routes a request to the agent or the control API by the local port it
         # arrived on (app.py), so the two listeners must differ in port, not only in address.

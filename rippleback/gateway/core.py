@@ -142,6 +142,13 @@ class GatewayCore:
         self.latency = LatencyWindow()
         self.agents: dict[str, AgentInfo] = {}
         self.timer = timer
+        # Repair on containers (rippleback.repair.containers): the journal records each committed
+        # call, the router answers the calls of a redone task, and `redo_grants` holds the redo
+        # tasks an agent's container has not claimed yet. All three stay unset in the sim.
+        self.call_journal: Any = None
+        self.call_router: Any = None
+        self.redo_grants: dict[str, deque[dict[str, Any]]] = {}
+        self._redo_of: dict[str, str] = {}
         self._clock, self._ids = clock, ids
         self._ledger_blocking = ledger_blocking
         self._ledger_ok = True
@@ -242,6 +249,13 @@ class GatewayCore:
             )
         ttl = ttl_seconds or MAX_LIFETIME_SECONDS
         issued = self.tokens.issue(agent_id, role, task_id=record.task_id, ttl_seconds=ttl)
+        if epoch >= 1:
+            # A task of a repair epoch reruns work of an agent that may be quarantined; the
+            # suspension does not apply to it (tools.md section 10). Only this method sets an
+            # epoch, and the agent endpoint never passes one.
+            self.tokens.exempt_tasks.add(record.task_id)
+        if redo_of:
+            self._redo_of[record.task_id] = redo_of
         prompt = sealed.prompt if sealed else None
         return TaskGrant(
             record.task_id,
@@ -266,6 +280,8 @@ class GatewayCore:
             await self.append_locked(
                 [PendingEvent("task_end", payload, task.agent_id, task.task_id, task.epoch)]
             )
+        if self.call_journal is not None:
+            self.call_journal.end(task.task_id, self._redo_of.get(task.task_id))
 
     def task_of(self, identity: AgentIdentity) -> TaskRecord | None:
         task = self.tasks.get(identity.task_id) if identity.task_id else None
@@ -355,6 +371,7 @@ class GatewayCore:
         *,
         protocol_version: str,
         request_meta: Mapping[str, Any] | None = None,
+        bypass_router: bool = False,
     ) -> types.CallToolResult:
         started = self.timer()
         task = self.task_of(identity)
@@ -368,6 +385,12 @@ class GatewayCore:
                 ErrorCode.DENIED,
                 "tool calls need the token of an open task: start one with POST /agents/<id>/tasks",
             )
+        if self.call_router is not None and not bypass_router:
+            routed: types.CallToolResult | None = await self.call_router.route(
+                task, tool, arguments
+            )
+            if routed is not None:
+                return routed  # a redone task: the router serves the call (repair.containers)
         if not self._ledger_ok:
             return error_result(ErrorCode.UPSTREAM_UNAVAILABLE, "the ledger is unavailable")
         upstream = 0.0

@@ -26,6 +26,7 @@ import asyncio
 import json
 import os
 import sys
+import time
 from typing import Any
 
 from .context import NetworkSettings
@@ -98,6 +99,9 @@ async def run() -> int:
         request = json.loads(raw)
         if request.get("op") == "stop":
             break
+        if request.get("op") == "redo":
+            _say(await redo(runtime, role, request))
+            continue
         try:
             if request.get("op") == "intake":
                 agent: Any = OrchestratorAgent(dispatch)
@@ -119,6 +123,34 @@ async def run() -> int:
         except Exception as error:  # a failed task is reported, and the next request still runs
             _say({"ok": False, "error": f"{type(error).__name__}: {error}"[:500]})
     return 0
+
+
+async def redo(runtime: TaskRuntime, role: str, request: dict[str, Any]) -> dict[str, Any]:
+    """Run the redo tasks the repair service queues for this agent, concurrently.
+
+    The redo of several tasks is served together, in order of their original positions, so each
+    redo task needs its own session at the same time (`repair.containers`). The worker polls for
+    grants for `wait` seconds, and for `linger` seconds after the last one it started.
+    """
+    wait, linger = float(request.get("wait", 30)), float(request.get("linger", 3))
+    running: list[asyncio.Task[Any]] = []
+    done: list[dict[str, Any]] = []
+    deadline = time.monotonic() + wait
+    while time.monotonic() < deadline or any(not task.done() for task in running):
+        grant = await runtime.claim_redo()
+        if grant is None:
+            await asyncio.sleep(0.2)
+            continue
+        agent: ScriptedAgent = AGENTS[role]()
+        running.append(asyncio.create_task(runtime.run_granted(agent, grant)))
+        deadline = max(deadline, time.monotonic() + linger)
+    for task in running:
+        try:
+            execution = task.result()
+            done.append({"task_id": execution.task_id, "result": execution.result})
+        except Exception as error:  # the redo task ended as an error; the repair sees it
+            done.append({"error": f"{type(error).__name__}: {error}"[:300]})
+    return {"ok": True, "redone": done}
 
 
 async def serve() -> None:

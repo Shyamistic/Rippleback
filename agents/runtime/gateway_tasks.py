@@ -50,6 +50,20 @@ class TaskRuntime:
         await self._refresh_if_old()
         body: dict[str, Any] = {} if redo_of is None else {"redo_of": redo_of}
         grant = await self._post(f"/agents/{self.agent_id}/tasks", self.agent_token, body)
+        return await self.run_granted(agent, grant)
+
+    async def claim_redo(self) -> dict[str, Any] | None:
+        """The redo task the repair service queued for this agent, if one is waiting.
+
+        The grant carries the task token, so the agent runs the redo exactly as it runs any
+        task. The agent never chooses the epoch: the gateway issued the task.
+        """
+        await self._refresh_if_old()
+        grant = await self._post(f"/agents/{self.agent_id}/redo", self.agent_token, {})
+        return grant if grant.get("task_id") else None
+
+    async def run_granted(self, agent: ScriptedAgent, grant: dict[str, Any]) -> TaskExecution:
+        """Run the agent in a task the gateway already opened, and end the task."""
         task_id = str(grant["task_id"])
         task_token = str(grant["token"])
         status, detail = "ok", ""

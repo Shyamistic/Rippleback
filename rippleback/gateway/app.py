@@ -6,10 +6,12 @@ arrived on, so a request to the agent port can never reach a control route and t
 
 from __future__ import annotations
 
+import asyncio
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable, Coroutine
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
+from typing import Any
 
 import anyio
 from starlette.types import Receive, Scope, Send
@@ -39,6 +41,8 @@ class Gateway:
     agent_api: AgentAPI
     control_api: ControlAPI
     _started: list[bool] = field(default_factory=list)
+    background: list[Callable[[], Coroutine[Any, Any, None]]] = field(default_factory=list)
+    """Loops that run while the gateway serves (the effect release loop)."""
 
     @asynccontextmanager
     async def running(self) -> AsyncIterator[Gateway]:
@@ -47,14 +51,20 @@ class Gateway:
                 "gateway ready",
                 extra={"gateway_id": self.settings.gateway_id, "seed": self.settings.seed},
             )
-            async with anyio.create_task_group() as sweeper:
-                sweeper.start_soon(self._sweep_implicit)
-                try:
-                    yield self
-                finally:
-                    sweeper.cancel_scope.cancel()
-            with anyio.CancelScope(shield=True):
-                await self.core.implicit.close()
+            tasks = [asyncio.create_task(factory()) for factory in self.background]
+            try:
+                async with anyio.create_task_group() as sweeper:
+                    sweeper.start_soon(self._sweep_implicit)
+                    try:
+                        yield self
+                    finally:
+                        sweeper.cancel_scope.cancel()
+                with anyio.CancelScope(shield=True):
+                    await self.core.implicit.close()
+            finally:
+                for task in tasks:
+                    task.cancel()
+                await asyncio.gather(*tasks, return_exceptions=True)
 
     async def _sweep_implicit(self) -> None:
         """End implicit-task sessions whose token expired or that went idle (implicit.py)."""

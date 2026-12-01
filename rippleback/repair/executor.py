@@ -186,7 +186,9 @@ async def _run_steps(ctx: RepairContext, rplan: RepairPlan) -> bool:
     if redo:
         ran = True
         specs = [RedoSpec(s.target, int(s.from_seq or 1)) for s in redo]
-        outcomes = await RedoScheduler(ctx, specs).run()
+        make = getattr(ctx.world, "redo_scheduler", None)  # the real stack serves containers
+        scheduler = make(ctx, specs) if make is not None else RedoScheduler(ctx, specs)
+        outcomes = await scheduler.run()
         ctx.outcomes.extend(outcomes)
     return ran
 

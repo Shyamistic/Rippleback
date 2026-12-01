@@ -232,6 +232,51 @@ class FenceManager:
 
     # ----- helpers -----------------------------------------------------------------------------
 
+    def restore(self) -> dict[str, bool]:
+        """Rebuild the open fences from the `fence` events of the ledger, after a restart.
+
+        A fence is its roots and its last cutoff: the closure over the log up to that cutoff, in
+        the epochs below the fence's, is the fence's C, including tasks that joined after a
+        refusal (their refused `tool_result` is an input the closure counts). The result for each
+        incident is whether the rebuilt `damage_set_hash` equals the one the last fence event
+        recorded; a fence that does not match is still installed, and the mismatch is logged.
+        """
+        by_incident: dict[str, list[Any]] = {}
+        for event in self._core.ledger.events():
+            if event["kind"] == "fence":
+                payload = event["payload"]
+                by_incident.setdefault(str(payload["incident_id"]), []).append(event)  # type: ignore[index]
+        matched: dict[str, bool] = {}
+        for incident_id, events in by_incident.items():
+            last = events[-1]
+            if last["payload"]["operation"] == "release":
+                continue
+            first = [e for e in events if e["payload"]["operation"] == "install"][-1]
+            epoch = self._view(int(first["payload"]["cutoff_seq"]), None).epoch
+            roots = tuple(str(r) for r in last["payload"]["roots"])
+            cutoff = int(last["payload"]["cutoff_seq"])
+            view = self._view(cutoff, epoch)
+            damage = closure(roots, view)
+            index = TaintIndex.build(damage, view)
+            fence = Fence(
+                str(first["payload"]["fence_id"]),
+                incident_id,
+                epoch,
+                roots,
+                cutoff,
+                int(first["seq"]),
+                damage,
+                index,
+            )
+            fence.tasks_by_agent = _tasks_by_agent(index.members, view, {})
+            self.fences[incident_id] = fence
+            matched[incident_id] = fence.damage_set_hash == last["payload"]["damage_set_hash"]
+            logger.warning(
+                "fence restored",
+                extra={"incident_id": incident_id, "matches_log": matched[incident_id]},
+            )
+        return matched
+
     def record(self, bodies: Sequence[Mapping[str, object]], refs: Sequence[EventRefLike]) -> None:
         """Parse each appended event once, so an install does not re-read and re-parse the log.
 

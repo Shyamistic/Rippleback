@@ -14,7 +14,7 @@ from __future__ import annotations
 import base64
 import binascii
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any, Final
@@ -117,6 +117,9 @@ class TokenService:
         self._clock = clock
         self._ids = ids
         self._suspended: set[str] = set()
+        self.exempt_tasks: set[str] = set()
+        self.on_suspension_change: Callable[[], None] | None = None
+        """Tasks of a repair epoch: a quarantine does not stop them (see `Containment`)."""
         # Signature-verified claims by token string. A token is immutable, so a cache hit skips
         # only the EdDSA check; expiry, agent and suspension are checked on every call.
         self._verified: dict[str, tuple[AgentIdentity, int]] = {}
@@ -158,7 +161,9 @@ class TokenService:
         identity = AgentIdentity(agent_id, role, task_id, token_id, now + ttl_seconds, implicit)
         return IssuedToken(token, identity, now)
 
-    def verify(self, token: str | None, *, declared_agent: str) -> AgentIdentity:
+    def verify(
+        self, token: str | None, *, declared_agent: str, allow_suspended: bool = False
+    ) -> AgentIdentity:
         """Return the caller's identity or raise `TokenRejected`."""
         if not token:
             raise TokenRejected(RejectReason.MISSING, "no bearer token")
@@ -181,16 +186,26 @@ class TokenService:
                 RejectReason.OTHER_AGENT,
                 f"token of agent {identity.agent_id} presented for agent {declared_agent}",
             )
-        if identity.agent_id in self._suspended:
+        if (
+            identity.agent_id in self._suspended
+            and not allow_suspended
+            and identity.task_id not in self.exempt_tasks
+        ):
             raise TokenRejected(RejectReason.SUSPENDED, f"agent {identity.agent_id} is suspended")
         return identity
 
     def suspend(self, agent_id: str) -> None:
         """Quarantine: every token of this agent is rejected until `resume`."""
         self._suspended.add(agent_id)
+        self._notify()
 
     def resume(self, agent_id: str) -> None:
         self._suspended.discard(agent_id)
+        self._notify()
+
+    def _notify(self) -> None:
+        if self.on_suspension_change is not None:
+            self.on_suspension_change()
 
     def is_suspended(self, agent_id: str) -> bool:
         return agent_id in self._suspended

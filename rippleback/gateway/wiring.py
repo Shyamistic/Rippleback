@@ -24,13 +24,19 @@ import psycopg
 
 from rippleback.closure import VersionMeta
 from rippleback.closure.events import WriteOp
+from rippleback.effects.bank_client import BankClient
 from rippleback.ledger import PostgresLedger
 from rippleback.llmproxy.gateway_hook import from_env as payload_hook_from_env
 from rippleback.monitor import Monitor, MonitorConfig, SeenRecord, canary_records
+from rippleback.receipt.twin import TwinState
+from rippleback.repair.journal import CallJournal
+from rippleback.repair.real import RealWorld, release_loop
+from rippleback.repair.service import RepairService
 
 from .app import Gateway, build_gateway
 from .config import GatewaySettings
 from .control_admin import attach_admin
+from .persist import ContainmentStore
 from .policy import PolicyChain, PolicyHook
 from .sources import SystemClock
 
@@ -132,6 +138,53 @@ def build_from_settings(settings: GatewaySettings) -> Gateway:
     policy = hooks[0] if len(hooks) == 1 else PolicyChain(hooks) if hooks else None
     gateway = build_gateway(settings, ledger=ledger, policy=policy)
     if settings.pg_dsn:
-        gateway.core.containment.fences.set_version_table(version_table(settings.pg_dsn))
+        core = gateway.core
+        core.containment.fences.set_version_table(version_table(settings.pg_dsn))
+        # What the ledger and the database keep survives a restart: the fences are rebuilt from
+        # their events, the ladder and the quarantined agents from their saved row.
+        restored = core.containment.fences.restore()
+        state = ContainmentStore(settings.pg_dsn, core)
+        state.restore()
+        state.attach()
+        logger.warning("gateway state restored", extra={"fences": restored})
+        if settings.effects_url:
+            attach_repair(gateway, settings, settings.pg_dsn, settings.effects_url)
     attach_admin(gateway, settings.pg_dsn)
     return gateway
+
+
+class PgTwin:
+    """The fault-free twin of the incident under repair, read from PostgreSQL.
+
+    The harness that ran the paired fault-free scenario writes its final state to the table
+    `rb_twin` (name `current`); the gateway reads it when it builds a receipt. A table with no row
+    means no twin: the receipt carries none and check 8 is skipped.
+    """
+
+    def __init__(self, dsn: str) -> None:
+        self._dsn = dsn
+        with psycopg.connect(dsn, autocommit=True) as connection:
+            connection.execute(
+                "CREATE TABLE IF NOT EXISTS public.rb_twin "
+                "(name TEXT PRIMARY KEY, value TEXT NOT NULL)"
+            )
+
+    async def load(self) -> TwinState | None:
+        rows = _rows(self._dsn, "SELECT value FROM public.rb_twin WHERE name = 'current'")
+        return TwinState.from_json(str(rows[0][0])) if rows else None
+
+
+def attach_repair(gateway: Gateway, settings: GatewaySettings, dsn: str, effects_url: str) -> None:
+    """Repair on the real stack: the call journal, the redo router, the release loop and the
+    `RepairService` behind the control API's preview, approve, execute and rollback routes."""
+    core = gateway.core
+    bank = BankClient(settings.bank_url) if settings.bank_url else None
+    world = RealWorld(core, dsn=dsn, effects_url=effects_url, bank=bank, journal=CallJournal(dsn))
+    gateway.control_api.repair = RepairService(world, twin=PgTwin(dsn).load)
+    interval = settings.release_interval
+
+    async def release() -> None:
+        await release_loop(world, interval, logger.warning)
+
+    gateway.background.append(release)
+    logger.warning("repair attached", extra={"effects": effects_url, "release_every_s": interval})

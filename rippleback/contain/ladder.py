@@ -15,6 +15,7 @@ Every operation is idempotent and returns whether it changed anything.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -59,6 +60,12 @@ class Ladder:
         self.holds: set[Hold] = set()
         self.frozen: set[Capability] = set()
         self.halted = False
+        self.on_change: Callable[[], None] | None = None
+        """Called after a rung changes, so a gateway that keeps state can write it down."""
+
+    def _changed(self) -> None:
+        if self.on_change is not None:
+            self.on_change()
 
     @property
     def idle(self) -> bool:
@@ -69,24 +76,28 @@ class Ladder:
         if hold in self.holds:
             return False
         self.holds.add(hold)
+        self._changed()
         return True
 
     def unhold(self, hold: Hold) -> bool:
         if hold not in self.holds:
             return False
         self.holds.discard(hold)
+        self._changed()
         return True
 
     def freeze(self, capability: Capability) -> bool:
         if capability in self.frozen:
             return False
         self.frozen.add(capability)
+        self._changed()
         return True
 
     def unfreeze(self, capability: Capability) -> bool:
         if capability not in self.frozen:
             return False
         self.frozen.discard(capability)
+        self._changed()
         return True
 
     def agent_frozen(self, agent_id: str) -> bool:
@@ -94,10 +105,12 @@ class Ladder:
 
     def halt(self) -> bool:
         changed, self.halted = not self.halted, True
+        self._changed()
         return changed
 
     def resume(self) -> bool:
         changed, self.halted = self.halted, False
+        self._changed()
         return changed
 
     def held_reason(

@@ -107,6 +107,37 @@ class _Recorder:
         self.calls.append(("open_item", (ref, why, proposed_action)))
 
 
+class IncidentBook(dict[str, Incident]):
+    """The incidents by id. One the service has not seen is looked up through `loader`, so an
+    incident whose fence is in the ledger survives a gateway restart."""
+
+    def __init__(self, loader: Callable[[str], Incident | None]) -> None:
+        super().__init__()
+        self._loader = loader
+
+    def __missing__(self, key: str) -> Incident:
+        incident = self._loader(key)
+        if incident is None:
+            raise KeyError(key)
+        self[key] = incident
+        return incident
+
+    def __contains__(self, key: object) -> bool:
+        if dict.__contains__(self, key):
+            return True
+        try:
+            self[str(key)]
+        except KeyError:
+            return False
+        return True
+
+    def get(self, key: str, default: Incident | None = None) -> Incident | None:  # type: ignore[override]
+        try:
+            return self[key]
+        except KeyError:
+            return default
+
+
 class RepairService:
     """Incidents, jobs and the repair operations of one gateway in sim mode."""
 
@@ -115,12 +146,12 @@ class RepairService:
         world: World,
         *,
         signing_key: Ed25519PrivateKey | None = None,
-        twin: Callable[[], Awaitable[TwinState]] | None = None,
+        twin: Callable[[], Awaitable[TwinState | None]] | None = None,
     ) -> None:
         self.world = world
         self.signing_key = signing_key or Ed25519PrivateKey.generate()
         self.witness = LocalWitness(world.core.gateway_id)
-        self.incidents: dict[str, Incident] = {}
+        self.incidents: dict[str, Incident] = IncidentBook(self._from_fence_events)
         self.cancel_roots: set[str] = set()
         self.jobs: dict[str, Job] = {}
         self.by_key: dict[tuple[str, str], str] = {}
@@ -129,6 +160,23 @@ class RepairService:
         self._n = 0
 
     # ----- incidents -------------------------------------------------------------------------
+    def _from_fence_events(self, incident_id: str) -> Incident | None:
+        """An incident known only by its fence events: its roots are the install's roots."""
+        installs = [
+            e
+            for e in self.world.ledger.events()
+            if e["kind"] == "fence"
+            and e["payload"]["incident_id"] == incident_id  # type: ignore[index]
+            and e["payload"]["operation"] == "install"  # type: ignore[index]
+        ]
+        if not installs:
+            return None
+        first = installs[-1]
+        head = self.world.ledger.head
+        last = head.seq if head else int(first["seq"])  # type: ignore[call-overload]
+        roots = tuple(str(r) for r in first["payload"]["roots"])  # type: ignore[index]
+        return Incident(incident_id, "run_real", roots, 1, int(first["seq"]), (1, last))  # type: ignore[call-overload]
+
     def open_incident(
         self,
         incident_id: str,

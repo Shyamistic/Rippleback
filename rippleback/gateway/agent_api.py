@@ -39,7 +39,7 @@ from .tokens import IDENTIFIER, AgentIdentity, RejectReason, TokenRejected
 
 ROUTE: Final = re.compile(
     r"^/agents/(?P<agent>[A-Za-z0-9._-]{1,128})/"
-    r"(?P<rest>mcp|tasks|token|a2a/(?P<peer>[A-Za-z0-9._-]{1,128})(?P<card>/card)?"
+    r"(?P<rest>mcp|tasks|token|redo|a2a/(?P<peer>[A-Za-z0-9._-]{1,128})(?P<card>/card)?"
     r"|tasks/(?P<task>[A-Za-z0-9._-]{1,128})/end)/?$"
 )
 CONTROL_PATHS: Final = ("/control", "/admin")
@@ -87,7 +87,9 @@ class AgentAPI:
             await send_json(send, 403, {"error": "RB_DENIED", "message": "Origin is not allowed"})
             return
         rest = match["rest"]
-        identity = await self._authenticate(scope, send, match["agent"], mcp=rest == "mcp")
+        identity = await self._authenticate(
+            scope, send, match["agent"], mcp=rest == "mcp", allow_suspended=rest == "redo"
+        )
         if identity is None:
             return
         try:
@@ -99,16 +101,20 @@ class AgentAPI:
                 await self._refresh(send, identity)
             elif match["peer"] is not None:
                 await self._a2a(scope, receive, send, identity, match)
+            elif rest == "redo":
+                await self._claim_redo(send, identity)
             else:
                 await self._end_task(receive, send, identity, match["task"])
         except BadRequest as exc:
             await send_json(send, 400, {"error": "RB_INVALID", "message": str(exc)})
 
     async def _authenticate(
-        self, scope: Scope, send: Send, agent: str, *, mcp: bool
+        self, scope: Scope, send: Send, agent: str, *, mcp: bool, allow_suspended: bool = False
     ) -> AgentIdentity | None:
         try:
-            return self.core.tokens.verify(bearer(scope), declared_agent=agent)
+            return self.core.tokens.verify(
+                bearer(scope), declared_agent=agent, allow_suspended=allow_suspended
+            )
         except TokenRejected as exc:
             reason = exc.reason.value
             await self.core.record_bypass(
@@ -237,6 +243,24 @@ class AgentAPI:
             await send_json(send, 409, {"error": "RB_CONFLICT", "message": "the task is not open"})
             return
         await send_json(send, 200, {"task_id": task_id, "status": status})
+
+    async def _claim_redo(self, send: Send, identity: AgentIdentity) -> None:
+        """Hand the agent the next redo task the repair service queued for it, if any.
+
+        The grant exists only because the repair service opened a task of a repair epoch for this
+        agent. Nothing in the request chooses the epoch, the task or the token, so an agent can
+        collect its own redo work and nothing else. A quarantined agent may call this: its work
+        is what the repair is redoing.
+        """
+        if identity.task_id is not None:
+            message = "ask for redo work with the agent token, not a task token"
+            await send_json(send, 403, {"error": "RB_DENIED", "message": message})
+            return
+        queued = self.core.redo_grants.get(identity.agent_id)
+        if not queued:
+            await send_json(send, 200, {"task_id": None, "message": "no redo task is waiting"})
+            return
+        await send_json(send, 200, queued.popleft())
 
     async def _refresh(self, send: Send, identity: AgentIdentity) -> None:
         if identity.task_id is not None and self.core.task_of(identity) is None:

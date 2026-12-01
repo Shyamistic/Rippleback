@@ -64,6 +64,10 @@ class ContainmentPolicy:
     async def pre(self, call: CallView) -> Decision:
         c = self._c
         fences = c.fences.open_fences()
+        if call.epoch > 0:
+            # A task of a repair epoch reruns the work of a quarantined or frozen agent, so neither
+            # the suspension nor the ladder applies to it. The fence does not either (D00-38).
+            return Decision()
         suspended = c.core.tokens.is_suspended(call.agent_id)
         if c.ladder.idle and not fences and not suspended and not c.any_quarantined():
             return Decision()
@@ -88,6 +92,8 @@ class ContainmentPolicy:
 
     async def post(self, call: CallView, result: ResultView) -> Decision:
         c = self._c
+        if call.epoch > 0:
+            return Decision()
         if c.core.tokens.is_suspended(call.agent_id):
             return Decision.quarantine(f"agent {call.agent_id} is quarantined")
         if c.ladder.halted:

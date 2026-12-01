@@ -278,6 +278,11 @@ class CallPipeline:
         pending = [PendingEvent(k, p, task.agent_id, task.task_id, task.epoch) for k, p in body]
         refs = await self.core.append_locked(pending)
         self.core.note_action(task.agent_id, task.role, refs[-1].seq)
+        if self.core.call_journal is not None:
+            # tool_call is first; tool_result follows the tool's own events (alerts come after).
+            self.core.call_journal.record(
+                task, call.tool, call.args, result, refs[0].seq, refs[len(tool_events) + 1].seq
+            )
         logger.debug("call", extra=_log(call, decision=decision.action.value, status=status))
 
 

@@ -26,7 +26,9 @@ from .model import RedoOutcome, RedoSpec, RepairError, repair_key, task_id_of
 from .runtime import PROTOCOL, CallRecord, Reply, TaskRun
 
 READS = frozenset({"store.get", "store.get_many", "store.query"})
-EFFECT_TOOLS = frozenset({"bank.payout", "bank.transfer"})
+EFFECT_TOOLS = frozenset({"bank.payout", "bank.transfer", "mail.send", "report.publish"})
+SERVED_FROM_ORIGINAL = frozenset({"queue.claim", "queue.complete"})
+"""Queue calls a redone container task repeats: the item it claimed is the item it reprocesses."""
 WRITES = frozenset({"store.write", "store.create", "store.delete"})
 
 
@@ -70,6 +72,8 @@ class RedoSession:
         if i < len(self.suffix):
             pos = float(self.suffix[i].first_seq)
             original: CallRecord | None = self.suffix[i]
+            if tool in SERVED_FROM_ORIGINAL and self.suffix[i].tool == tool:
+                return self.suffix[i].reply
         else:
             pos = self.last_pos + 0.001
             original = None
@@ -200,7 +204,9 @@ class RedoScheduler:
             live = ctx.world.store.live_version(str(args["key"]))
             if live is not None:
                 args["base_version"] = live
-        result = await core.call_tool(identity, tool, args, protocol_version=PROTOCOL)
+        result = await core.call_tool(
+            identity, tool, args, protocol_version=PROTOCOL, bypass_router=True
+        )
         reply = Reply.of(result)
         if reply.ok and tool in WRITES and "version" in reply.data:
             key = str(reply.data.get("key", args.get("key")))
@@ -229,12 +235,17 @@ class RedoScheduler:
                 "store.query_as_of",
                 {"table": table, "predicate": args.get("predicate") or {}, "versions": versions},
                 protocol_version=PROTOCOL,
+                bypass_router=True,
             )
             return Reply.of(result)
         keys = [str(args["key"])] if tool == "store.get" else [str(k) for k in args["keys"]]
         wanted = {key: self.version_as_of(key, pos) for key in keys}
         result = await core.call_tool(
-            identity, "store.get_many_as_of", {"versions": wanted}, protocol_version=PROTOCOL
+            identity,
+            "store.get_many_as_of",
+            {"versions": wanted},
+            protocol_version=PROTOCOL,
+            bypass_router=True,
         )
         reply = Reply.of(result)
         if tool == "store.get_many" or not reply.ok:
