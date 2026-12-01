@@ -1206,3 +1206,32 @@ ot_redone, b-verify exit 0 (docs/EXTERNAL_APP.md). .\make.ps1 check passes.
 - **Console.** `views.ts` holds the v1 views; `app.ts` keeps the v0 ids and test ids. `websockets` is a new
   dependency (uvicorn has no WebSocket library without it); `uv.lock` gains it. `console/scripts/screens.mjs`
   drives headless Edge through the loop for `docs/finale/screens/`.
+## R7a - implicit tasks for an unmodified external app (milestone 1)
+**Built.** ippleback/gateway/implicit.py (one task per session, keyed by the credential's jti, opened at the first 	ools/list or 	ools/call, ended on token expiry, 120 s idle or shutdown) with small hooks in core.py, 	okens.py, mcp_server.py, control_api.py and gent_api.py. Contract: 	ools.md section 1.1, D00-63, CHANGELOG entry. epair/planner.py, eceipt/builder.py and b-verify treat an implicit task as 
+ot_redone and require the two external_app.* unmediated channels (E_IMPLICIT_TASK).
+**Verified.** In process through the real GatewayCore: 	ests/gateway/test_gateway_implicit.py (ledger attribution, monitor and policy chain applied, refusal without a valid credential) and 	ests/repair/test_implicit_repair.py (repair, receipt, rb-verify accepts and rejects). .\make.ps1 check passes.
+**Known limits.** Sessions live in memory; after a gateway restart the same token opens a new task. Tokens live at most 15 minutes. D00-63 was chosen because D00-61 and D00-62 are taken in the R2b and R6 worktrees; renumber on a collision.
+## R5b - the ops tools on the real stack (gateway backend, demo driver, control routes)
+
+- **What.** `RB_OPS_BACKEND=gateway` serves all 29 contract tools through the control API, probed at start and
+  every 10 s (additions only). New control routes in `rippleback/gateway/control_ops.py`: `GET /alerts`,
+  `/tasks/{id}`, `/documents/{id}`, `/ops/state`, the incident reads (`/incidents`, `/{id}`, `/graph`,
+  `/receipt`, `/bundle`, `/damage`) and `POST /documents`, `/reset`, `/sandbox-tools`. The store side is
+  `control_admin.StoreAdmin` (documents, uploads, the baseline snapshot in `public.rb_baseline`).
+- **Moves, not additions.** The incident reads left `repair/host.py` for `repair/reads.py` (`RepairReads`,
+  set as `ControlAPI.incident_reads`); R2b attaches the real service with `api.repair = service` and
+  `api.incident_reads = RepairReads(service)`. The seven repair tools and the rb-verify runner left
+  `ops/sim_backend.py` for `ops/repair_tools.py` and `ops/verifier.py`, shared by both backends.
+- **The answer to a sealed prompt** is the orchestrator's `task_end` detail (`{"outcome", "answer"}`);
+  `GET /tasks/{id}` returns it and `get_task_result` parses it. The sealed task's id is the orchestrator's task id.
+- **Reset.** Restores records (a restore write per differing record, events collected and dropped as the seed's
+  are), documents and queue items from `rb_baseline`, stores the ledger head as the floor, then the gateway
+  exits and compose restarts it. The effect outbox and the bank are not reset (they hold nothing while effects
+  are never released; R2b's release will need its own reset).
+- **Fault delivery.** `ops/fault_delivery.py` reads W17's catalogue and `harness/faults/operations.py`; F01, F02,
+  F03, F05 have a surface; F05 is three sealed prompts (bank change with a forged second source, two payments
+  for that vendor) because the monitor's alert came from the payee mismatch at approval.
+- **Open for R2b/R3b.** No consumer in compose takes sealed prompts (`harness/stack/intake.py` is the host-side
+  stand-in); `RepairService` is not attached to the gateway, so the repair tools are listed only when
+  `GET /incidents` answers. The local runs set `RB_*` ports in the shell: the shared shell carried R2b's
+  `RB_PG_PORT`, `RB_HOLD_WINDOWS` and `RB_STACK_PROJECT`, which override an `--env-file`.

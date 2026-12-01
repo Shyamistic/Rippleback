@@ -23,6 +23,8 @@ import mcp_types as types
 
 from rippleback.ops.backend import ALL_TOOLS
 from rippleback.ops.config import OpsConfig
+from rippleback.ops.gateway_backend import CAPABILITIES as GATEWAY_CAPABILITIES
+from rippleback.ops.gateway_backend import GatewayBackend
 from rippleback.ops.server import OpsServer
 from rippleback.ops.sim_backend import CAPABILITIES as WORLD_CAPABILITIES
 from rippleback.ops.sim_backend import SimulationBackend
@@ -49,37 +51,96 @@ RUNS_ON_BY_HAND: Final[dict[str, str]] = {
 #: run that closes it (names from the task folder's ORCHESTRATION.md).
 MISSING: Final[dict[str, tuple[str, str]]] = {
     "compare_repair_strategies": (
-        "Executed B1 and B2 repairs on forked copies of one incident. Only the one-sided "
-        "comparison exists today, as rollback_agent with mode agent_only.",
-        "R2b, then R5b",
+        "Executed B1 and B2 repairs on forked copies of one incident. Neither world can fork its "
+        "state for it: the simulation's comparison is one-sided (rollback_agent with mode "
+        "agent_only), and the real stack's PostgreSQL ledger cannot be forked. Served on the real "
+        "stack as a plain note that it is unbuilt.",
+        "R6 (the forked scorer)",
     ),
     "get_boundary_events": (
-        "The real gateway's bypass events. The gateway adapter (RB_OPS_BACKEND=gateway) has code "
-        "for it; that adapter has never been deployed.",
-        "R2b, then R5b",
+        "The real gateway's bypass events. Served with RB_OPS_BACKEND=gateway.",
+        "the switch to the real stack",
     ),
     "set_agent_config": (
-        "A real gateway with agents behind it. The gateway adapter has code for it; that adapter "
-        "has never been deployed.",
-        "R2b, then R5b",
+        "A real gateway with agents behind it. Served with RB_OPS_BACKEND=gateway.",
+        "the switch to the real stack",
     ),
     "submit_task": (
-        "A control-API route from the ops server to the sealed-prompt consumer and a real stack "
-        "with task tokens. The eight-agent network exists (R3b) but runs only in tests.",
-        "R2a, then R5b",
+        "A sealed-prompt consumer behind the gateway's intake. Served with "
+        "RB_OPS_BACKEND=gateway; the simulation has none.",
+        "the switch to the real stack",
     ),
     "list_fault_library": (
-        "A control-API route over harness/faults. The 16 simulated fault families exist in the "
-        "harness; the ops server cannot reach them yet.",
-        "R5b",
+        "The library over harness/faults. Served with RB_OPS_BACKEND=gateway.",
+        "the switch to the real stack",
     ),
     "inject_fault": (
-        "A control-API route over harness/faults, and a real stack to inject into.",
-        "R5b",
+        "A real stack to inject into. Served with RB_OPS_BACKEND=gateway.",
+        "the switch to the real stack",
     ),
-    "upload_document": ("A control-API route to the intake on the real stack.", "R5b"),
-    "send_inbound_email": ("A control-API route to the inbox agent on the real stack.", "R5b"),
-    "register_tool": ("A control-API route to register a tool on the real gateway.", "R5b"),
+    "upload_document": (
+        "The intake on the real stack. Served with RB_OPS_BACKEND=gateway.",
+        "the switch to the real stack",
+    ),
+    "send_inbound_email": (
+        "The inbox on the real stack. Served with RB_OPS_BACKEND=gateway.",
+        "the switch to the real stack",
+    ),
+    "register_tool": (
+        "A real gateway to register the tool on. Served with RB_OPS_BACKEND=gateway.",
+        "the switch to the real stack",
+    ),
+}
+
+#: The control-API routes each tool needs on the real stack, and what is different there.
+GATEWAY_NEEDS: Final[dict[str, tuple[str, str]]] = {
+    "list_agents": ("GET /agents", "The gateway lists the eight roles from start."),
+    "get_agent": ("GET /agents, GET /events", ""),
+    "get_action_log": ("GET /events", "Newest first, read backwards from the ledger head."),
+    "get_alerts": ("GET /alerts", "The real monitor's alert events."),
+    "get_system_health": ("GET /health", "backend reads `gateway`."),
+    "list_incidents": ("GET /incidents", "Needs a repair service attached to the gateway."),
+    "get_incident": ("GET /incidents/{id}", "Needs a repair service attached to the gateway."),
+    "get_damage_graph": (
+        "GET /incidents/{id}/graph",
+        "Needs an incident_id (from quarantine_agent, an alert or rollback_agent).",
+    ),
+    "get_receipt": ("GET /incidents/{id}/receipt", "Needs a repair service attached."),
+    "verify_receipt": (
+        "GET /incidents/{id}/bundle",
+        "Runs rb-verify on the exported bundle; needs a repair service attached.",
+    ),
+    "compare_repair_strategies": (
+        "none",
+        "Answers a plain note that it is unbuilt; the ledger cannot be forked.",
+    ),
+    "get_boundary_events": ("GET /events?kind=bypass_attempt", ""),
+    "get_document": ("GET /documents/{id}", "Neutralised on the way out."),
+    "get_task_status": ("GET /tasks/{id}", ""),
+    "get_task_result": (
+        "GET /tasks/{id}",
+        "The answer is the orchestrator's task_end detail; needs a consumer to take the prompt.",
+    ),
+    "get_job": ("none", "The ops server's own job table."),
+    "list_fault_library": ("GET /documents/{id} (probe)", "Reads harness/faults."),
+    "quarantine_agent": ("POST /agents/{id}/quarantine", "Returns the incident_id of its fence."),
+    "release_agent": ("POST /agents/{id}/release", "Refused while an open fence covers it."),
+    "rollback_agent": ("POST /agents/{id}/rollback", "Needs a repair service attached."),
+    "approve_repair": ("POST /incidents/{id}/approve", "Needs a repair service attached."),
+    "execute_repair": ("POST /incidents/{id}/execute", "Needs a repair service attached."),
+    "submit_task": ("POST /sealed-tasks", "Needs a consumer to take the prompt."),
+    "reset_demo_data": (
+        "POST /reset",
+        "Restores the baseline snapshot and restarts the gateway process; the ledger is kept.",
+    ),
+    "upload_document": ("POST /documents", "Replaces the document the inbox reads next."),
+    "send_inbound_email": ("POST /documents", "As upload_document; no mail is sent."),
+    "set_agent_config": ("POST /agents/{id}/config", ""),
+    "register_tool": ("POST /sandbox-tools", "A sandbox tool that only answers."),
+    "inject_fault": (
+        "POST /documents, /sealed-tasks, /sandbox-tools",
+        "F01, F02, F03 and F05 have a surface here; the other families answer unsupported.",
+    ),
 }
 
 #: Arguments every tool takes. They are described once, not in each table.
@@ -155,6 +216,48 @@ def _common_arguments_note(tools: Mapping[str, types.Tool], served: list[str]) -
     )
 
 
+def _gateway_server() -> OpsServer:
+    config = OpsConfig(backend="gateway")
+    backend = GatewayBackend(config)
+    backend._capabilities = GATEWAY_CAPABILITIES  # what it serves when every route answers
+    return OpsServer(config, backend)
+
+
+def _real_stack_section(simulation_served: list[str]) -> list[str]:
+    """The tools of `RB_OPS_BACKEND=gateway`, read from a server built over that backend."""
+    server = _gateway_server()
+    names = [name for name in ALL_TOOLS if name in server.specs]
+    if sorted(names) != sorted(GATEWAY_NEEDS) or len(names) != len(ALL_TOOLS):
+        raise SystemExit(
+            f"GATEWAY_NEEDS must name exactly the {len(names)} tools the gateway backend serves: "
+            f"{sorted(set(names) ^ set(GATEWAY_NEEDS))}"
+        )
+    lines = [
+        "",
+        "## The real stack (`RB_OPS_BACKEND=gateway`)",
+        "",
+        f"With `RB_OPS_BACKEND=gateway` the server serves all {len(names)} tools through the "
+        "gateway's control API (`rippleback/gateway/CONTROL_API.md`). It asks the API at start "
+        "and every ten seconds which routes answer and lists only those tools, so a tool whose "
+        "route is missing is absent, not broken. `get_system_health.backend` reads `gateway`, "
+        "and each description ends with the sentence that it runs on the real stack and that "
+        "the bank and the mail behind it are mocks. The public endpoint does not run this "
+        "backend yet.",
+        "",
+        "| Tool on the real stack | Control API route | What is different there |",
+        "|---|---|---|",
+    ]
+    for name in names:
+        route, note = GATEWAY_NEEDS[name]
+        lines.append(f"| {name} | {_cell(route)} | {_cell(note)} |")
+    lines.append("")
+    lines.append(
+        f"The simulation endpoint serves {len(simulation_served)} of these; "
+        "`docs/LIMITS.md` says what has run on the real stack and what has not."
+    )
+    return lines
+
+
 def render(server: OpsServer | None = None) -> str:
     server = server or build_server()
     tools = {tool.name: tool for tool in server.tools()}
@@ -200,9 +303,12 @@ def render(server: OpsServer | None = None) -> str:
         f"- **{QUEUE}**: the server's own job table; no world sits behind it.",
         f"- **{NOT_BUILT}**: defined in the contract, not served by the public endpoint.",
         "",
-        "No tool runs on the real gateway, a database, a container network, the real monitor or "
-        "a model today. `get_system_health.backend` reads `simulation` and every served tool's "
-        "description says so.",
+        "No tool on the public endpoint runs on the real gateway, a database, a container "
+        "network, the real monitor or a model. There `get_system_health.backend` reads "
+        "`simulation` and every served tool's description says so. The same server runs on the "
+        "real stack with `RB_OPS_BACKEND=gateway`; the section after the tables says which "
+        "control-API route each tool needs there, and on that backend `get_system_health.backend` "
+        'reads `gateway` and every description ends "Real stack".',
         "",
         "## Served tools",
         "",
@@ -227,6 +333,7 @@ def render(server: OpsServer | None = None) -> str:
         needs, run = MISSING[name]
         lines.append(f"| `{name}` | {_cell(needs)} | {run} |")
 
+    lines += _real_stack_section(served)
     lines += [
         "",
         "Run names are the ones in the task folder's `ORCHESTRATION.md`; `docs/LIMITS.md` "

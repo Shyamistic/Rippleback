@@ -42,6 +42,15 @@ without payload. Who acts: R2b and R5b, to serve `/control/v1/incidents`, `.../g
 
 ---
 
+
+## ops_mcp.md: decisions OPS-17 to OPS-21, the ops tools on the real stack, R5b, 2 Dec 2026
+Owner: Shyam. No tool, argument or result shape changes. Section 9 gains five decisions about
+`RB_OPS_BACKEND=gateway`: the real-stack label (OPS-17), what `reset_demo_data` restores and what it
+keeps (OPS-18), damage graphs by incident (OPS-19), `compare_repair_strategies` as a plain note
+(OPS-20) and the fault families with a surface (OPS-21). `rippleback/gateway/CONTROL_API.md` gains
+section 3.2, the routes behind them. No D00 number: these are ops-level choices.
+
+---
 ## tools.md addendum: a held queue item is not handed out, R2s, 1 Dec 2026
 
 Decision D00-60 (owner: Shyam). `tools.md` section 4.7 gains a paragraph and section 3 notes that the
