@@ -31,6 +31,7 @@ DEFAULTS = {
     "RB_MAILPIT_SMTP_PORT": str(PORT_BASE + 2),
     "RB_MAILPIT_API_PORT": str(PORT_BASE + 3),
     "RB_LLMPROXY_PORT": str(PORT_BASE + 4),
+    "RB_AGENT_IMAGE": f"rb-agent:{PROJECT}",  # one image per project: the default tag is shared
     "RB_WORKLOAD_SEED": "20261209",
 }
 
