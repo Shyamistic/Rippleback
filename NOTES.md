@@ -1164,6 +1164,6 @@ Split out of R2b. Four parts, all behind tests on the real store and the real `G
    them (the old code disagrees on X19 and X21).
 Also fixed: `PostgresStore._allocate` could give two reads the same provisional position when
 `store_event_seq` was below seeded versions, so `test_postgres_matches_the_memory_store...` failed
-on a fresh database (on main too). `test_fifty_claimers_on_separate_connections...` needs a Postgres
-with `max_connections` above 100 (50 stores hold two connections each); the compose Postgres is
-untouched.
+on a fresh database (on main too). `PostgresStore` now connects its ledger view on first use, so a store
+that only claims holds one connection: `test_fifty_claimers_on_separate_connections...` opened 100 (two per
+store) and failed on a default Postgres (`max_connections` 100), on main too and in GitHub CI.
