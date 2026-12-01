@@ -1044,3 +1044,13 @@ Open: the fence predicate in `rippleback/contain/taint.py` still implements revi
 refuses a few reads that revision 2.2 leaves clean (over-refusal only, safe); it needs the same
 refinement in a later run. `paper/theory` is unchanged and states revision 2 (minimality proof, R4
 phantom case, closure definition).
+
+## R5a follow-up - verify_receipt finds rb-verify in its own environment
+`verify_receipt` on the simulation backend started rb-verify as `sys.executable -m rb_verify.cli`.
+That works in the ops image, where rb-verify is installed beside the server, but not in a fresh dev
+checkout: since V02, `make setup` puts rb-verify in its own `verify/.venv`, and the test only passed
+in environments where rb-verify had also been installed into `.venv`. The backend now takes
+`RB_VERIFY_BIN` (a separate rb-verify executable) and falls back to the installed module, and
+`tests/ops/test_ops_simulation.py` points `RB_VERIFY_BIN` at `verify/.venv`, as `tests/repair` does.
+The ops image is unchanged. Verified: `pytest tests/ops` passes in main's `.venv` (no rb-verify in
+it), ruff and mypy clean on the changed file.

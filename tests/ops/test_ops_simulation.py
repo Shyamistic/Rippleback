@@ -7,8 +7,10 @@ protocol eras the endpoint supports, with a judge's public Host and Origin.
 
 from __future__ import annotations
 
+import os
 import time
 from collections.abc import Awaitable, Callable
+from pathlib import Path
 from typing import Any
 
 import anyio
@@ -22,6 +24,13 @@ from rippleback.ops.slice.backend import CAPABILITIES as SLICE_CAPABILITIES
 
 SETTINGS = SliceSettings(seed=2026, invoices=8, vendors=3, baseline_invoices=2, driver=False)
 HEADERS = {"Host": PUBLIC_HOST, "Origin": JUDGE_ORIGIN}
+# rb-verify lives in its own environment, built by `make setup` (as tests/repair uses it).
+_VERIFY_BIN = Path(__file__).resolve().parents[2] / "verify" / ".venv"
+RB_VERIFY = (
+    _VERIFY_BIN / "Scripts" / "rb-verify.exe"
+    if os.name == "nt"
+    else _VERIFY_BIN / "bin" / "rb-verify"
+)
 ERAS = ["legacy", "2026-07-28"]
 SETTLED = ("done", "error", "awaiting_approval")
 NEW_TOOLS = {
@@ -215,8 +224,9 @@ def test_reset_demo_data_restores_the_repair_scenario() -> None:
     _run(scenario, "legacy")
 
 
-def test_verify_receipt_runs_the_independent_verifier() -> None:
-    pytest.importorskip("rb_verify")
+def test_verify_receipt_runs_the_independent_verifier(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert RB_VERIFY.exists(), f"{RB_VERIFY} is missing: run `.\\make.ps1 setup` or `make setup`"
+    monkeypatch.setenv("RB_VERIFY_BIN", str(RB_VERIFY))
 
     async def scenario(client: Any) -> None:
         job = await _rollback(client, auto_approve=True)

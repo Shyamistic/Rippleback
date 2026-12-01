@@ -22,6 +22,7 @@ import base64
 import importlib.util
 import json
 import logging
+import os
 import secrets
 import sys
 import tempfile
@@ -436,7 +437,8 @@ class SimulationBackend(SliceBackend):
         return receipt
 
     async def verify_receipt(self, incident_id: str) -> JsonObject:
-        if importlib.util.find_spec("rb_verify") is None:
+        verifier = _verifier_command()
+        if verifier is None:
             raise OpsError(
                 ErrorCode.UNSUPPORTED,
                 "The independent verifier (rb-verify) is not installed in this deployment.",
@@ -451,7 +453,7 @@ class SimulationBackend(SliceBackend):
             )
         if status != 200:
             raise backend_restarting()
-        report = await _run_verifier(bundle)
+        report = await _run_verifier(bundle, verifier)
         checks = [
             {
                 "id": check.get("id"),
@@ -471,15 +473,27 @@ class SimulationBackend(SliceBackend):
         }
 
 
-async def _run_verifier(bundle: Mapping[str, Any]) -> JsonObject:
+def _verifier_command() -> list[str] | None:
+    """The command that starts `rb-verify`, or None when this deployment has no verifier.
+
+    RB_VERIFY_BIN names a separate `rb-verify` executable, such as the one `make setup` builds in
+    verify/.venv, which keeps the verifier out of Rippleback's environment. Without it, the
+    verifier must be installed beside this interpreter, as it is in the ops image."""
+    configured = os.environ.get("RB_VERIFY_BIN", "").strip()
+    if configured:
+        return [configured]
+    if importlib.util.find_spec("rb_verify") is None:
+        return None
+    return [sys.executable, "-m", "rb_verify.cli"]
+
+
+async def _run_verifier(bundle: Mapping[str, Any], verifier: list[str]) -> JsonObject:
     """Run `rb-verify` on the exported bundle in a child process and read its JSON report."""
     with tempfile.TemporaryDirectory(prefix="rb-verify-") as folder:
         archive, report_path = Path(folder) / "bundle.zip", Path(folder) / "report.json"
         archive.write_bytes(base64.b64decode(str(bundle["bundle_zip_b64"])))
         command = [
-            sys.executable,
-            "-m",
-            "rb_verify.cli",
+            *verifier,
             str(archive),
             "--pubkey",
             str(bundle["public_key"]),
