@@ -11,7 +11,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8.3", "jsonschema>=4.23", "mypy>=1.13", "ruff>=0.8"]
+dev = ["pytest==9.2.0", "jsonschema>=4.23", "mypy==2.4.1", "ruff==0.17.6"]
 
 [project.scripts]
 rb-verify = "rb_verify.cli:main"

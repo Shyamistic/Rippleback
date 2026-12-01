@@ -35,12 +35,12 @@ stats = [
 dev = [
     "numpy>=2.0",
     "scipy>=1.14",
-    "pytest>=8.3",
+    "pytest==9.2.0",
     "hypothesis>=6.112",
     "jsonschema>=4.23",
     "referencing>=0.35",
-    "mypy>=1.13",
-    "ruff>=0.8",
+    "mypy==2.4.1",
+    "ruff==0.17.6",
     "types-jsonschema>=4.23",
 ]
 

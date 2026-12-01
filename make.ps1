@@ -32,6 +32,23 @@ function Assert-Venv {
     }
 }
 
+function Invoke-Verifier {
+    # rb-verify has its own project and environment; CI's verifier job runs these four steps.
+    $vpy = Join-Path $PSScriptRoot 'verify\.venv\Scripts\python.exe'
+    if (-not (Test-Path -LiteralPath $vpy)) {
+        throw "No verify\.venv. Run: .\make.ps1 setup"
+    }
+    Push-Location -LiteralPath (Join-Path $PSScriptRoot 'verify')
+    try {
+        Invoke-Step 'verify: ruff check' { & $vpy -m ruff check . }
+        Invoke-Step 'verify: ruff format --check' { & $vpy -m ruff format --check . }
+        Invoke-Step 'verify: mypy --strict rb_verify' { & $vpy -m mypy --strict rb_verify }
+        Invoke-Step 'verify: pytest' { & $vpy -m pytest }
+    }
+    finally {
+        Pop-Location
+    }
+}
 switch ($Target) {
     'setup' {
         # Adjust if your Python 3.13 lives elsewhere.
@@ -72,6 +89,7 @@ switch ($Target) {
         Invoke-Step 'mypy --strict rippleback' { & $py -m mypy --strict rippleback }
         Invoke-Step 'pytest' { & $py -m pytest }
         Invoke-Step 'e4x quick' { & $py paper\e4x\checker.py --strict }
+        Invoke-Verifier
         Write-Host 'check: OK' -ForegroundColor Green
     }
     'e4x' {

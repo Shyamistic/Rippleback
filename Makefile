@@ -6,7 +6,7 @@
 # PY points at the project virtual environment created by `make setup`.
 PY ?= .venv/bin/python
 PYTHON ?= python3.13
-.PHONY: setup lint format types test check e4x compose-config clean
+.PHONY: setup lint format types test verifier check e4x compose-config clean
 setup:
 	$(PYTHON) -m venv .venv
 	$(PY) -m pip install --upgrade pip
@@ -20,7 +20,13 @@ types:
 	$(PY) -m mypy --strict rippleback
 test:
 	$(PY) -m pytest
-check: lint types test
+# rb-verify has its own project and environment; CI's verifier job runs these four steps.
+verifier:
+	cd verify && .venv/bin/python -m ruff check .
+	cd verify && .venv/bin/python -m ruff format --check .
+	cd verify && .venv/bin/python -m mypy --strict rb_verify
+	cd verify && .venv/bin/python -m pytest
+check: lint types test verifier
 	$(PY) paper/e4x/checker.py --strict
 e4x:
 	$(PY) paper/e4x/checker.py --full --strict --write
