@@ -39,6 +39,11 @@ EXPECTED = {
     "get_action_log",
     "get_boundary_events",
     "set_agent_config",
+    "get_alerts",
+    "get_task_status",
+    "get_task_result",
+    "submit_task",
+    "register_tool",
 }
 
 
@@ -67,7 +72,7 @@ def test_the_adapter_serves_exactly_what_the_merged_gateway_answers() -> None:
             async with backend.running():
                 assert backend.capabilities() == EXPECTED
                 server = OpsServer(CONFIG, backend)
-                assert {tool.name for tool in server.tools()} == EXPECTED
+                assert {tool.name for tool in server.tools()} == EXPECTED | {"get_job"}
 
                 agents = (await server.call("list_agents", {})).structured_content
                 assert [a["ref"] for a in agents["agents"]] == ["agent:matcher", "agent:payments"]
