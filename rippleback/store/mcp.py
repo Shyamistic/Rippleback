@@ -13,8 +13,8 @@ A store used in process with its own ledger (unit tests) keeps working: only thi
 collects.
 
 Repair tools (`store.restore` and the as-of reads, D00-59) are served over MCP only to a caller
-whose role, forwarded by the gateway in `_meta.rippleback.role`, is `repair`. The gateway
-refuses them earlier; this check makes a call that skipped the gateway fail closed.
+whose role or epoch, forwarded by the gateway in `_meta.rippleback`, makes it a repair task. The
+gateway refuses them earlier; this check makes a call that skipped the gateway fail closed.
 `StoreServer.call` is the in-process entry (tests, the simulation) and does not check.
 """
 
@@ -31,7 +31,7 @@ from mcp.server import Server, ServerRequestContext
 from mcp.server.transport_security import TransportSecuritySettings
 from starlette.applications import Starlette
 
-from rippleback.gateway.repair_role import REPAIR_ROLE, REPAIR_TOOLS, denial_reason
+from rippleback.gateway.repair_role import REPAIR_TOOLS, denial_reason, is_repair_caller
 
 from .server import Store, StoreError
 
@@ -162,8 +162,8 @@ class StoreServer:
     ) -> types.CallToolResult:
         arguments = dict(params.arguments or {})
         if params.name in REPAIR_TOOLS:
-            role = _forwarded_role(ctx.meta)
-            if role != REPAIR_ROLE:
+            role, epoch = _forwarded_caller(ctx.meta)
+            if not is_repair_caller(role, epoch):
                 return _error("RB_DENIED", denial_reason(params.name, role), [], [])
         fenced = _forwarded_fenced(ctx.meta)
         return await anyio.to_thread.run_sync(
@@ -207,11 +207,13 @@ class StoreServer:
             yield self
 
 
-def _forwarded_role(meta: Mapping[str, Any] | None) -> str | None:
-    """The caller's role as the gateway forwarded it in `_meta.rippleback.role` (tools.md 1)."""
+def _forwarded_caller(meta: Mapping[str, Any] | None) -> tuple[str | None, object]:
+    """The caller's role and epoch as the gateway forwarded them in `_meta.rippleback`."""
     block = (meta or {}).get("rippleback")
-    role = block.get("role") if isinstance(block, Mapping) else None
-    return role if isinstance(role, str) else None
+    if not isinstance(block, Mapping):
+        return None, None
+    role = block.get("role")
+    return (role if isinstance(role, str) else None), block.get("epoch")
 
 
 def _forwarded_fenced(meta: Mapping[str, Any] | None) -> tuple[str, ...]:

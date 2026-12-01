@@ -1140,10 +1140,11 @@ Split out of R2b. Four parts, all behind tests on the real store and the real `G
    on the write). `tests/store/test_store_repair_conformance.py` runs every case on both backends and
    compares one script's answers and events across them.
 2. **Repair role (D00-59).** `store.restore`, `store.get_many_as_of` and `store.query_as_of` are
-   refused with `RB_DENIED` unless the task token's `role` is `repair`. The check is a small policy
+   refused with `RB_DENIED` unless the caller is a repair task: token `role` `repair`, or any task of a
+   repair epoch (1 and above), which is how repair runs a redone task (`repair/redo.py`: original agent, original role). The check is a small policy
    hook, `gateway/repair_role.py`, first in the chain built by `GatewayCore` (not in `app.py`). The
-   store's MCP adapter checks the role the gateway forwards in `_meta.rippleback.role` once more.
-   Only the control plane issues tokens, so an agent cannot pick the role. Limits: the three tools
+   store's MCP adapter checks the role and epoch the gateway forwards in `_meta.rippleback` once more.
+   Only the control plane starts such tasks (the agent endpoint always starts epoch 0), so an agent cannot pick either. Limits: the three tools
    still appear in an agent's `tools/list`; `StoreServer.call` (in process) does not check; R2b must
    start its repair task with role `repair` (`repair/context.py` already does).
 3. **Held queue items (D00-60).** While a fence stands the gateway forwards the queue items and

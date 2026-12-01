@@ -21,13 +21,13 @@ that arrives tainted, as before.
 ## tools.md addendum: repair role for the store's repair tools, R2s, 1 Dec 2026
 
 Decision D00-59 (owner: Shyam). `tools.md` section 7 gains "Repair-only tools". `store.restore`,
-`store.get_many_as_of` and `store.query_as_of` may be called only by a task whose token `role`
-claim is `repair`. Any other caller gets `RB_DENIED` (no new code), and the refused call is logged
+`store.get_many_as_of` and `store.query_as_of` may be called only by a repair task: one whose token
+`role` claim is `repair`, or any task of a repair epoch (1 and above), because a repair redoes a task as the original agent in the repair's epoch. Any other caller gets `RB_DENIED` (no new code), and the refused call is logged
 like any denied call. Before this the tools were visible to every agent and nothing checked the role.
 Who acts: the gateway (done in R2s: `gateway/repair_role.py`, the first hook of the policy chain);
 the store's MCP adapter (done in R2s); the repair path already starts its task with role `repair`
-(`repair/context.py`). The real-stack runs (R2b) must start the repair task with that role and must
-not issue it to any agent.
+(`repair/context.py`). The real-stack runs (R2b) must start the repair task with that role, start redo tasks in the repair epoch, and must
+not issue either to an agent.
 
 ---
 ## ops_mcp.md addendum, R5a, 30 Nov 2026

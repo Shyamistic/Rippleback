@@ -315,10 +315,11 @@ first-class roots.
 `store.restore(key, base_version, source_version?)`, `store.get_many_as_of(versions)` and
 `store.query_as_of(table, predicate, versions)` belong to the repair task: they write or read a
 record as of a named version, which no agent task may do (decision D00-59). The gateway refuses them
-with `RB_DENIED` unless the calling task's token `role` is `repair`, before the call reaches the
-store, and forwards the verified role to the store in `_meta.rippleback.role`, where the store's MCP
-adapter checks it again. Only the control plane issues tokens, so an agent cannot give itself the
-role. The `write` and `read` events these tools emit are the ones of `store.write` and
+with `RB_DENIED` unless the calling task is a repair task, before the call reaches the
+store: its token `role` is `repair`, or it runs in a repair epoch (1 and above), which is how a redone
+task runs. The gateway forwards the verified role and epoch to the store in `_meta.rippleback`, where the
+store's MCP adapter checks them again. Only the control plane starts such a task, so an agent cannot give
+itself the role. The `write` and `read` events these tools emit are the ones of `store.write` and
 `store.get` (`restore` adds `restored_from`, D00-37).
 ## 8. Event emission per tool call
 

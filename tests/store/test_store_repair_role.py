@@ -145,7 +145,8 @@ def test_the_store_server_refuses_a_repair_tool_without_the_forwarded_repair_rol
             async with serve(server.app, "t") as connection, GatewaySession(connection) as session:
                 inner = session._session
                 assert inner is not None
-                for meta in (None, {"rippleback": {"role": "matcher"}}, {"other": 1}):
+                agent = {"rippleback": {"role": "matcher", "epoch": 0}}
+                for meta in (None, agent, {"rippleback": {"role": "matcher"}}, {"other": 1}):
                     refused = await inner.call_tool(
                         "store.get_many_as_of", {"versions": {KEY: first}}, meta=meta
                     )
@@ -157,11 +158,40 @@ def test_the_store_server_refuses_a_repair_tool_without_the_forwarded_repair_rol
                     meta={"rippleback": {"role": REPAIR_ROLE}},
                 )
                 assert not allowed.is_error
+                redo = await inner.call_tool(
+                    "store.get_many_as_of",
+                    {"versions": {KEY: first}},
+                    meta={"rippleback": {"role": "matcher", "epoch": 1}},
+                )
+                assert not redo.is_error  # a task of a repair epoch, run as the original agent
                 get = await inner.call_tool("store.get", {"key": KEY})  # not a repair tool
                 assert not get.is_error
         finally:
             if isinstance(store, PostgresStore):
                 store.close()
+
+    anyio.run(run)
+
+
+@pytest.mark.parametrize("backend", BACKENDS)
+def test_a_redo_task_of_a_repair_epoch_reads_as_of_under_the_original_agents_role(
+    backend: str,
+) -> None:
+    """Repair redoes a task as the original agent in the repair's epoch (repair/redo.py)."""
+
+    async def run() -> None:
+        async with store_rig(backend) as r:
+            me = await open_task(r)
+            first, second = await two_versions(r, me)
+            grant = await r.core.start_task("matcher-1", "matcher", epoch=1, redo_of="task:x")
+            assert grant is not None
+            redo = r.core.tokens.verify(grant.token, declared_agent="matcher-1")
+            as_of = await r.call(redo, "store.get_many_as_of", versions={KEY: first})
+            assert not as_of.is_error and body(as_of)["records"][0]["version"] == first
+            # The same agent's ordinary task, epoch 0, is still refused.
+            again = await r.call(me, "store.get_many_as_of", versions={KEY: first})
+            assert again.is_error and body(again)["error"] == "RB_DENIED"
+            assert r.store.live_version(KEY) == second
 
     anyio.run(run)
 
