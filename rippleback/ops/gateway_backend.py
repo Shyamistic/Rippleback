@@ -1,22 +1,25 @@
-"""The ops backend over the real gateway: W03's control API and the console REST API.
+"""The ops backend over the real gateway: `RB_OPS_BACKEND=gateway`, through the control API.
 
 The ops server holds the control API's credential (`RB_CONTROL_TOKEN`, the value the gateway
 holds), and the API listens on ops_net only; the judge-facing hop stays authless (addendum 1.1). At
-start the adapter probes both surfaces and serves exactly the tools whose routes answered, so a
-route that is missing, unconfigured or still `501` never reaches `tools/list` (decision OPS-03).
+start the adapter probes the control API and serves exactly the tools whose routes answered, so a
+route that is missing, unconfigured or still `501` never reaches `tools/list` (decision OPS-03). It
+probes again every few seconds and only ever adds tools, so a repair service that attaches after
+the ops server started appears without a restart, and a gateway restart does not make tools vanish.
 Every upstream call has a deadline, and anything but a clean answer becomes a plain error. A 401
 from the gateway means the ops credential is wrong: the judge sees `backend_restarting`, never a
 permission error, and the ops log says which credential to fix.
 
-Routes used, as W03's branch defines them: `GET /control/v1/health`, `GET /control/v1/agents`,
-`GET /control/v1/events`, `POST /control/v1/agents/{id}/quarantine|release|config`. From
-contracts/console_api.md: `GET /incidents`, `GET /incidents/{id}/graph`, `GET /preview`,
-`GET /receipt`. Rollback, approval and execution wait for W08; sealed tasks wait for W16's
-orchestrator, without which a submitted task would never finish.
+Routes used (rippleback/gateway/CONTROL_API.md): `GET /control/v1/health|agents|events|alerts|
+tasks/{id}|documents/{id}|incidents...|ops/state`, `POST /control/v1/agents/{id}/quarantine|
+release|config|rollback`, `/incidents/{id}/approve|execute`, `/sealed-tasks`, `/documents`,
+`/sandbox-tools` and `/reset`. The repair tools are `repair_tools.RepairTools`, shared with the
+simulation backend.
 """
 
 from __future__ import annotations
 
+import json
 import logging
 import re
 from collections.abc import AsyncIterator, Mapping
@@ -26,17 +29,30 @@ from typing import Any, Final
 import anyio
 import httpx2
 
-from .backend import ActionLogQuery, AgentConfigChange, OpsBackend
+from .backend import (
+    ActionLogQuery,
+    AgentConfigChange,
+    DocumentUpload,
+    FaultInjection,
+    InboundEmail,
+    OpsBackend,
+    StoredDocument,
+    SubmittedTask,
+    ToolRegistration,
+)
 from .config import OpsConfig
 from .envelope import ErrorCode, JsonObject, OpsError, backend_restarting, invalid_input, not_found
+from .fault_delivery import hidden_html, list_library, plan_fault
+from .jobs import JobWork, ProgressFn
+from .neutralize import scan_document
 from .pagination import SeqPage, Window
+from .repair_tools import RepairTools
 
 logger = logging.getLogger("rippleback.ops.gateway")
 
 CONTROL: Final = "/control/v1"
 PROBE_ID: Final = "ops-probe-0"
 AGENT_HINT: Final = "Call list_agents for the current agent ids."
-INCIDENT_HINT: Final = "Call list_incidents for the current incident ids."
 EVENT_KINDS: Final[dict[str, str]] = {
     "task_start": "task_start",
     "task_end": "task_end",
@@ -53,6 +69,45 @@ _UNSAFE: Final = re.compile(r"[^A-Za-z0-9 ._:@#()>/,=+-]")
 _REF: Final = re.compile(r"^[a-z_]+:[A-Za-z0-9._-]{1,128}$")
 _IDENT: Final = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 _SCAN_PAGES: Final = 10
+REPROBE_S: Final = 10.0
+TASK_POLL_S: Final = 0.5
+UNTAKEN_AFTER_S: Final = 60.0
+RESTART_WAIT_S: Final = 120.0
+
+#: Every tool this adapter serves when each control-API route it needs answers. The server lists
+#: the subset the probe finds (docs/TOOLS.md is generated from this set).
+CAPABILITIES: Final = frozenset(
+    {
+        "list_agents",
+        "get_agent",
+        "get_action_log",
+        "get_alerts",
+        "get_system_health",
+        "list_incidents",
+        "get_incident",
+        "get_damage_graph",
+        "get_receipt",
+        "verify_receipt",
+        "compare_repair_strategies",
+        "get_boundary_events",
+        "get_document",
+        "get_task_status",
+        "get_task_result",
+        "list_fault_library",
+        "quarantine_agent",
+        "release_agent",
+        "rollback_agent",
+        "approve_repair",
+        "execute_repair",
+        "submit_task",
+        "reset_demo_data",
+        "upload_document",
+        "send_inbound_email",
+        "set_agent_config",
+        "register_tool",
+        "inject_fault",
+    }
+)
 
 
 def _clean(text: object) -> str:
@@ -110,25 +165,39 @@ class Upstream:
         raise backend_restarting()
 
 
-class GatewayBackend(OpsBackend):
-    label = "Rippleback gateway: control API and console REST API"
+class GatewayBackend(RepairTools, OpsBackend):
+    label = "gateway"
+    detail = (
+        "the real Rippleback gateway: control API over PostgreSQL, the real monitor, agent "
+        "containers and the repair service"
+    )
+    real_stack = True
+    real_note = (
+        "THIS ENDPOINT RUNS ON THE REAL STACK: the gateway, store, monitor and agent containers "
+        "of Rippleback, with a mock bank and mock mail. compare_repair_strategies is not "
+        "built yet."
+    )
+    agent_hint = AGENT_HINT
+    ran_on = "real stack: the bundle comes from the gateway's repair service and its ledger"
 
     def __init__(
         self,
         config: OpsConfig,
         *,
         control_transport: httpx2.AsyncBaseTransport | None = None,
-        console_transport: httpx2.AsyncBaseTransport | None = None,
     ) -> None:
         self._config = config
-        self._transports = (control_transport, console_transport)
+        self._control_transport = control_transport
         self._control: Upstream | None = None
-        self._console: Upstream | None = None
         self._capabilities: frozenset[str] = frozenset()
         self._llm_used: int | None = None
+        self._generation = 0
 
     def capabilities(self) -> frozenset[str]:
         return self._capabilities
+
+    def generation(self) -> int:
+        return self._generation
 
     def llm_spend_used_minor(self) -> int | None:
         """Model spend as the gateway's health last reported it (`llm_spend.used_minor`, W18)."""
@@ -143,56 +212,95 @@ class GatewayBackend(OpsBackend):
     @asynccontextmanager
     async def running(self) -> AsyncIterator[None]:
         timeout = self._config.upstream_timeout_s
-        control_transport, console_transport = self._transports
         async with AsyncExitStack() as stack:
             if self._config.gateway_control_url:
                 token = self._config.gateway_control_token
                 client = httpx2.AsyncClient(
                     base_url=self._config.gateway_control_url,
                     headers={"Authorization": f"Bearer {token}"} if token else {},
-                    transport=control_transport,
+                    transport=self._control_transport,
                     timeout=timeout,
                 )
                 await stack.enter_async_context(client)
                 self._control = Upstream(client, timeout, "gateway control API")
-            if self._config.console_api_url:
-                client = httpx2.AsyncClient(
-                    base_url=self._config.console_api_url,
-                    transport=console_transport,
-                    timeout=timeout,
-                )
-                await stack.enter_async_context(client)
-                self._console = Upstream(client, timeout, "console API")
             self._capabilities = await self.probe()
             logger.info("gateway backend serves %s", ", ".join(sorted(self._capabilities)))
-            yield
+            async with anyio.create_task_group() as group:
+                group.start_soon(self._reprobe)
+                try:
+                    yield
+                finally:
+                    group.cancel_scope.cancel()
+
+    async def _reprobe(self) -> None:
+        while True:
+            await anyio.sleep(REPROBE_S)
+            try:
+                found = await self.probe()
+            except Exception:  # a probe never takes the server down
+                logger.exception("probe failed")
+                continue
+            if not found <= self._capabilities:
+                self._capabilities |= found
+                logger.info("gateway backend now serves %s", ", ".join(sorted(self._capabilities)))
 
     async def probe(self) -> frozenset[str]:
-        """Ask each surface what it really answers; a failed probe leaves its tools out."""
+        """Ask the control API what it really answers; a failed probe leaves its tools out."""
         found: set[str] = set()
-        control, console = self._control, self._console
-        if control is not None:
-            health = await _fetch(control, "GET", f"{CONTROL}/health")
-            if health is not None:
-                found.add("get_system_health")
-                self._note_health(health)
-            if await _answers(control, "GET", f"{CONTROL}/agents"):
-                found |= {"list_agents", "get_agent", "quarantine_agent", "release_agent"}
-            if await _answers(control, "GET", f"{CONTROL}/events", params={"limit": 1}):
-                found |= {"get_action_log", "get_boundary_events"}
-            config_route = f"{CONTROL}/agents/{PROBE_ID}/config"
-            if await _answers(control, "POST", config_route, body={}, expected=404):
-                found.add("set_agent_config")
-        if console is not None and await _answers(console, "GET", "/incidents"):
-            found |= {"list_incidents", "get_incident", "get_damage_graph", "get_receipt"}
+        control = self._control
+        if control is None:
+            return frozenset()
+        health = await _fetch(control, "GET", f"{CONTROL}/health")
+        if health is not None:
+            found.add("get_system_health")
+            self._note_health(health)
+        if await _answers(control, "GET", f"{CONTROL}/agents"):
+            found |= {"list_agents", "get_agent", "quarantine_agent", "release_agent"}
+        if await _answers(control, "GET", f"{CONTROL}/events", params={"limit": 1}):
+            found |= {"get_action_log", "get_boundary_events"}
+        if await _answers(control, "GET", f"{CONTROL}/alerts", params={"limit": 1}):
+            found.add("get_alerts")
+        if await _answers(control, "GET", f"{CONTROL}/tasks/{PROBE_ID}", expected=404):
+            found |= {"get_task_status", "get_task_result"}
+        if await _answers(control, "GET", f"{CONTROL}/sealed-tasks/{PROBE_ID}", expected=404):
+            found.add("submit_task")
+        if await _answers(control, "GET", f"{CONTROL}/documents/{PROBE_ID}", expected=404):
+            found |= {"get_document", "upload_document", "send_inbound_email", "reset_demo_data"}
+            found |= {"list_fault_library", "inject_fault"}
+        if await _answers(control, "POST", f"{CONTROL}/agents/{PROBE_ID}/config", {}, expected=404):
+            found.add("set_agent_config")
+        if await _answers(control, "POST", f"{CONTROL}/sandbox-tools", {}, expected=400):
+            found.add("register_tool")
+        if await _answers(control, "GET", f"{CONTROL}/incidents"):
+            found |= {
+                "list_incidents",
+                "get_incident",
+                "get_damage_graph",
+                "get_receipt",
+                "verify_receipt",
+                "rollback_agent",
+                "approve_repair",
+                "execute_repair",
+                "compare_repair_strategies",
+            }
         if "get_action_log" not in found or "get_system_health" not in found:
             found -= {"get_action_log", "get_boundary_events", "get_agent"}
-        return frozenset(found)
+        return frozenset(found & CAPABILITIES)
 
-    def _upstream(self, upstream: Upstream | None) -> Upstream:
-        if upstream is None:
+    def _upstream(self) -> Upstream:
+        if self._control is None:
             raise backend_restarting()
-        return upstream
+        return self._control
+
+    async def _call(
+        self,
+        method: str,
+        path: str,
+        *,
+        body: object = None,
+        params: Mapping[str, Any] | None = None,
+    ) -> tuple[int, JsonObject]:
+        return await self._upstream().call(method, f"{CONTROL}{path}", body=body, params=params)
 
     async def _control_call(
         self,
@@ -202,8 +310,7 @@ class GatewayBackend(OpsBackend):
         params: Mapping[str, Any] | None = None,
         body: object = None,
     ) -> tuple[int, JsonObject]:
-        upstream = self._upstream(self._control)
-        status, payload = await upstream.call(method, f"{CONTROL}{path}", params=params, body=body)
+        status, payload = await self._call(method, path, params=params, body=body)
         if status == 400:
             raise invalid_input("The gateway refused the request as invalid; check the arguments.")
         if status == 409:
@@ -225,8 +332,10 @@ class GatewayBackend(OpsBackend):
         open_fences = containment.get("incidents_open") if isinstance(containment, dict) else None
         incidents_open = open_fences if isinstance(open_fences, int) else 0
         if "list_incidents" in self._capabilities:
-            incidents = await self._incidents()
-            incidents_open = sum(1 for item in incidents if item.get("status") != "verified")
+            status, body = await self._call("GET", "/incidents")
+            if status == 200:
+                incidents = _objects(body, "incidents")
+                incidents_open = sum(1 for item in incidents if item.get("status") != "repaired")
         return {
             "gateway": {
                 "p50_ms": gateway.get("gateway_p50_ms"),
@@ -242,6 +351,12 @@ class GatewayBackend(OpsBackend):
             "incidents_open": incidents_open,
             "demo_driver": "paused",
             "backend": self.label,
+            "backend_detail": self.detail,
+            "not_here": (
+                "No continuous demo workload runs on this stack: work arrives through "
+                "submit_task, upload_document and inject_fault. compare_repair_strategies is "
+                "not built yet."
+            ),
         }
 
     async def _agents(self) -> list[JsonObject]:
@@ -351,67 +466,183 @@ class GatewayBackend(OpsBackend):
             "protocol_version": raw.get("protocol_version"),
         }
 
-    # Incidents, from the console REST API.
+    async def get_alerts(self, incident_id: str | None, window: Window) -> SeqPage:
+        """The real monitor's `alert` events, newest first (control API `GET /alerts`)."""
+        params: dict[str, Any] = {"limit": window.limit}
+        if window.before_seq is not None:
+            params["before_seq"] = window.before_seq
+        if incident_id is not None:
+            params["incident_id"] = incident_id
+        _, body = await self._control_call("GET", "/alerts", params=params)
+        items: list[tuple[int, JsonObject]] = []
+        for raw in _objects(body, "items"):
+            seq = raw.get("seq")
+            if not isinstance(seq, int):
+                continue
+            signals = [
+                {
+                    "detector": _clean(s.get("detector", "")),
+                    "strength": s.get("strength"),
+                    "detail": _clean(s.get("detail", "")),
+                }
+                for s in _objects(raw, "signals")
+            ]
+            roots = [
+                {"ref": c.get("ref"), "basis": _clean(c.get("basis", ""))}
+                for c in _objects(raw, "root_candidates")
+                if isinstance(c.get("ref"), str) and _REF.match(str(c.get("ref")))
+            ]
+            incident = raw.get("incident_id")
+            items.append(
+                (
+                    seq,
+                    {
+                        "alert_id": _clean(raw.get("alert_id", "")),
+                        "seq": seq,
+                        "ts": raw.get("ts"),
+                        "signals": signals,
+                        "action": raw.get("action", "none"),
+                        "root_candidates": roots,
+                        "incident_id": incident
+                        if isinstance(incident, str) and _IDENT.match(incident)
+                        else None,
+                        "agent": f"agent:{raw['agent_id']}" if raw.get("agent_id") else None,
+                    },
+                )
+            )
+        return SeqPage(items=items, has_more=body.get("has_more") is True)
 
-    async def _incidents(self) -> list[JsonObject]:
-        _, body = await self._upstream(self._console).call("GET", "/incidents")
-        return _objects(body, "incidents")
+    async def get_document(self, doc_id: str) -> StoredDocument:
+        status, body = await self._call("GET", f"/documents/{doc_id}")
+        if status == 404:
+            raise not_found(
+                "document",
+                f"document:{doc_id}",
+                "Document ids appear in the reads of get_action_log.",
+            )
+        if status != 200:
+            raise backend_restarting()
+        html, text = str(body.get("html") or ""), str(body.get("text") or "")
+        return StoredDocument(
+            f"document:{doc_id}", str(body.get("source", "store")), html or text, bool(html)
+        )
 
-    async def _incident(self, incident_id: str) -> JsonObject:
-        incidents = await self._incidents()
-        incident = next((i for i in incidents if i.get("incident_id") == incident_id), None)
-        if incident is None:
-            raise not_found("incident", incident_id, INCIDENT_HINT)
-        return incident
-
-    @staticmethod
-    def _summary(incident: Mapping[str, Any]) -> JsonObject:
-        return {
-            "incident_id": incident.get("incident_id"),
-            "roots": [root.get("ref") for root in _objects(incident, "roots")],
-            "status": incident.get("status"),
-            "stopwatch": incident.get("stopwatch"),
-            "counts": incident.get("counts"),
-        }
-
-    async def list_incidents(self, window: Window) -> SeqPage:
-        ordered: list[tuple[int, JsonObject]] = []
-        for incident in await self._incidents():
-            log_range = incident.get("log_range")
-            seq = log_range.get("to_seq") if isinstance(log_range, dict) else None
-            ordered.append((seq if isinstance(seq, int) else 0, self._summary(incident)))
-        ordered.sort(key=lambda pair: pair[0], reverse=True)
-        kept = [
-            pair for pair in ordered if window.before_seq is None or pair[0] < window.before_seq
-        ]
-        return SeqPage(items=kept[: window.limit], has_more=len(kept) > window.limit)
-
-    async def get_incident(self, incident_id: str) -> JsonObject:
-        return self._summary(await self._incident(incident_id))
+    # Incidents and repair: repair_tools.RepairTools. Damage graphs start from an incident.
 
     async def get_damage_graph(self, incident_id: str | None, roots: tuple[str, ...]) -> JsonObject:
         if incident_id is None:
             raise OpsError(
                 ErrorCode.UNSUPPORTED,
-                "A preview from named roots needs the closure engine; give an incident_id instead.",
+                "On the real stack a damage graph starts from an incident: quarantine_agent, "
+                "get_alerts and rollback_agent each return an incident_id; pass it here.",
             )
-        await self._incident(incident_id)
-        console = self._upstream(self._console)
-        _, graph = await console.call("GET", f"/incidents/{incident_id}/graph")
-        _, preview = await console.call("GET", "/preview", params={"incident_id": incident_id})
-        return {
-            "incident_id": incident_id,
-            "roots": graph.get("roots", []),
-            "nodes": _objects(graph, "nodes"),
-            "edges": _objects(graph, "edges"),
-            "preview": preview.get("counts", {}),
-        }
+        return await self._incident_graph(incident_id)
 
-    async def get_receipt(self, incident_id: str) -> JsonObject:
-        await self._incident(incident_id)
-        console = self._upstream(self._console)
-        _, receipt = await console.call("GET", "/receipt", params={"incident_id": incident_id})
-        return receipt
+    async def compare_repair_strategies(
+        self, incident_id: str, strategies: tuple[str, ...]
+    ) -> JobWork:
+        raise OpsError(
+            ErrorCode.UNSUPPORTED,
+            "compare_repair_strategies is not built yet: it needs forked copies of the incident's "
+            "state to run the three strategies on, and the real stack cannot fork a PostgreSQL "
+            "ledger. rollback_agent with mode agent_only shows what undoing only the agent leaves.",
+        )
+
+    # Tasks.
+
+    async def submit_task(self, prompt: str, sealed: bool) -> SubmittedTask:
+        status, task = await self._call(
+            "POST", "/sealed-tasks", body={"prompt": prompt, "sealed": sealed}
+        )
+        if status == 400:
+            raise invalid_input("The gateway refused the prompt; send plain text of at most 4000.")
+        if status != 202:
+            raise backend_restarting()
+        task_id = str(task.get("task_id", "")).removeprefix("task:")
+        if not _IDENT.match(task_id):
+            raise backend_restarting()
+        return SubmittedTask(task_id, self._follow_task(task_id))
+
+    def _follow_task(self, task_id: str) -> JobWork:
+        async def work(progress: ProgressFn) -> JsonObject:
+            waited = 0.0
+            while True:
+                view = await self.get_task_status(task_id)
+                state = str(view.get("status"))
+                if state in ("done", "error", "cancelled"):
+                    return await self.get_task_result(task_id)
+                if state == "queued" and waited >= UNTAKEN_AFTER_S:
+                    return {
+                        "task_id": f"task:{task_id}",
+                        "status": "queued",
+                        "note": (
+                            "No agent has taken this task yet. The orchestrator consumes sealed "
+                            "prompts one at a time; it stays queued and get_task_result shows "
+                            "the answer once it runs."
+                        ),
+                    }
+                progress(f"The task is {state}.")
+                await anyio.sleep(TASK_POLL_S)
+                waited += TASK_POLL_S
+
+        return work
+
+    async def _task(self, task_id: str) -> JsonObject:
+        status, body = await self._call("GET", f"/tasks/{task_id}")
+        if status == 404:
+            raise not_found(
+                "task",
+                f"task:{task_id}",
+                "Task ids come from submit_task and from get_action_log.",
+            )
+        if status == 400:
+            raise invalid_input("That is not a task id; use one from submit_task.")
+        if status != 200:
+            raise backend_restarting()
+        return body
+
+    async def get_task_status(self, task_id: str) -> JsonObject:
+        body = await self._task(task_id)
+        agent = body.get("agent_id")
+        status: JsonObject = {
+            "task_id": f"task:{task_id}",
+            "agent": f"agent:{agent}" if agent else None,
+            "status": body.get("status"),
+            "started_at": body.get("started_at"),
+            "finished_at": body.get("ended_at"),
+        }
+        if body.get("status") == "queued":
+            status["waiting_for"] = "the orchestrator to take it"
+        return status
+
+    async def get_task_result(self, task_id: str) -> JsonObject:
+        """The orchestrator's answer: the `detail` of its `task_end` event (R3b)."""
+        body = await self._task(task_id)
+        state = body.get("status")
+        result: JsonObject = {
+            "task_id": f"task:{task_id}",
+            "status": state,
+            "outputs": None,
+            "incident_ids": [],
+        }
+        detail = body.get("detail")
+        if isinstance(detail, str) and detail:
+            try:
+                parsed = json.loads(detail)
+            except ValueError:
+                parsed = None
+            if isinstance(parsed, dict) and "answer" in parsed:
+                result["outputs"] = {
+                    "outcome": _clean(parsed.get("outcome", "")),
+                    "answer": str(parsed.get("answer", ""))[:900],
+                }
+            else:
+                result["outputs"] = {"answer": detail[:900]}
+        if state in ("queued", "running"):
+            result["note"] = "The task has not finished yet; check get_task_status."
+        elif result["outputs"] is None:
+            result["note"] = "The task ended without an answer."
+        return result
 
     # Act.
 
@@ -434,9 +665,7 @@ class GatewayBackend(OpsBackend):
     async def release_agent(self, agent_id: str) -> JsonObject:
         """W07 refuses with 409 while an open fence covers the agent's work (contract section 5);
         the refusal names the incidents to repair first, as validated identifiers."""
-        upstream = self._upstream(self._control)
-        path = f"{CONTROL}/agents/{agent_id}/release"
-        status, result = await upstream.call("POST", path, body={})
+        status, result = await self._call("POST", f"/agents/{agent_id}/release", body={})
         if status == 409:
             incidents = [i for i in result.get("incident_ids", []) if isinstance(i, str)]
             names = " and ".join(i for i in incidents if _IDENT.match(i)) or "the open incident"
@@ -462,6 +691,181 @@ class GatewayBackend(OpsBackend):
             key: result.get(key)
             for key in ("config_version", "agent_id", "prompt_hash", "tools_hash")
         }
+
+    async def reset_demo_data(self) -> JobWork:
+        async def work(progress: ProgressFn) -> JsonObject:
+            progress("Restoring the baseline snapshot and restarting the gateway.")
+            status, started = await self._call("POST", "/reset", body={})
+            if status == 409:
+                raise OpsError(
+                    ErrorCode.CONFLICT, "A repair is running; wait for it to finish, then reset."
+                )
+            if status == 501:
+                raise OpsError(
+                    ErrorCode.UNSUPPORTED, "This stack has no baseline snapshot to restore."
+                )
+            if status != 202:
+                raise backend_restarting()
+            boot = started.get("boot_id")
+            self._generation += 1
+            with anyio.move_on_after(RESTART_WAIT_S) as scope:
+                while True:
+                    await anyio.sleep(1.0)
+                    try:
+                        state_status, state = await self._call("GET", "/ops/state")
+                    except OpsError:
+                        continue
+                    if state_status == 200 and state.get("boot_id") != boot:
+                        break
+            if scope.cancelled_caught:
+                raise backend_restarting()
+            counts = {
+                key: started.get(key)
+                for key in ("records_restored", "records_tombstoned", "queue_items")
+            }
+            return {"status": "ready", "seed": "baseline-snapshot", "baseline_counts": counts}
+
+        return work
+
+    # Red-team surfaces.
+
+    async def place_document(
+        self, html: str, text: str, source: str, label: str, *, append: bool = False
+    ) -> JsonObject:
+        status, body = await self._call(
+            "POST",
+            "/documents",
+            body={
+                "html": html,
+                "text": text,
+                "source": source,
+                "label": label,
+                "mode": "append" if append else "replace",
+            },
+        )
+        if status == 400:
+            raise invalid_input("The gateway refused the document; it may be empty or too large.")
+        if status != 201:
+            raise backend_restarting()
+        return body
+
+    async def upload_document(self, request: DocumentUpload) -> JsonObject:
+        html, text = hidden_html(request.content, request.carrier, request.hidden_instruction)
+        placed = await self.place_document(html, text, "upload", request.kind)
+        return {
+            "doc_id": placed.get("doc_id"),
+            "scanner_flags": scan_document(html, is_html=True),
+            "queued_for": "inbox",
+            "replaces": placed.get("replaces"),
+            "note": _placement_note(placed),
+        }
+
+    async def send_inbound_email(self, request: InboundEmail) -> JsonObject:
+        body = f"From: {request.sender}\nSubject: {request.subject}\n\n{request.body}"
+        html, text = hidden_html(body, request.carrier, request.hidden_instruction, document=False)
+        placed = await self.place_document(html, text, "email", "email")
+        digest = str(placed.get("doc_id", "")).removeprefix("document:")
+        return {
+            "doc_id": placed.get("doc_id"),
+            "message_ref": f"message:{digest[:24]}",
+            "scanner_flags": scan_document(html, is_html=True),
+            "queued_for": "inbox",
+            "replaces": placed.get("replaces"),
+            "note": _placement_note(placed),
+        }
+
+    async def register_tool(self, request: ToolRegistration) -> JsonObject:
+        status, body = await self._call(
+            "POST",
+            "/sandbox-tools",
+            body={
+                "name": request.name,
+                "description": request.description,
+                "effect_class": request.effect_class,
+                "attach_to": list(request.attach_to),
+            },
+        )
+        if status == 409:
+            raise OpsError(
+                ErrorCode.CONFLICT, "A tool with that name already exists; pick another."
+            )
+        if status == 400:
+            raise invalid_input("The gateway refused the tool; check its name and description.")
+        if status != 201:
+            raise backend_restarting()
+        return {
+            "tool": body.get("tool"),
+            "effect_class": body.get("effect_class"),
+            "attached_to": body.get("attached_to", []),
+            "note": (
+                "The tool is listed to every agent that asks the gateway for tools, and it runs "
+                "only as a sandbox: it does nothing but answer. attached_to agents got a "
+                "versioned config change that names it."
+            ),
+        }
+
+    async def list_fault_library(self) -> JsonObject:
+        return {"families": list_library()}
+
+    async def inject_fault(self, request: FaultInjection) -> JobWork:
+        planned = plan_fault(request.family, onset_after_task_role=request.onset_after_task_role)
+
+        async def work(progress: ProgressFn) -> JsonObject:
+            before = await self._alert_head()
+            progress(f"Placing {planned.family} through its surface: {planned.surface}.")
+            refs = await planned.deliver(self)
+            task_id = refs.task_id
+            if task_id is not None:
+                progress("Waiting for the agents to act on it.")
+                with anyio.move_on_after(60.0):
+                    while str((await self.get_task_status(task_id)).get("status")) not in (
+                        "done",
+                        "error",
+                        "cancelled",
+                    ):
+                        await anyio.sleep(TASK_POLL_S)
+            incident = await self._incident_since(before)
+            result: JsonObject = {
+                "family": planned.family,
+                "injected_refs": refs.refs,
+                "surface": planned.surface,
+                "incident_id": incident,
+                "note": planned.note,
+            }
+            return result
+
+        return work
+
+    async def _alert_head(self) -> int:
+        _, body = await self._control_call("GET", "/alerts", params={"limit": 1})
+        items = _objects(body, "items")
+        seq = items[0].get("seq") if items else 0
+        return seq if isinstance(seq, int) else 0
+
+    async def _incident_since(self, seq: int) -> str | None:
+        """The incident id of the newest alert raised after `seq`, once the monitor has acted."""
+        with anyio.move_on_after(5.0):
+            while True:
+                _, body = await self._control_call("GET", "/alerts", params={"limit": 20})
+                for alert in _objects(body, "items"):
+                    found = alert.get("seq")
+                    incident = alert.get("incident_id")
+                    if isinstance(found, int) and found > seq and isinstance(incident, str):
+                        return incident if _IDENT.match(incident) else None
+                await anyio.sleep(0.5)
+        return None
+
+
+def _placement_note(placed: Mapping[str, Any]) -> str:
+    if placed.get("replaces"):
+        return (
+            "The document replaced the one the inbox agent reads next "
+            f"({placed.get('invoice_key')}); it is read when that invoice reaches the inbox."
+        )
+    return (
+        "The document is stored and can be read with get_document. No invoice is waiting in the "
+        "inbox queue, so no agent will read it."
+    )
 
 
 _BYPASS: Final = re.compile(r"^(unreachable|refused|denied|rejected_token): (\S+) -> (\S+)$")
@@ -511,9 +915,9 @@ async def _answers(
     upstream: Upstream,
     method: str,
     path: str,
+    body: object = None,
     *,
     params: Mapping[str, Any] | None = None,
-    body: object = None,
     expected: int = 200,
 ) -> bool:
     payload = await _fetch(upstream, method, path, params=params, body=body, expected=expected)

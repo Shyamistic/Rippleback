@@ -139,6 +139,10 @@ class OpsBackend(ABC):
     #: server's instructions then say so, and `simulation_note` says what is and is not real.
     simulated: bool = False
     simulation_note: str = ""
+    #: True when the tools run on the real gateway (RB_OPS_BACKEND=gateway). The tool
+    #: descriptions then say so and the server's instructions carry `real_note`.
+    real_stack: bool = False
+    real_note: str = ""
 
     @abstractmethod
     def capabilities(self) -> frozenset[str]:

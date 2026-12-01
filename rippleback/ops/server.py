@@ -91,6 +91,54 @@ SIMULATION_EXTRAS: Final[dict[str, str]] = {
 }
 
 
+REAL_SUFFIX: Final = (
+    "Real stack: this runs on the real gateway, store and monitor; the bank and the mail behind "
+    "it are mocks."
+)
+REAL_EXTRAS: Final[dict[str, str]] = {
+    "get_alerts": "The alerts are the real monitor's, raised inside the gateway.",
+    "get_damage_graph": (
+        "Give an incident_id, from quarantine_agent, get_alerts or rollback_agent. A graph from "
+        "named roots is not offered on the real stack."
+    ),
+    "compare_repair_strategies": (
+        "Not built yet: it answers with a plain note, because the real stack cannot fork its "
+        "ledger to run the three strategies side by side."
+    ),
+    "upload_document": (
+        "The document replaces the one the inbox agent reads next, so the agents meet it when "
+        "that invoice reaches the inbox."
+    ),
+    "send_inbound_email": (
+        "The email replaces the document the inbox agent reads next. No real email is sent."
+    ),
+    "submit_task": (
+        "The orchestrator takes sealed prompts one at a time, so a task may wait behind others."
+    ),
+    "verify_receipt": "The verifier is the real rb-verify, run on this stack's export bundle.",
+    "inject_fault": (
+        "Only some library families have a surface on the real stack; list_fault_library says "
+        "which."
+    ),
+}
+REAL_DESCRIPTIONS: Final[dict[str, str]] = {
+    "reset_demo_data": (
+        "Reset the demo to its baseline snapshot: restore the store's records, documents and "
+        "queues, and clear fences, quarantines, alerts and incidents by restarting the gateway "
+        "process. Other tools answer backend_restarting for a few seconds. Returns a job_id; "
+        "poll get_job. The append-only ledger is kept; alerts and tasks from before the reset "
+        "are hidden."
+    ),
+}
+
+
+def _real(spec: ToolSpec) -> ToolSpec:
+    """The same tool with its description saying it runs on the real stack."""
+    base = REAL_DESCRIPTIONS.get(spec.name, spec.description)
+    extra = REAL_EXTRAS.get(spec.name)
+    return replace(spec, description=" ".join([base, REAL_SUFFIX, *([extra] if extra else [])]))
+
+
 def _simulated(spec: ToolSpec) -> ToolSpec:
     """The same tool with its description saying it runs on a simulation (addendum 2.4: fixed
     text only)."""
@@ -113,11 +161,15 @@ def registered_specs(config: OpsConfig, backend: OpsBackend) -> dict[str, ToolSp
         chosen["get_job"] = _SPECS["get_job"]
     if backend.simulated:
         chosen = {name: _simulated(spec) for name, spec in chosen.items()}
+    elif backend.real_stack:
+        chosen = {name: _real(spec) for name, spec in chosen.items()}
     order = {name: index for index, name in enumerate(ALL_TOOLS)}
     return dict(sorted(chosen.items(), key=lambda item: order[item[0]]))
 
 
-def instructions_for(specs: Mapping[str, ToolSpec], simulation_note: str = "") -> str:
+def instructions_for(
+    specs: Mapping[str, ToolSpec], simulation_note: str = "", real_note: str = ""
+) -> str:
     lines = [
         "Rippleback guards a sandboxed team of finance agents: every agent action passes through "
         "its gateway and is recorded. Everything here is a disposable demo with a mock bank and "
@@ -125,6 +177,8 @@ def instructions_for(specs: Mapping[str, ToolSpec], simulation_note: str = "") -
     ]
     if simulation_note:
         lines.append(simulation_note)
+    if real_note:
+        lines.append(real_note)
     lines.extend(sentence for tool, sentence in _GUIDE if tool in specs)
     return " ".join(lines)
 
@@ -145,18 +199,34 @@ class OpsServer:
         )
         self.spend = SpendCap(cap_minor=config.spend_cap_minor, currency=config.spend_currency)
         self.context = ToolContext(backend, self.jobs, self.spend, IdempotencyCache())
-        self.specs = registered_specs(config, backend)
+        self._served: frozenset[str] | None = None
+        self._specs: dict[str, ToolSpec] = {}
         self.lowlevel: Server[Any] = Server(
             SERVER_NAME,
             version=SERVER_VERSION,
             title="Rippleback Kill Switch",
-            instructions=instructions_for(self.specs, backend.simulation_note),
+            instructions=instructions_for(self.specs, backend.simulation_note, backend.real_note),
             on_list_tools=self._on_list_tools,
             on_call_tool=self._on_call_tool,
             on_list_resources=self._on_list_resources,
             on_list_resource_templates=self._on_list_resource_templates,
             on_list_prompts=self._on_list_prompts,
         )
+
+    @property
+    def specs(self) -> dict[str, ToolSpec]:
+        """The registered tools. A gateway backend learns what its control API serves after the
+        server is built, and again later, so this follows `backend.capabilities()`."""
+        served = self.backend.capabilities()
+        if served != self._served:
+            self._served = served
+            self._specs = registered_specs(self.config, self.backend)
+            lowlevel = getattr(self, "lowlevel", None)
+            if lowlevel is not None:
+                lowlevel.instructions = instructions_for(
+                    self._specs, self.backend.simulation_note, self.backend.real_note
+                )
+        return self._specs
 
     def tools(self) -> list[types.Tool]:
         return [spec.to_mcp() for spec in self.specs.values()]
