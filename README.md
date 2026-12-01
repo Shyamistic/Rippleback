@@ -16,10 +16,11 @@ Switch, with the research paper aimed at ICML 2027.
 
 ## State
 
-Built and tested (765 tests pass, 30 skipped because they need PostgreSQL): the gateway with task tokens, capture and the control API; the
+Built and tested (778 tests pass, 30 skipped because they need PostgreSQL): the gateway with task tokens, capture and the control API; the
 store (memory and PostgreSQL) and the hash-chained ledger; the closure engine (damage sets),
 containment and the fence; the monitor, the repair engine, the signed receipt and the independent
-verifier `rb-verify`; the fault harness and two baselines; the stateless ops MCP server on `/mcp`.
+verifier `rb-verify`; the fault harness and two baselines; the LLM proxy (spend cap, response
+cache, cross-task leak check) and per-class hold windows; the stateless ops MCP server on `/mcp`.
 
 What runs where, stated plainly:
 
@@ -32,7 +33,8 @@ What runs where, stated plainly:
   the real `rb-verify` on its bundle. `get_system_health.backend` says `simulation`.
 - **Not done yet:** the gateway is not wired to PostgreSQL in compose, the monitor is not in the
   gateway's policy chain, repair is not attached to the real stack (agents in containers have no
-  redo path), and there are no sealed-prompt tasks, no red-team tools, no LLM proxy and only four
+  redo path), and there are no sealed-prompt tasks, no red-team tools, no agent that calls the LLM
+  proxy yet, and only four
   fault families. Nothing here has been measured on the real stack. Those are the next runs.
 
 ## Getting started
