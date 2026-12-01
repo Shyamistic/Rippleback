@@ -11,6 +11,11 @@ Behind the gateway (contracts/tools.md section 2, W03 capture.py):
 
 A store used in process with its own ledger (unit tests) keeps working: only this adapter
 collects.
+
+Repair tools (`store.restore` and the as-of reads, D00-59) are served over MCP only to a caller
+whose role, forwarded by the gateway in `_meta.rippleback.role`, is `repair`. The gateway
+refuses them earlier; this check makes a call that skipped the gateway fail closed.
+`StoreServer.call` is the in-process entry (tests, the simulation) and does not check.
 """
 
 from __future__ import annotations
@@ -25,6 +30,8 @@ import mcp_types as types
 from mcp.server import Server, ServerRequestContext
 from mcp.server.transport_security import TransportSecuritySettings
 from starlette.applications import Starlette
+
+from rippleback.gateway.repair_role import REPAIR_ROLE, REPAIR_TOOLS, denial_reason
 
 from .server import Store, StoreError
 
@@ -154,6 +161,10 @@ class StoreServer:
         self, ctx: ServerRequestContext[Any], params: types.CallToolRequestParams
     ) -> types.CallToolResult:
         arguments = dict(params.arguments or {})
+        if params.name in REPAIR_TOOLS:
+            role = _forwarded_role(ctx.meta)
+            if role != REPAIR_ROLE:
+                return _error("RB_DENIED", denial_reason(params.name, role), [], [])
         return await anyio.to_thread.run_sync(self.call, params.name, arguments)
 
     def call(self, name: str, arguments: Mapping[str, Any]) -> types.CallToolResult:
@@ -182,6 +193,13 @@ class StoreServer:
         """Run the session manager without an ASGI lifespan (in-process tests)."""
         async with self.server.session_manager.run():
             yield self
+
+
+def _forwarded_role(meta: Mapping[str, Any] | None) -> str | None:
+    """The caller's role as the gateway forwarded it in `_meta.rippleback.role` (tools.md 1)."""
+    block = (meta or {}).get("rippleback")
+    role = block.get("role") if isinstance(block, Mapping) else None
+    return role if isinstance(role, str) else None
 
 
 def _error(

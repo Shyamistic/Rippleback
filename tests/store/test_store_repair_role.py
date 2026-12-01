@@ -11,9 +11,12 @@ from typing import Any
 import anyio
 import pytest
 
+from agents.runtime.client import GatewaySession
 from rippleback.gateway.repair_role import REPAIR_ROLE, REPAIR_TOOLS
 from rippleback.gateway.tokens import AgentIdentity
-from tests.store.storehelp import BACKENDS
+from rippleback.store import PostgresStore, StoreServer
+from tests.store.gatewayharness import serve
+from tests.store.storehelp import BACKENDS, new_store
 from tests.store.test_store_gateway import Rig, body, open_task, store_rig
 
 KEY = "invoice:INV-1"
@@ -124,6 +127,41 @@ def test_the_repair_task_may_restore_and_read_as_of(backend: str) -> None:
             # The agent task still reads the restored record through its own tools.
             got = await r.call(me, "store.get", key=KEY)
             assert body(got)["record"]["status"] == "received"
+
+    anyio.run(run)
+
+
+@pytest.mark.parametrize("backend", BACKENDS)
+def test_the_store_server_refuses_a_repair_tool_without_the_forwarded_repair_role(
+    backend: str,
+) -> None:
+    """A call that skipped the gateway's policy chain fails closed at the store."""
+
+    async def run() -> None:
+        store = new_store(backend)
+        try:
+            first = store.create_with_key("invoice", KEY, {"invoice_number": "INV-1"})["version"]
+            server = StoreServer(store)
+            async with serve(server.app, "t") as connection, GatewaySession(connection) as session:
+                inner = session._session
+                assert inner is not None
+                for meta in (None, {"rippleback": {"role": "matcher"}}, {"other": 1}):
+                    refused = await inner.call_tool(
+                        "store.get_many_as_of", {"versions": {KEY: first}}, meta=meta
+                    )
+                    assert refused.is_error and refused.structured_content is not None
+                    assert refused.structured_content["error"] == "RB_DENIED"
+                allowed = await inner.call_tool(
+                    "store.get_many_as_of",
+                    {"versions": {KEY: first}},
+                    meta={"rippleback": {"role": REPAIR_ROLE}},
+                )
+                assert not allowed.is_error
+                get = await inner.call_tool("store.get", {"key": KEY})  # not a repair tool
+                assert not get.is_error
+        finally:
+            if isinstance(store, PostgresStore):
+                store.close()
 
     anyio.run(run)
 
