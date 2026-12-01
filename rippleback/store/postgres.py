@@ -164,6 +164,13 @@ class _Txn:
         ).fetchone()
         return _row_version(row) if row else None
 
+    def version(self, version_id: str) -> Version | None:
+        row = self.connection.execute(
+            f"SELECT {_VERSION_COLUMNS} FROM public.versions WHERE version_id = %s",
+            (version_id,),
+        ).fetchone()
+        return _row_version(row) if row else None
+
 
 def _row_version(row: tuple[Any, ...]) -> Version:
     return Version(
@@ -285,6 +292,7 @@ class PostgresStore(Store):
         value: dict[str, Any] | None,
         previous: str | None,
         op: str,
+        extra: Mapping[str, Any] | None = None,
     ) -> Version:
         seq = tx.next_seq
         # Versions numbered here, not by a ledger append, carry an "s" so they never collide with
@@ -299,6 +307,7 @@ class PostgresStore(Store):
                 "op": op,
                 "base_version": previous,
                 "value_hash": _hash(value),
+                **(extra or {}),
             },
         )
         tx.connection.execute(
@@ -392,37 +401,152 @@ class PostgresStore(Store):
                 for row in rows
                 if _matches(row[2], predicate)
             ]
-            result_versions = [cast(str, match["version"]) for match in matches]
-            table_fields = {
-                cast(str, row[0])
-                for row in tx.connection.execute(
-                    """SELECT DISTINCT k FROM public.versions v,
-                       LATERAL jsonb_object_keys(v.value_json) AS k
-                       WHERE split_part(v.record_key, ':', 1) = %s
-                         AND jsonb_typeof(v.value_json) = 'object'""",
-                    (table,),
-                ).fetchall()
-            }
-            predicate_id = f"pr_{tx.next_seq}"
-            payload = predicate_read_payload(
-                predicate_id, table, predicate, result_versions, table_fields
+            return self._predicate_read(tx, table, predicate, matches)
+
+        return self._run(work)
+
+    def _predicate_read(
+        self, tx: _Txn, table: str, predicate: Mapping[str, Any], matches: list[dict[str, Any]]
+    ) -> dict[str, Any]:
+        """Log the `predicate_read` of a query whose matching rows are `matches`, and answer it."""
+        result_versions = [cast(str, match["version"]) for match in matches]
+        table_fields = {
+            cast(str, row[0])
+            for row in tx.connection.execute(
+                """SELECT DISTINCT k FROM public.versions v,
+                   LATERAL jsonb_object_keys(v.value_json) AS k
+                   WHERE split_part(v.record_key, ':', 1) = %s
+                     AND jsonb_typeof(v.value_json) = 'object'""",
+                (table,),
+            ).fetchall()
+        }
+        predicate_id = f"pr_{tx.next_seq}"
+        payload = predicate_read_payload(
+            predicate_id, table, predicate, result_versions, table_fields
+        )
+        seq = tx.append("predicate_read", payload)
+        if not tx.collecting:
+            tx.connection.execute(
+                """INSERT INTO public.predicate_reads
+            (event_seq, "table", predicate_json, mutable_fields, result_versions)
+            VALUES (%s, %s, %s, %s, %s)""",
+                (
+                    seq,
+                    table,
+                    Jsonb(payload["predicate"]),
+                    payload["mutable_fields"],
+                    result_versions,
+                ),
             )
-            seq = tx.append("predicate_read", payload)
-            if not tx.collecting:
-                tx.connection.execute(
-                    """INSERT INTO public.predicate_reads
-                (event_seq, "table", predicate_json, mutable_fields, result_versions)
-                VALUES (%s, %s, %s, %s, %s)""",
-                    (
-                        seq,
-                        table,
-                        Jsonb(payload["predicate"]),
-                        payload["mutable_fields"],
-                        result_versions,
-                    ),
+        tx.record_reads(seq, result_versions)
+        return {"records": matches, **self._meta(result_versions, predicate_id=predicate_id)}
+
+    def live_version(self, key: str) -> str | None:
+        with self._transaction() as tx:
+            current = tx.current(key)
+        return current.version_id if current else None
+
+    # -- repair tools (the same behaviour as Store; admin surface, tools.md section 7) -------
+
+    def restore(
+        self, key: str, base_version: str, source_version: str | None = None
+    ) -> dict[str, Any]:
+        def work(tx: _Txn) -> dict[str, Any]:
+            tx.lock()
+            current = tx.current(key)
+            if current is None:
+                raise StoreError("RB_NOT_FOUND", f"no record {key}")
+            if base_version != current.version_id:
+                raise StoreError(
+                    "RB_CONFLICT", f"stale base version for {key}", [current.version_id]
                 )
-            tx.record_reads(seq, result_versions)
-            return {"records": matches, **self._meta(result_versions, predicate_id=predicate_id)}
+            source = tx.version(source_version) if source_version else None
+            if source_version and (source is None or source.key != key):
+                raise StoreError("RB_INVALID", f"{source_version} is not a version of {key}")
+            value = copy.deepcopy(source.value) if source is not None else None
+            if value is None and current.value is None:
+                return {"key": key, "version": current.version_id, "noop": True, **self._meta()}
+            op = "delete" if value is None else ("create" if current.value is None else "update")
+            version = self._write_version(
+                tx,
+                key,
+                current.table,
+                value,
+                current.version_id,
+                op,
+                {"restored_from": source_version},
+            )
+            return {
+                "key": key,
+                "version": version.version_id,
+                "noop": False,
+                **self._meta(writes=[version.version_id]),
+            }
+
+        return self._run(work)
+
+    def get_many_as_of(
+        self, versions: Mapping[str, str | None], *, single: bool = False
+    ) -> dict[str, Any]:
+        def work(tx: _Txn) -> dict[str, Any]:
+            records: list[dict[str, Any]] = []
+            named: list[str] = []
+            for key, version_id in versions.items():
+                found = tx.version(version_id) if version_id else None
+                if version_id and (found is None or found.key != key):
+                    raise StoreError("RB_INVALID", f"{version_id} is not a version of {key}")
+                if found is not None:
+                    named.append(found.version_id)
+                    if found.value is not None:
+                        records.append(
+                            {
+                                "key": key,
+                                "record": copy.deepcopy(found.value),
+                                "version": found.version_id,
+                            }
+                        )
+            seq = tx.append(
+                "read",
+                {"primitive": "key_lookup", "record_keys": list(versions), "versions": named},
+            )
+            tx.record_reads(seq, named)
+            if single:
+                if not records:
+                    raise StoreError("RB_NOT_FOUND", f"no record {next(iter(versions))}", named)
+                return {
+                    "record": records[0]["record"],
+                    "version": records[0]["version"],
+                    **self._meta(named),
+                }
+            return {"records": records, **self._meta(named)}
+
+        return self._run(work)
+
+    def query_as_of(
+        self, table: str, predicate: Mapping[str, Any] | None, versions: Mapping[str, str]
+    ) -> dict[str, Any]:
+        predicate = predicate or {}
+
+        def work(tx: _Txn) -> dict[str, Any]:
+            tx.lock()
+            matches: list[dict[str, Any]] = []
+            for key, version_id in versions.items():
+                found = tx.version(version_id)
+                if found is None or found.key != key:
+                    raise StoreError("RB_INVALID", f"{version_id} is not a version of {key}")
+                if (
+                    found.table == table
+                    and found.value is not None
+                    and _matches(found.value, predicate)
+                ):
+                    matches.append(
+                        {
+                            "key": key,
+                            "record": copy.deepcopy(found.value),
+                            "version": found.version_id,
+                        }
+                    )
+            return self._predicate_read(tx, table, predicate, matches)
 
         return self._run(work)
 
