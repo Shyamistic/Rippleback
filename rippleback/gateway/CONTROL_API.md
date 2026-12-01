@@ -110,6 +110,26 @@ A fence with `agent_id` is rooted at that agent's tasks (what `rollback_agent` c
 unresolvable version root answers 422 with `code: "E_ROOT_UNRESOLVED"`. `GET /agents` adds
 `fenced_by` per agent and `GET /health` counts frozen agents and carries `containment`.
 
+### 3.2 Ops routes (R5b, `rippleback/gateway/control_ops.py`)
+
+The routes behind the ops tools on the real stack (`RB_OPS_BACKEND=gateway`). None appends an event.
+
+| Method and path | Answer |
+|---|---|
+| `GET /alerts?limit=&before_seq=&incident_id=` | newest first: `{items: [{seq, ts, agent_id, task_id, alert_id, incident_id, signals, action, root_candidates}], has_more}`; the monitor's `alert` events |
+| `GET /tasks/{id}` | `{task_id, status: queued\|running\|done\|error\|cancelled, agent_id, role, started_at, ended_at, sealed, detail, spec_hash?, doc_id?}`. For an orchestrator task `detail` is its answer, `{"outcome", "answer"}` as JSON (the `task_end` detail); a sealed prompt's task id is the id of the task that takes it. 404 if unknown |
+| `GET /documents/{id}` | `{doc_id, source, html, text}` from the store (or a sealed prompt); 404 if unknown, 501 without a store attached |
+| `POST /documents` | `{html, text, source?, label?, mode?: "replace"\|"append"}`: stores the document under the hash of its HTML and puts it in front of the inbox agent by replacing (or, for `append`, adding to) the document of the invoice next in the `inbox` queue. 201 `{doc_id, queued_for, replaces, invoice_key}`; at most 256 KB |
+| `POST /sandbox-tools` | `{name, description, effect_class?, attach_to?}`: registers a sandbox tool (it only answers) in the registry, classified as asked, and versions a config change for each attached agent. 201 the registry entry |
+| `POST /reset` | restores the store to the baseline snapshot and restarts the gateway process; 202 `{status: "restarting", boot_id, records_restored, records_tombstoned, queue_items, floor_seq}`; 409 while a repair job runs; 501 without a baseline |
+| `GET /ops/state` | `{boot_id, reset_floor, admin, repair}`: the process's boot id changes on a restart |
+| `GET /incidents`, `/incidents/{id}`, `/graph`, `/receipt`, `/bundle` | the incident reads of the attached repair service (`ControlAPI.incident_reads`, `repair/reads.py`); 501 until one is attached, 404 for an unknown incident or a missing receipt. `/bundle` is the export ZIP in base64 with the keys `rb-verify` pins |
+| `GET /incidents/{id}/damage` | the members of the incident's fence, with no repair service: `{incident_id, roots, status, damage_set_hash, members_total, nodes: [{ref, kind}], truncated, as_of_seq}`; 404 without a fence |
+
+`RB_KNOWN_AGENTS` (`id:role,...`, default the eight roles) makes `GET /agents` list agents before they have
+asked for a token. The baseline snapshot is taken once, when the gateway starts with PostgreSQL and an empty
+ledger, into `public.rb_baseline`.
+
 ## 4. Agent endpoints (for agent runtimes: W05, W16, I01)
 
 All need `Authorization: Bearer <token>` issued to the agent named in the path. A rejected token
@@ -139,5 +159,6 @@ add steps 2 and 4 (about ten lines) before the four-agent slice can run through 
 `release_agent` → `POST /agents/{id}/quarantine|release`; `submit_task` → `POST /sealed-tasks`,
 then `GET /sealed-tasks/{id}` for `get_task_status`; `set_agent_config` → `POST /agents/{id}/config`;
 `register_tool` → `POST /upstreams` and `POST /tools/{name}/classify`; `approve_repair` →
-`POST /incidents/{id}/approve`; `rollback_agent` and `execute_repair` → 501 until W08. Map the
+`POST /incidents/{id}/approve`; `rollback_agent` and `execute_repair` → 501 until a repair service is
+attached; section 3.2 has the routes of the other ops tools. Map the
 gateway's `RB_*` codes to the ops envelope's plain codes as `contracts/ops_mcp.md` section 2 says.

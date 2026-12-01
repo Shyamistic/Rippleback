@@ -271,6 +271,8 @@ class GatewayBackend(RepairTools, OpsBackend):
             found.add("set_agent_config")
         if await _answers(control, "POST", f"{CONTROL}/sandbox-tools", {}, expected=400):
             found.add("register_tool")
+        if await _answers(control, "GET", f"{CONTROL}/incidents/{PROBE_ID}/damage", expected=404):
+            found.add("get_damage_graph")
         if await _answers(control, "GET", f"{CONTROL}/incidents"):
             found |= {
                 "list_incidents",
@@ -536,7 +538,30 @@ class GatewayBackend(RepairTools, OpsBackend):
                 "On the real stack a damage graph starts from an incident: quarantine_agent, "
                 "get_alerts and rollback_agent each return an incident_id; pass it here.",
             )
-        return await self._incident_graph(incident_id)
+        status, graph = await self._call("GET", f"/incidents/{incident_id}/graph")
+        if status == 200:
+            return graph
+        status, fenced = await self._call("GET", f"/incidents/{incident_id}/damage")
+        if status == 404:
+            raise not_found(
+                "incident",
+                incident_id,
+                "An incident has a damage graph once quarantine_agent has fenced it; call "
+                "get_alerts for the incident an alert names, then quarantine the agent.",
+            )
+        if status != 200:
+            raise backend_restarting()
+        return {
+            **fenced,
+            "nodes": [
+                {"ref": n.get("ref"), "kind": n.get("kind"), "tainted": True}
+                for n in _objects(fenced, "nodes")
+            ],
+            "note": (
+                "The members of the fence the monitor's root candidate put in place. The rule "
+                "and edge that reached each one come with the repair service's graph."
+            ),
+        }
 
     async def compare_repair_strategies(
         self, incident_id: str, strategies: tuple[str, ...]
@@ -658,9 +683,45 @@ class GatewayBackend(RepairTools, OpsBackend):
         )
         body = {key: result.get(key) for key in ("ref", "state", "paused_tasks")}
         incident = result.get("incident_id")
+        if not isinstance(incident, str):
+            incident = await self._fence_the_alerted_incident()
         if isinstance(incident, str) and _IDENT.match(incident):
             body["incident_id"] = incident
         return body
+
+    async def _fence_the_alerted_incident(self) -> str | None:
+        """Contain what the monitor named: fence the newest alert's incident at its best root.
+
+        The monitor raises an alert with an incident id and ranked root candidates, and the
+        quarantine stops the agent; the fence is what holds the damage set so `get_damage_graph`
+        and `release_agent` have an incident to speak about. The roots are the candidates the
+        monitor scored at 0.5 or more, or its best one.
+        """
+        status, body = await self._call("GET", "/alerts", params={"limit": 5})
+        if status != 200:
+            return None
+        for alert in _objects(body, "items"):
+            incident = alert.get("incident_id")
+            if not isinstance(incident, str) or not _IDENT.match(incident):
+                continue
+            known, _ = await self._call("GET", f"/incidents/{incident}/damage")
+            if known == 200:
+                return incident
+            ranked = sorted(
+                (c for c in _objects(alert, "root_candidates") if _REF.match(str(c.get("ref")))),
+                key=lambda c: -float(c.get("score") or 0),
+            )
+            roots = [c["ref"] for c in ranked if float(c.get("score") or 0) >= 0.5] or [
+                c["ref"] for c in ranked[:1]
+            ]
+            if not roots:
+                continue
+            fenced, _ = await self._call(
+                "POST", f"/incidents/{incident}/fence", body={"roots": roots}
+            )
+            if fenced in (200, 201):
+                return incident
+        return None
 
     async def release_agent(self, agent_id: str) -> JsonObject:
         """W07 refuses with 409 while an open fence covers the agent's work (contract section 5);

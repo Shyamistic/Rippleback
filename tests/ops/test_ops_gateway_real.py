@@ -215,7 +215,18 @@ def test_reset_restores_the_baseline_and_hides_what_came_before() -> None:
     from harness.stack.local import local_stack
 
     async def main() -> None:
+        import psycopg
+
+        from rippleback.store import PostgresStore
+
         assert PG is not None
+        PostgresStore(PG).close()  # installs the schemas on an empty database
+        with psycopg.connect(PG, autocommit=True) as connection:
+            connection.execute("DROP TABLE IF EXISTS public.rb_baseline")
+            connection.execute(
+                "TRUNCATE public.events, public.versions, public.reads, public.predicate_reads, "
+                "public.documents, public.queue_items CASCADE"
+            )
         async with local_stack(dsn=PG, invoices=4) as stack:
             admin = stack.gateway.control_api.ops.admin
             assert isinstance(admin, StoreAdmin) and admin.has_baseline
@@ -225,13 +236,15 @@ def test_reset_restores_the_baseline_and_hides_what_came_before() -> None:
             key = keys[0]
             live = store.live_version(key)
             with store.collect():
-                changed = store.write(key, live, {"vendor_id": "BROKEN"})
+                original = store.versions(key)[-1].value
+                changed = store.write(key, live, {**original, "name": "BROKEN"})
             assert store.live_version(key) == changed["version"]
             head = stack.gateway.core.ledger.head
             outcome = admin.reset(head.seq if head else 0)
             assert outcome["records_failed"] == 0 and outcome["records_restored"] >= 1
             restored = store.versions(key)[-1]
-            assert restored.value != {"vendor_id": "BROKEN"}
+            assert restored.value == original and restored.value["name"] != "BROKEN"
             assert admin.floor == (head.seq if head else 0)
+            admin.store.close()  # type: ignore[attr-defined]
 
     anyio.run(main)

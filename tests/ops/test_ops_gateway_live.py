@@ -44,6 +44,7 @@ EXPECTED = {
     "get_task_result",
     "submit_task",
     "register_tool",
+    "get_damage_graph",
 }
 
 

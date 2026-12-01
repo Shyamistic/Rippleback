@@ -168,6 +168,7 @@ class OpsRoutes:
             ("/tasks/{task_id}", self.task),
             ("/documents/{doc_id:path}", self.document),
             ("/incidents", self.incidents),
+            ("/incidents/{incident_id}/damage", self.damage),
             ("/incidents/{incident_id}", self.incident),
             ("/incidents/{incident_id}/graph", self.graph),
             ("/incidents/{incident_id}/receipt", self.receipt),
@@ -338,6 +339,31 @@ class OpsRoutes:
                 attached.append(agent_id)
                 configs.append(f"config:{change.config_version}")
         return 201, {"tool": name, **entry.describe(), "attached_to": attached, "configs": configs}
+
+    async def damage(self, request: Request) -> Outcome:
+        """The damage set of an incident's fence, read from the fence itself (no repair service).
+
+        `members` are the objects the fence holds as tainted; the rule and edge that put each one
+        there are the closure's and are served by the repair reads (`/graph`) once a service is
+        attached.
+        """
+        incident_id = request.path_params["incident_id"]
+        fence = self.core.containment.fences.fences.get(incident_id)
+        if fence is None:
+            return _fail(404, "not_found", "that incident has no fence")
+        head = self.core.ledger.head
+        described = fence.describe()
+        members = sorted(fence.index.members)
+        return 200, {
+            "incident_id": incident_id,
+            "roots": described.get("roots", []),
+            "status": described.get("status"),
+            "damage_set_hash": described.get("damage_set_hash"),
+            "members_total": len(members),
+            "nodes": [{"ref": ref, "kind": ref.split(":", 1)[0]} for ref in members[:150]],
+            "truncated": len(members) > 150,
+            "as_of_seq": head.seq if head else 0,
+        }
 
     # ----- incidents (a repair service is attached by the process that owns the stack) ------
 
