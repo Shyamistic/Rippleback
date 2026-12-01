@@ -1084,3 +1084,52 @@ simulation server in both eras; the claims in its "Things to know"; the sample b
 without starting anything. Not tested: Claude and ChatGPT sessions (W33), the Inspector web UI.
 Stale text found and left alone (outside this run's scope): `deploy/README.md` still says the ledger is the
 in-memory fake because W01 is not merged, and that the W29 slice serves five tools.
+
+## R2a - the stack made real (gateway on PostgreSQL, four agent containers, effect server)
+**Built.** The gateway reads `RB_PG_DSN` and writes to `PostgresLedger` (`gateway/wiring.py`), with a
+persistent token key (`RB_SIGNING_KEY`, or `RB_SIGNING_KEY_FILE`, created owner-only when missing).
+`RB_WORKLOAD_SEED` puts the monitor in the gateway's policy chain with that seed's canaries and
+primes it at start from the live vendor master, purchase orders and goods receipts. The fence's
+version table is read from the store's `versions` table, so a seeded version is a root that
+resolves (D00-40). `GatewaySession.__aenter__` unwinds its exit stack when opening fails
+(`ops/slice/session.py` keeps working; its second unwind is a no-op). `agents/runtime/gateway_tasks.py`
+opens a task per run with the agent token, runs the agent with the task token, ends the task as ok
+or error. `agents/worker.py` is the process in an agent container; `deploy/compose.yaml` has four
+agent containers (agent_net only, no credential, read-only, all capabilities dropped; the image holds
+`agents/` and the LLM proxy client that W16's agents import) in place of the
+sleep stub, and `effects` (rippleback/effects `__main__`) as a second `RB_UPSTREAMS` entry. The effect
+server takes the contract's money object for `bank.payout`, serves `mail.send` and `report.publish`,
+answers `external_ref` (null while held), and survives a restart on a SQLite outbox volume (ids no
+longer collide, a repeated key logs no second `effect_submit`). `RB_LLM_API_KEY` is gone from the
+gateway service. `harness/stack/` seeds the store, drives the containers, checks the result;
+`.\make.ps1 stack-proof` runs all of it (env `RB_STACK_KEEP`, `RB_STACK_PGTESTS`, `RB_STACK_INVOICES`).
+**Verified.** Real stack in Docker (project rb-r2a): 200 invoices, 800 tasks, 0 failed, task p50 0.23 s,
+p95 0.67 s; five invariants pass; `ledger verify` over 19,600 events passes; 0 monitor alerts; head
+and token key survive `docker compose restart gateway`; from each agent container postgres, store,
+effects, bank, mailpit, ops and gateway-control do not resolve and the bank, the bank's published
+port and 1.1.1.1 are unreachable while the gateway answers. The whole suite with `RB_TEST_PG_DSN`
+passes in a Linux container on the stack's data_net (only the opt-in latency test is skipped).
+**Known limits.** (1) The agents are driven, not self-driving: the harness mints a token in the
+gateway container and pipes it to `docker exec -i <agent> python -m agents.worker run`, one JSON line
+per task. Self-driving agents (sealed-prompt intake, R3) need a provisioner. (2) Effects are accepted
+and held, never released: nothing calls `Outbox.release_due` in compose, and the gateway has no
+`effect_release` event or release gate for them (`effect_releasable` is wired only in the sim). The
+outbox's `report.publish` has no sink, so a release would end `open`. (3) The monitor is in the chain
+(needed to count alerts) but nothing yet shows it detecting F01, F05 or F06 on this stack. (4) No
+RepairService, no `store.restore` or as-of reads on Postgres, no repair-role check, fence and
+containment state not restored after a restart, no bypass honeypot (R2b). (5) Gateway restart keeps
+the chain and tokens; in-memory admin state (suspensions, approvals, idempotency keys) is still lost.
+(6) `deploy/prod/compose.yaml` still has an `agent:` override of the removed stub service; R5a must
+replace it with the four `agent-*` services before the production overlay validates again.
+(7) On Windows, in-process uvicorn servers with httptools crash intermittently (access violation);
+`tests/store/gatewayharness.py` and `harness/stack/local.py` use h11, but `FakeGatewayServer`
+(`agents/_fakes/gateway.py`) still starts the default server. (8) The Postgres latency test needs
+under 3 ms p50; from the Windows host through Docker Desktop's port forward it measures 3.4 ms (a
+bare `SELECT 1` takes 2.2 ms there), inside the container it passes.
+**What R2b needs.** The seed is written with `store.collect()`, so the ledger starts empty and a
+seeded version has no writer event; the closure parses every ledger event, so anything appended to
+the chain must name a task. Redo of a containerised agent can reuse `TaskRuntime.run(agent,
+redo_of=...)`, but the worker protocol has no `redo_of` field yet and the as-of store tools are the
+blocker. Releasing effects needs the effect server and the gateway to share a release path (the
+outbox is in another container). Docker Desktop's fsync is slow enough that TRUNCATE-heavy tests can
+take seconds each when the machine is busy.
