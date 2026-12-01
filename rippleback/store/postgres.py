@@ -24,7 +24,7 @@ import psycopg
 from psycopg import Connection
 from psycopg.types.json import Jsonb
 
-from rippleback.ledger import GENESIS_HASH, EventIn, PostgresLedger, seal_event
+from rippleback.ledger import GENESIS_HASH, EventIn, EventRef, PostgresLedger, seal_event
 from rippleback.ledger.hashing import canonical_json
 
 from .server import (
@@ -199,6 +199,43 @@ def _row_version(row: tuple[Any, ...]) -> Version:
     )
 
 
+class _LazyLedger:
+    """The read view of the ledger, connected on first use.
+
+    The store itself needs only its pool: appends go through its own transactions. A store that
+    never reads its ledger view (a claimer, a worker) then holds one connection per pool slot
+    and not one more, which matters at Postgres's default of 100 connections when fifty stores
+    run at once.
+    """
+
+    def __init__(self, dsn: str) -> None:
+        self._dsn = dsn
+        self._ledger: PostgresLedger | None = None
+        self._lock = threading.Lock()
+
+    def _get(self) -> PostgresLedger:
+        with self._lock:
+            if self._ledger is None:
+                self._ledger = PostgresLedger(self._dsn)
+            return self._ledger
+
+    @property
+    def head(self) -> EventRef | None:
+        return self._get().head
+
+    def append(self, event: EventIn) -> EventRef:
+        return self._get().append(event)
+
+    def __getattr__(self, name: str) -> Any:  # noqa: ANN401  (events(), verify(), connection)
+        return getattr(self._get(), name)
+
+    def close(self) -> None:
+        with self._lock:
+            if self._ledger is not None:
+                self._ledger.close()
+                self._ledger = None
+
+
 class PostgresStore(Store):
     """Durable store on the W01 ledger schema, behind the same tool methods as :class:`Store`.
 
@@ -214,9 +251,13 @@ class PostgresStore(Store):
         self._pool_lock = threading.Lock()
         self._pool_size = pool_size
         self._closed = False
-        ledger = PostgresLedger(dsn)
         if install_schema:
-            self._install_schema(ledger)
+            installer = PostgresLedger(dsn)
+            try:
+                self._install_schema(installer)
+            finally:
+                installer.close()
+        ledger = _LazyLedger(dsn)
         super().__init__(ledger=ledger)
         self._pg_ledger = ledger
 
