@@ -10,6 +10,17 @@ import pytest
 from agents.runtime.client import GatewayConnection, GatewaySession
 
 
+def test_the_container_entry_point_imports_in_a_fresh_interpreter() -> None:
+    """`python -m agents.worker` is the first import in the agent container."""
+    import subprocess
+    import sys
+
+    done = subprocess.run(
+        [sys.executable, "-c", "import agents.worker"], capture_output=True, text=True, check=False
+    )
+    assert done.returncode == 0, done.stderr[-600:]
+
+
 def test_a_failed_open_leaves_nothing_entered() -> None:
     async def run() -> None:
         session = GatewaySession(GatewayConnection("http://127.0.0.1:1/mcp", "token"))

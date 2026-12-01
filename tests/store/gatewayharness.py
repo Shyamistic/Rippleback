@@ -50,7 +50,11 @@ async def serve(
     import uvicorn
 
     server = uvicorn.Server(
-        uvicorn.Config(_BearerMiddleware(app, token), host="127.0.0.1", port=0, log_level="error")
+        # h11, not httptools: on Windows with Python 3.13.9 the httptools parser intermittently
+        # dies with an access violation in `on_headers_complete`, which hangs the client.
+        uvicorn.Config(
+            _BearerMiddleware(app, token), host="127.0.0.1", port=0, log_level="error", http="h11"
+        )
     )
     task = asyncio.create_task(server.serve())
     try:

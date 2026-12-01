@@ -19,12 +19,16 @@ import os
 import sys
 from typing import Any
 
-from .approver import ApproverAgent
-from .matcher import MatcherAgent
-from .payments import PaymentsAgent
-from .reconciler_reporter import ReconcilerReporterAgent
 from .runtime.gateway_tasks import TaskRuntime
-from .runtime.runner import ScriptedAgent
+
+# The runner re-exports the agents; importing an agent module first is a circular import.
+from .runtime.runner import (
+    ApproverAgent,
+    MatcherAgent,
+    PaymentsAgent,
+    ReconcilerReporterAgent,
+    ScriptedAgent,
+)
 
 AGENTS: dict[str, type[Any]] = {
     "matcher": MatcherAgent,

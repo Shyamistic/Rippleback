@@ -1,9 +1,11 @@
 """Load the finance workload and the monitor's canaries into the PostgreSQL store.
 
-This is the harness's setup, done once before the gateway starts: the store's direct mode writes
-each record as a version and appends its `write` event to the same `events` table the gateway's
-ledger uses, so the gateway's chain begins with the seed and every seeded version is a root the
-closure can resolve. Nothing here is an agent tool (`contracts/tools.md` has no enqueue or upload).
+This is the harness's setup, done once before the gateway starts. The store writes each record as
+a version, and the events it would append are collected and dropped: a seeded version has no
+writer event (D00-40), the gateway's chain starts with the first task, and the closure finds a
+seeded version through the version table (`rippleback.gateway.wiring.version_table`). Seed events in
+the chain would be `write` events that name no task, which the closure rejects as malformed.
+Nothing here is an agent tool (`contracts/tools.md` has no enqueue or upload).
 """
 
 from __future__ import annotations
@@ -35,6 +37,12 @@ class Seeded:
 
 def seed_store(store: Store, workload: G1Workload, canary_seed: int) -> Seeded:
     """Records, canary traps, documents and the four queues, through the store's methods."""
+    store.prepare_for_gateway()  # versions are numbered by the store, not by the events table
+    with store.collect():
+        return _seed(store, workload, canary_seed)
+
+
+def _seed(store: Store, workload: G1Workload, canary_seed: int) -> Seeded:
     records = 0
     for record in workload.records:
         store.create_with_key(record.table, record.key, copy.deepcopy(record.value))

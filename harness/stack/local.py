@@ -44,6 +44,7 @@ async def _serve(app: ASGI) -> AsyncIterator[int]:
     config = uvicorn.Config(
         app,
         interface="asgi3",
+        http="h11",  # httptools crashes intermittently on Windows (access violation)
         host="127.0.0.1",
         port=0,
         log_level="error",

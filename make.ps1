@@ -88,10 +88,12 @@ switch ($Target) {
         # gateway on 18510): bring it up, seed it, run 200 invoices through four agent containers,
         # check the invariants, the ledger, the alerts, the network boundary and a gateway
         # restart, write runs\r2a\proof-*.json, bring it down. Needs Docker. Set RB_STACK_KEEP=1
-        # to leave the stack running, RB_STACK_INVOICES=n for a shorter run. Exit code 0 = pass.
+        # to leave the stack running, RB_STACK_INVOICES=n for a shorter run, RB_STACK_PGTESTS=1
+        # to also run the whole test suite against the stack's Postgres. Exit code 0 = pass.
         Assert-Venv
         $stackArgs = @('-m', 'harness.stack', 'proof')
         if ($env:RB_STACK_KEEP) { $stackArgs += '--keep' }
+        if ($env:RB_STACK_PGTESTS) { $stackArgs += '--pg-tests' }
         if ($env:RB_STACK_INVOICES) { $stackArgs += @('--invoices', $env:RB_STACK_INVOICES) }
         Invoke-Step 'stack proof' { & $py @stackArgs }
     }

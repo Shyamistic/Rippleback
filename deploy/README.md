@@ -46,34 +46,34 @@ resolution in `uv.lock`. Two listeners:
 
 The `store` service is the fake tool server from `rippleback/gateway/_fake_store.py`, built from the
 same image, until W02 lands. `rippleback/gateway/CONTROL_API.md` documents every control endpoint.
-The ledger is still the in-memory fake (W01 not yet merged), so events do not survive a restart.
+The ledger is PostgreSQL when `RB_PG_DSN` is set (compose sets it), and the in-memory ledger otherwise.
 
 ## The boundary check
 
-This is the acceptance test for W00 and the live panel in the finale. Run it from the agent
-container, which is on `agent_net` only:
+This is the acceptance test for W00 and the live panel in the finale. Run it from an agent
+container (`agent-matcher` here; all four are alike), which is on `agent_net` only:
 
 ```bash
 # 1. The name does not resolve: agent_net and data_net share nothing.
-docker compose -f deploy/compose.yaml exec agent getent hosts postgres          # expect: no output, exit 2
-docker compose -f deploy/compose.yaml exec agent python -c "import socket; socket.gethostbyname('postgres')"
+docker compose -f deploy/compose.yaml exec agent-matcher getent hosts postgres          # expect: no output, exit 2
+docker compose -f deploy/compose.yaml exec agent-matcher python -c "import socket; socket.gethostbyname('postgres')"
 
 # 2. A direct connection fails.
-docker compose -f deploy/compose.yaml exec agent python -c \
+docker compose -f deploy/compose.yaml exec agent-matcher python -c \
   "import socket; s=socket.socket(); s.settimeout(3); s.connect(('postgres',5432))"
 
 # 3. The gateway, which is what the agent is allowed to reach, works.
-docker compose -f deploy/compose.yaml exec agent python -c \
+docker compose -f deploy/compose.yaml exec agent-matcher python -c \
   "import urllib.request; print(urllib.request.urlopen('http://gateway:8080/healthz').status)"
 
 # 4. No internet from agent_net either, because the network is internal.
-docker compose -f deploy/compose.yaml exec agent python -c \
+docker compose -f deploy/compose.yaml exec agent-matcher python -c \
   "import socket; s=socket.socket(); s.settimeout(3); s.connect(('1.1.1.1',443))"
 
 # 5. The control API is out of reach: its name does not resolve on agent_net, and nothing listens
 #    on the control port at the gateway's agent_net address.
-docker compose -f deploy/compose.yaml exec agent getent hosts gateway-control   # expect: exit 2
-docker compose -f deploy/compose.yaml exec agent python -c \
+docker compose -f deploy/compose.yaml exec agent-matcher getent hosts gateway-control   # expect: exit 2
+docker compose -f deploy/compose.yaml exec agent-matcher python -c \
   "import socket; s=socket.socket(); s.settimeout(3); s.connect(('gateway',8081))"  # refused
 ```
 
@@ -197,3 +197,23 @@ Origin with 403. The W29 slice serves `list_agents`, `get_action_log`, `get_syst
 The cloud provisioning scripts are guarded by explicit confirmation variables and name the GCP
 project or AWS region on every command. They do not change a local cloud CLI account or project.
 Follow `RUNBOOK.md` before running any cloud script.
+
+## The real stack (R2a): four agent containers, the effect server and PostgreSQL
+`compose.yaml` runs the gateway on PostgreSQL (`RB_PG_DSN`), with the monitor in its policy chain
+(`RB_WORKLOAD_SEED`), the store and the effect server as upstreams, and four agent containers
+(`agent-matcher`, `agent-approver`, `agent-payments`, `agent-reconciler-reporter`) on `agent_net`
+only. The gateway needs a persistent token key: set `RB_SIGNING_KEY` (or `RB_SIGNING_KEY_FILE`),
+and seed the store before the gateway starts, because the monitor is primed from the vendor master
+at start.
+One command does all of it, checks it and tears it down (Docker; about 15 minutes on a cold cache):
+```powershell
+.\make.ps1 stack-proof          # RB_STACK_KEEP=1 keeps the stack, RB_STACK_PGTESTS=1 adds the gated tests
+```
+It uses project `rb-r2a`, `deploy/stack.env` (gitignored; created with fresh secrets on first use),
+Postgres on host port 55412 through `compose.hostports.yaml`, and writes `runs/r2a/proof-*.json`.
+An agent container holds no credential. The harness mints an agent token inside the gateway
+container (`python -m rippleback.gateway.ctl token <agent> <role>`) and pipes it to
+`python -m agents.worker run`, started with `docker exec -i` in the agent container; each JSON line
+sent to that process runs one task (open, run, end) through the gateway.
+Not wired yet: releasing held effects (the bank call and its `effect_release` event), the repair
+service, and the gateway restoring fence state after a restart.

@@ -63,13 +63,14 @@ def run(
         command,
         cwd=REPO,
         capture_output=True,
-        text=True,
+        encoding="utf-8",
+        errors="replace",
         timeout=timeout,
         input=stdin,
         check=False,
     )
     if check and done.returncode != 0:
-        tail = (done.stdout + done.stderr)[-1500:]
+        tail = ((done.stdout or "") + (done.stderr or ""))[-1500:]
         raise RuntimeError(f"{' '.join(command[:6])} failed ({done.returncode}): {tail}")
     return done
 
@@ -158,6 +159,8 @@ class Worker:
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             cwd=REPO,
         )
         self._send({"token": token})

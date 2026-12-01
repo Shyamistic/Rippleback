@@ -27,6 +27,9 @@ INVOICES = 12
 def _reset(dsn: str) -> None:
     import psycopg
 
+    from rippleback.store import PostgresStore
+
+    PostgresStore(dsn).close()  # installs the ledger and store schemas on an empty database
     with psycopg.connect(dsn, autocommit=True) as connection:
         connection.execute(
             "TRUNCATE public.events, public.versions, public.reads, public.predicate_reads, "
@@ -71,7 +74,26 @@ def test_postgres_ledger_survives_a_gateway_restart_and_keeps_the_invariants() -
 
     gateway: Gateway = build_from_settings(GatewaySettings(pg_dsn=DSN, workload_seed=20261209))
     head = gateway.core.ledger.head
-    gateway.core.ledger.close()  # type: ignore[attr-defined]
     assert head is not None and (head.seq, head.hash) == (first.head_seq, first.head_hash)
     results = evaluate_finance_invariants(checks.snapshot(DSN))
     assert {r.status for r in results} == {"pass"}
+
+    # A seeded version is a root the fence can resolve (D00-40), and the closure reaches the
+    # tasks that read it: the seed has no task, so the version table supplies the root.
+    import psycopg
+
+    with psycopg.connect(DSN, autocommit=True) as connection:
+        row = connection.execute(
+            "SELECT version_id FROM public.versions "
+            "WHERE record_key = 'invoice:INV000001' AND prev_version_id IS NULL"
+        ).fetchone()
+    assert row is not None
+    seeded_root = str(row[0])
+
+    async def fence() -> dict[str, Any]:
+        return (await gateway.core.containment.fences.install("inc_r2a", [seeded_root])).describe()
+
+    described = asyncio.run(fence())
+    assert described["roots"] == [seeded_root] and described["status"] == "open"
+    assert described["members"] > 1, described  # the root and what it reached
+    gateway.core.ledger.close()  # type: ignore[attr-defined]
