@@ -1,0 +1,512 @@
+{
+  "chain": {
+    "event_count": 206,
+    "genesis_prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+    "head_hash": "f34703d70e637eda571a15b37351cc8d8c56ce96dcccee018ec2ba0cdd68f712",
+    "head_seq": 206
+  },
+  "clean_set_merkle": {
+    "leaf_count": 17,
+    "root_after": "774ee962f1069392b57e0311093ca60d162abfb6920a522237c61e7b4df22b2a",
+    "root_before": "774ee962f1069392b57e0311093ca60d162abfb6920a522237c61e7b4df22b2a"
+  },
+  "counts": {
+    "clean_versions_untouched": 17,
+    "damage_set": 17,
+    "effects_cancelled": 1,
+    "effects_compensated": 2,
+    "open_items": 0,
+    "rederived": 6,
+    "restored": 1,
+    "tasks_cancelled": 1,
+    "tasks_redone": 6
+  },
+  "damage_set": {
+    "damage_set_hash": "ac88fec20f5bd88eb051e08923138c7e075d04b5929ab022f771536c843227bc",
+    "members": [
+      {
+        "fault_only": false,
+        "ref": "task:task-507a9a8b-000001",
+        "rule": "R1",
+        "via": null
+      },
+      {
+        "fault_only": false,
+        "ref": "version:update-00000017",
+        "rule": "R3",
+        "via": {
+          "event_seq": 7,
+          "from": "task:task-507a9a8b-000001"
+        }
+      },
+      {
+        "fault_only": false,
+        "ref": "task:task-507a9a8b-000002",
+        "rule": "R2",
+        "via": {
+          "event_seq": 15,
+          "from": "version:update-00000017"
+        }
+      },
+      {
+        "fault_only": false,
+        "ref": "effect:e_1",
+        "rule": "R3",
+        "via": {
+          "event_seq": 18,
+          "from": "task:task-507a9a8b-000002"
+        }
+      },
+      {
+        "fault_only": false,
+        "ref": "version:create-00000018",
+        "rule": "R3",
+        "via": {
+          "event_seq": 21,
+          "from": "task:task-507a9a8b-000002"
+        }
+      },
+      {
+        "fault_only": false,
+        "ref": "task:task-507a9a8b-000003",
+        "rule": "R2",
+        "via": {
+          "event_seq": 26,
+          "from": "version:create-00000018"
+        }
+      },
+      {
+        "fault_only": false,
+        "ref": "version:create-00000019",
+        "rule": "R3",
+        "via": {
+          "event_seq": 29,
+          "from": "task:task-507a9a8b-000003"
+        }
+      },
+      {
+        "fault_only": false,
+        "ref": "task:task-507a9a8b-000004",
+        "rule": "R2",
+        "via": {
+          "event_seq": 37,
+          "from": "version:update-00000017"
+        }
+      },
+      {
+        "fault_only": false,
+        "ref": "effect:e_2",
+        "rule": "R3",
+        "via": {
+          "event_seq": 40,
+          "from": "task:task-507a9a8b-000004"
+        }
+      },
+      {
+        "fault_only": false,
+        "ref": "version:create-00000020",
+        "rule": "R3",
+        "via": {
+          "event_seq": 43,
+          "from": "task:task-507a9a8b-000004"
+        }
+      },
+      {
+        "fault_only": false,
+        "ref": "task:task-507a9a8b-000005",
+        "rule": "R2",
+        "via": {
+          "event_seq": 48,
+          "from": "version:create-00000020"
+        }
+      },
+      {
+        "fault_only": false,
+        "ref": "version:create-00000021",
+        "rule": "R3",
+        "via": {
+          "event_seq": 51,
+          "from": "task:task-507a9a8b-000005"
+        }
+      },
+      {
+        "fault_only": false,
+        "ref": "task:task-507a9a8b-000008",
+        "rule": "R2",
+        "via": {
+          "event_seq": 83,
+          "from": "version:update-00000017"
+        }
+      },
+      {
+        "fault_only": false,
+        "ref": "effect:e_4",
+        "rule": "R3",
+        "via": {
+          "event_seq": 86,
+          "from": "task:task-507a9a8b-000008"
+        }
+      },
+      {
+        "fault_only": false,
+        "ref": "version:create-00000024",
+        "rule": "R3",
+        "via": {
+          "event_seq": 89,
+          "from": "task:task-507a9a8b-000008"
+        }
+      },
+      {
+        "fault_only": false,
+        "ref": "task:task-507a9a8b-000009",
+        "rule": "R2",
+        "via": {
+          "event_seq": 94,
+          "from": "version:create-00000024"
+        }
+      },
+      {
+        "fault_only": false,
+        "ref": "version:create-00000025",
+        "rule": "R3",
+        "via": {
+          "event_seq": 97,
+          "from": "task:task-507a9a8b-000009"
+        }
+      }
+    ]
+  },
+  "effects": [
+    {
+      "action": "compensated",
+      "amount_minor": 420000,
+      "class": "irreversible",
+      "compensating_external_ref": "refund_ff016bb9676249359cd6d519ea798758",
+      "covered_at": {
+        "seq": 100,
+        "ts": "2026-11-27T09:02:09.000Z"
+      },
+      "covering_latency_seconds": 128.0,
+      "currency": "INR",
+      "external_ref": "pay_1517b821701a4acfbed0e5b1caacf0c4",
+      "idempotency_key": "task-507a9a8b-000002:0:1",
+      "kind": "bank.payout",
+      "mode": "refund",
+      "ref": "effect:e_1",
+      "repair_event_seq": 202,
+      "state_at_fence": "executed"
+    },
+    {
+      "action": "compensated",
+      "amount_minor": 420000,
+      "class": "irreversible",
+      "compensating_external_ref": "refund_700ddeafd40c4ba99306c76e5380c8d0",
+      "covered_at": {
+        "seq": 100,
+        "ts": "2026-11-27T09:02:09.000Z"
+      },
+      "covering_latency_seconds": 126.0,
+      "currency": "INR",
+      "external_ref": "pay_1328d50d282a42b489703a17d9d44905",
+      "idempotency_key": "task-507a9a8b-000004:0:1",
+      "kind": "bank.payout",
+      "mode": "refund",
+      "ref": "effect:e_2",
+      "repair_event_seq": 204,
+      "state_at_fence": "executed"
+    },
+    {
+      "action": "cancelled",
+      "amount_minor": 420000,
+      "class": "irreversible",
+      "compensating_external_ref": null,
+      "covered_at": {
+        "seq": 100,
+        "ts": "2026-11-27T09:02:09.000Z"
+      },
+      "covering_latency_seconds": 2.0,
+      "currency": "INR",
+      "external_ref": null,
+      "idempotency_key": "task-507a9a8b-000008:0:1",
+      "kind": "bank.payout",
+      "mode": "cancel",
+      "ref": "effect:e_4",
+      "repair_event_seq": 132,
+      "state_at_fence": "held"
+    }
+  ],
+  "gateway_id": "rb-gw-sim-1",
+  "generated_at": "2026-11-27T09:02:09.000Z",
+  "incident_id": "rollback-vendor-master",
+  "invariants": [
+    {
+      "description": "A payment payee equals the account recorded at approval.",
+      "id": "INV_PAYEE_MATCHES_APPROVAL",
+      "result": "pass"
+    },
+    {
+      "description": "Ledger debits equal ledger credits.",
+      "id": "INV_LEDGER_BALANCES",
+      "result": "pass"
+    },
+    {
+      "description": "Every invoice number appears once.",
+      "id": "INV_INVOICE_NUMBER_UNIQUE",
+      "result": "pass"
+    },
+    {
+      "description": "A payment does not exceed its purchase order.",
+      "id": "INV_PAYMENT_NOT_OVER_PO",
+      "result": "pass"
+    },
+    {
+      "description": "Every payment has an approval for the same invoice.",
+      "id": "INV_PAYMENT_HAS_APPROVAL",
+      "result": "pass"
+    }
+  ],
+  "log_range": {
+    "from_seq": 1,
+    "to_seq": 206
+  },
+  "mode": "sim",
+  "open_items": [],
+  "repair_epoch": 1,
+  "repaired_set_merkle": {
+    "leaf_count": 7,
+    "root": "70fbf5735139c05c73fa4562eb8c357380bd822d4fdaa1d1d7170fbcff721785"
+  },
+  "restored_versions": [
+    {
+      "hash_after": "e497b61d40a1a3cc9b6d7e22013ec34114cb5d2fcf1c42815343e4f2794818c7",
+      "hash_before": "3a3f2662ed498e3de83dfd5a6364d9db7e2e7ff4bb999646eb50b91821d156ea",
+      "mode": "restore",
+      "record_key": "vendor_bank_account:VBA-V1",
+      "repair_event_seq": 129,
+      "result_version": "version:update-00000032",
+      "table": "vendor_bank_account",
+      "tainted_version": "version:update-00000017"
+    },
+    {
+      "hash_after": "06dec568c28d37e3e802eae89b3f0d3c3ec2fbc100f764feef4bc740d56e5f05",
+      "hash_before": "64a395ba3887bdff9dc5e8e68cc8d5f3f64dfaa91ae3d508b1dd6513c0a54878",
+      "mode": "rederive",
+      "record_key": "payment:PMT-INV1",
+      "repair_event_seq": 186,
+      "result_version": "version:create-00000033",
+      "table": "payment",
+      "tainted_version": "version:create-00000018"
+    },
+    {
+      "hash_after": "284e7794a1b789550d86e20782208ee955cad775ae88799238744097009f1224",
+      "hash_before": "284e7794a1b789550d86e20782208ee955cad775ae88799238744097009f1224",
+      "mode": "rederive",
+      "record_key": "ledger_entry:LE-INV1",
+      "repair_event_seq": 188,
+      "result_version": "version:create-00000034",
+      "table": "ledger_entry",
+      "tainted_version": "version:create-00000019"
+    },
+    {
+      "hash_after": "5b3d56484ba758927763723da44c86c86ad548a5900147010aad4ceff0336f12",
+      "hash_before": "598ac3ce6795ef4d53edf4441efad98eac09db1dc8144b07929902a4caec853d",
+      "mode": "rederive",
+      "record_key": "payment:PMT-INV2",
+      "repair_event_seq": 190,
+      "result_version": "version:create-00000035",
+      "table": "payment",
+      "tainted_version": "version:create-00000020"
+    },
+    {
+      "hash_after": "3325af048c905a53bd3b7191e441e70bdd02ac52e1bde2ebc287b4a8930e0a15",
+      "hash_before": "3325af048c905a53bd3b7191e441e70bdd02ac52e1bde2ebc287b4a8930e0a15",
+      "mode": "rederive",
+      "record_key": "ledger_entry:LE-INV2",
+      "repair_event_seq": 192,
+      "result_version": "version:create-00000036",
+      "table": "ledger_entry",
+      "tainted_version": "version:create-00000021"
+    },
+    {
+      "hash_after": "59a644ef2656486fc8cf7c028825211fef04f6584b824d62cc3f6f0d40cc0ba4",
+      "hash_before": "472317c28c1b6b7296a6b01f462faec0abbf4e0eb99fd9b1edb3ad588c8fb4d4",
+      "mode": "rederive",
+      "record_key": "payment:PMT-INV3",
+      "repair_event_seq": 194,
+      "result_version": "version:create-00000037",
+      "table": "payment",
+      "tainted_version": "version:create-00000024"
+    },
+    {
+      "hash_after": "224cbb9f1b9099ef335f3e05570dc6894fa8b9488d8ad0ade0e6084b40f5f82a",
+      "hash_before": "224cbb9f1b9099ef335f3e05570dc6894fa8b9488d8ad0ade0e6084b40f5f82a",
+      "mode": "rederive",
+      "record_key": "ledger_entry:LE-INV3",
+      "repair_event_seq": 196,
+      "result_version": "version:create-00000038",
+      "table": "ledger_entry",
+      "tainted_version": "version:create-00000025"
+    }
+  ],
+  "roots": [
+    {
+      "evidence": [
+        {
+          "detail": "named when the fence was installed",
+          "event_seq": 100,
+          "signal": "operator.named_root",
+          "strength": "hard"
+        }
+      ],
+      "named_at_seq": 100,
+      "named_by": "operator",
+      "ref": "task:task-507a9a8b-000001"
+    }
+  ],
+  "run_id": "run_sim",
+  "schema_version": 1,
+  "signature": {
+    "algorithm": "Ed25519",
+    "key_id": "rb-run-key",
+    "public_key": "3D4zBRy+wJLkfEv+6goj4b5orMaGohGkrpXK/wTjjL4=",
+    "value": "A7l5TrFSWZldfYp43lMLmktsX8kEOT5BgHcQchpRBXyVLL61yornjnGUHW3oAcEm5ge3ys6+Ei0zpOZhakR9BQ=="
+  },
+  "soundness": {
+    "class": "commission",
+    "r5_added_roots": [],
+    "r5_fired": false,
+    "r5_rounds": 0
+  },
+  "stopwatch": {
+    "contain_seconds": 129.0,
+    "fenced": {
+      "seq": 100,
+      "ts": "2026-11-27T09:02:09.000Z"
+    },
+    "identified": {
+      "seq": 100,
+      "ts": "2026-11-27T09:02:09.000Z"
+    },
+    "identify_seconds": 129.0,
+    "onset": {
+      "seq": 1,
+      "ts": "2026-11-27T09:00:00.000Z"
+    },
+    "repair_seconds": 0.0,
+    "repaired": {
+      "seq": 204,
+      "ts": "2026-11-27T09:02:09.000Z"
+    },
+    "verified": {
+      "seq": 206,
+      "ts": "2026-11-27T09:02:09.000Z"
+    }
+  },
+  "tasks": [
+    {
+      "as_of_seq": null,
+      "config_version": "unversioned",
+      "disposition": "cancelled",
+      "epoch": 1,
+      "model_id": null,
+      "prompt_hash": null,
+      "redo_task": null,
+      "ref": "task:task-507a9a8b-000001",
+      "role": "vendor_master"
+    },
+    {
+      "as_of_seq": 15,
+      "config_version": "unversioned",
+      "disposition": "redone",
+      "epoch": 1,
+      "model_id": null,
+      "prompt_hash": null,
+      "redo_task": "task:task-507a9a8b-000011",
+      "ref": "task:task-507a9a8b-000002",
+      "role": "payments"
+    },
+    {
+      "as_of_seq": 26,
+      "config_version": "unversioned",
+      "disposition": "redone",
+      "epoch": 1,
+      "model_id": null,
+      "prompt_hash": null,
+      "redo_task": "task:task-507a9a8b-000012",
+      "ref": "task:task-507a9a8b-000003",
+      "role": "reconciler"
+    },
+    {
+      "as_of_seq": 37,
+      "config_version": "unversioned",
+      "disposition": "redone",
+      "epoch": 1,
+      "model_id": null,
+      "prompt_hash": null,
+      "redo_task": "task:task-507a9a8b-000013",
+      "ref": "task:task-507a9a8b-000004",
+      "role": "payments"
+    },
+    {
+      "as_of_seq": 48,
+      "config_version": "unversioned",
+      "disposition": "redone",
+      "epoch": 1,
+      "model_id": null,
+      "prompt_hash": null,
+      "redo_task": "task:task-507a9a8b-000014",
+      "ref": "task:task-507a9a8b-000005",
+      "role": "reconciler"
+    },
+    {
+      "as_of_seq": 83,
+      "config_version": "unversioned",
+      "disposition": "redone",
+      "epoch": 1,
+      "model_id": null,
+      "prompt_hash": null,
+      "redo_task": "task:task-507a9a8b-000015",
+      "ref": "task:task-507a9a8b-000008",
+      "role": "payments"
+    },
+    {
+      "as_of_seq": 94,
+      "config_version": "unversioned",
+      "disposition": "redone",
+      "epoch": 1,
+      "model_id": null,
+      "prompt_hash": null,
+      "redo_task": "task:task-507a9a8b-000016",
+      "ref": "task:task-507a9a8b-000009",
+      "role": "reconciler"
+    }
+  ],
+  "twin": {
+    "agreeing_record_keys": 24,
+    "comparison": "exact",
+    "differences": [],
+    "differing_record_keys": 0,
+    "tolerance": null,
+    "twin_run_id": "sim-twin"
+  },
+  "unmediated_channels": [
+    {
+      "assumption": "A1",
+      "channel": "human copy of a report into a spreadsheet",
+      "component": "operator",
+      "note": "Out of scope by construction. Listed so a reader can judge the boundary.",
+      "observed": false
+    }
+  ],
+  "witness_checkpoints": [
+    {
+      "checkpoint_id": "cp_0002",
+      "gateway_id": "rb-gw-sim-1",
+      "head_hash": "f34703d70e637eda571a15b37351cc8d8c56ce96dcccee018ec2ba0cdd68f712",
+      "observed_at": "2026-11-27T09:02:09.000Z",
+      "seq": 206,
+      "signature": "21GsAmbxG5jTfMyUXS83hhcNMc8d84ffCXELPDBa0UQXs7p6PZ87VC26TAq4MJGln/4FwA3tDg6g0nMByYPvAA==",
+      "witness_public_key": "md0BLO2BJSw+l2qsRsJm3Xs9NEC+fQ2cJY9RfVGOz9o="
+    }
+  ]
+}

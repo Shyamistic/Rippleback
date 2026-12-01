@@ -1,0 +1,58 @@
+{
+  "bundle_id": "bnd_rollback-vendor-master",
+  "checked_at": "2026-12-01T14:35:27.283978Z",
+  "checks": [
+    {
+      "detail": "206 events, head matches 1 checkpoints",
+      "id": 1,
+      "name": "chain",
+      "result": "pass"
+    },
+    {
+      "detail": "receipt signature verifies under the supplied key",
+      "id": 2,
+      "name": "signature",
+      "result": "pass"
+    },
+    {
+      "detail": "closure matches 17 members",
+      "id": 3,
+      "name": "closure",
+      "result": "pass"
+    },
+    {
+      "detail": "17 clean leaves unchanged",
+      "id": 4,
+      "name": "clean_set",
+      "result": "pass"
+    },
+    {
+      "detail": "all 17 damage members accounted for",
+      "id": 5,
+      "name": "accounting",
+      "result": "pass"
+    },
+    {
+      "detail": "statement reconciles 4 entries",
+      "id": 6,
+      "name": "bank",
+      "result": "pass"
+    },
+    {
+      "detail": "5 invariants pass",
+      "id": 7,
+      "name": "invariants",
+      "result": "pass"
+    },
+    {
+      "detail": "twin comparison has 0 differences",
+      "id": 8,
+      "name": "twin",
+      "result": "pass"
+    }
+  ],
+  "schema_version": 1,
+  "verdict": "pass",
+  "verifier_version": "0.1.0",
+  "warnings": []
+}
