@@ -135,7 +135,7 @@ def phase_a(stack: Stack, invoices: int, minutes: float, lane_prompts: int) -> d
     def sealed_lane(index: int) -> None:
         lane = Lane(stack, tokens)
         first = LANE_FIRST[index - 1]
-        gap = seconds / lane_prompts
+        gap = seconds * 0.9 / lane_prompts
         try:
             orchestrator = lane.worker("orchestrator", f"orchestrator-{index}")
             for n in range(first, first + lane_prompts):
