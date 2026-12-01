@@ -1,0 +1,14 @@
+# Development overlay: publish the ops MCP endpoint on the host loopback, so the demo driver
+# (deploy/demo_driver.py) and the MCP Inspector can reach it from the host. Docker cannot publish a
+# port of a container that sits on internal networks only, so the ops service also joins `host_net`,
+# a plain bridge. This is for a developer's machine; the production overlay publishes only Caddy.
+#
+#   docker compose -p rb-r5b -f deploy/compose.yaml -f deploy/compose.hostports.yaml \
+#       -f deploy/compose.opsport.yaml up -d
+networks:
+  host_net: {}
+services:
+  ops:
+    networks: [ops_net, host_net]
+    ports:
+      - "127.0.0.1:${RB_OPS_HOST_PORT:-18594}:8000"
