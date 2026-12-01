@@ -2,31 +2,37 @@
 
 X12 checked 9 hand-built logs. X12b replaces that with a generator that enumerates every
 well-formed log up to a stated bound, an oracle that enumerates the black-box behaviours of each
-log, and a comparison of the closure against that oracle. Results are in `paper/results/e4x.json`.
+log, and a comparison of the closure against that oracle. Results are in `paper/results/e4x.json` (revision 2 until the S5 re-run writes it again).
 
-## Result
-
-**Soundness holds on every log checked. Minimality does not: the closure over-taints in one
-situation (finding F1, below), on 2,008 / 72,162 / 102,284 (log, root) pairs at the three bounds.**
-No engine versus rb-verify disagreement, no malformed log, no disagreement with the third
-(reference) implementation.
-
-| Bound | Events per log | Logs | (log, root) pairs | Behaviours checked | Closure members checked | CPU time |
-|---|---|---|---|---|---|---|
-| S3 (wide) | 3 | 95,219 | 458,660 | 177,148,945 | 853,827 | 0.8 h |
-| S4 | 4 | 2,129,336 | 12,418,855 | 653,047,115 | 24,970,235 | 6.1 h |
-| S5 (longest) | 5 | 3,585,078 | 19,647,938 | 2,042,699,381 | 43,424,355 | 12.5 h |
-
-The largest bound reached is S5: five events, two tasks, one record, one table, one field, one
-document, one configuration, one predicate read per log. Machine: AMD Ryzen 7 7735HS, 16 logical
-CPUs, Windows 11, Python 3.13, 14 worker processes. Wall time was about 71 minutes (S3 7.6 min,
-S4 11.3 min counted, S5 59.2 min). The machine was shared with other agents, and the S4 run
-lost its first session to a crashed worker pool and was resumed, so S4's wall time undercounts;
-CPU time is the reliable figure. Bounds S3 to S5 do not nest: S3 is wide (three tasks, two
-records, two tables, two fields, two documents, two configurations, `get_many`, third-party
-results over up to two objects) and S4 and S5 are deeper and narrower. The exact caps are in
-`paper/e4x/bounds.py` and in the JSON.
-
+## Result (closure revision 2.2, V03, 30 Nov 2026)
+Revision 2.2 (decision D00-58) adopts the refinement that finding F1 suggested. On bounds S3 and
+S4, re-run with `--strict` against the engine, rb-verify and `refclosure.py` all at revision 2.2:
+**0 soundness violations, 0 minimality gaps, 0 engine/rb-verify disagreements, 0 reference-closure
+disagreements, 0 malformed logs.** S5 has not been re-run under revision 2.2 and is pending; its
+revision 2 figures (X12b) are in the table below for comparison only.
+| Bound | Events | Logs | (log, root) pairs | Behaviours | Members, rev 2.2 | Members, rev 2 (X12b) | Gaps, rev 2.2 | Gaps, rev 2 | CPU | Wall |
+|---|---|---|---|---|---|---|---|---|---|---|
+| S3 (wide) | 3 | 95,219 | 458,660 | 177,148,945 | 850,321 | 853,827 | 0 | 2,008 | 0.86 h | 9.0 min (last 3 units, see below) |
+| S4 | 4 | 2,129,336 | 12,418,855 | 653,047,115 | 24,844,016 | 24,970,235 | 0 | 72,162 | 8.34 h | 64.3 min |
+| S5 (longest) | 5 | 3,585,078 | 19,647,938 | 2,042,699,381 | pending re-run | 43,424,355 | pending | 102,284 | pending | pending |
+Revision 2 over-taints 3,318 (S3) and 115,429 (S4) pairs that revision 2.2 does not; the
+`revision_2` ablation (rule off) counts them, the smallest has 2 events, and none is unsound.
+Revision 2.2 removes members only: 3,506 at S3 and 126,219 at S4. Both runs used 8 worker
+processes at below-normal priority on a shared machine. The first S3/S4 process was killed
+during S3 (1,450 of 1,453 units saved); the S3 wall time shown covers only the 3 units run after
+the restart, so CPU time (3,079 s for S3, 30,036 s for S4) is the reliable figure. Logs, pairs and
+behaviours equal X12b's because the enumeration and oracle did not change; only the closure under
+test did. Omission-unsound pairs at S4 are 114,672 (114,666 under revision 2), since a smaller
+closure leaves a few more omission cases outside it.
+S5 re-run, pending (about 71 minutes on all cores; the orchestrator runs it when the machine is
+idle): `.venv\Scripts\python.exe paper\e4x\checker.py --full --strict --write --workers 14` in the
+V03 worktree (or after copying `runs\e4x\S3` and `runs\e4x\S4` into the checkout that runs it). S3
+and S4 resume from their saved units in seconds, S5 runs, and `--write` regenerates
+`paper/results/e4x.json`, which until then still holds the revision 2 run of X12b.
+Machine: AMD Ryzen 7 7735HS, Windows 11, Python 3.13. Bounds S3 to S5 do not nest: S3 is wide
+(three tasks, two records, two tables, two fields, two documents, two configurations, `get_many`,
+third-party results over up to two objects) and S4 and S5 are deeper and narrower. The exact caps
+are in `paper/e4x/bounds.py` and in the JSON.
 ## What is enumerated
 
 * **Logs.** Every sequence of tool calls the bound allows: task_start (optional per task),
@@ -67,30 +73,26 @@ results over up to two objects) and S4 and S5 are deeper and narrower. The exact
   member by member including rule, source, sequence number, fault-only and refinement. A third,
   flag-driven implementation (`refclosure.py`) must equal the engine with all rules on.
 
-## Finding F1: minimality fails when a clean tombstone supersedes the tainted row
-
+## Finding F1, resolved in revision 2.2
 Minimal log (2 events, root `version:v1`, seeded, op `create` in the version table):
-
 1. T0 deletes the record (tombstone `v2`, base `v1`). T0 has no tainted input.
 2. T1 runs a predicate read on the same table, result empty.
-
-The closure contains `task:T1`: `v2` joins by the base-version edge, and R4(b) taints every later
-predicate read of a table that holds a tainted create or delete. But T0's delete happens in both
-runs, whatever `v1` was, so the row is gone in both and T1's result is empty in both. No behaviour
-changes T1's input, so T1 has no witness and the closure is not the smallest sound set at the
-granularity of the view (write operations and positions are in the view). It is over-taint, not unsoundness: the refinement below is sound on every pair.
-
-Candidate refinement (`refclosure.py`, flag `r4_clean_delete`, not in the engine): a version is not
-an R4(b) witness for a predicate read if a tombstone of the same key, written by a task with no
-tainted input and not itself a root, lies at or after the version and before the read. It is
-sound and minimal on all 458,660 + 12,418,855 + 19,647,938 pairs (0 unsound, 0 without
-witness) and differs from revision 2 on 3,318 + 115,429 + 206,229 of them. Nothing in
-`rippleback/closure` or `contracts/` was changed; whether to adopt it is the owner's call.
-
-`make check` treats F1 as a registered finding: it fails on any soundness violation,
-malformed log, disagreement, or minimality gap the refinement does not exactly explain. Use
-`--strict` to fail on F1 too.
-
+Revision 2 put `task:T1` in the closure: `v2` joins by the base-version edge, and R4(b) taints
+every later predicate read of a table that holds a tainted create or delete. But T0's delete
+happens in both runs, whatever `v1` was, so the row is gone in both and T1's result is empty in
+both. No behaviour changes T1's input, so T1 had no witness and the closure was not the smallest
+sound set at the granularity of the view (write operations and positions are in the view). It was
+over-taint, not unsoundness.
+Revision 2.2 (`contracts/closure_spec.md` R4(b), decision D00-58) ignores a witness version when an
+epoch-0 tombstone of the same key lies at or after it and before the read, its write event is not
+tainted and its version is not a root. This is the rule the X12b run called `r4_clean_delete`; it
+was exact on all 458,660 + 12,418,855 + 19,647,938 pairs of X12b, and the V03 re-run of S3 and S4
+reproduces that with the engine and rb-verify implementing it (S5 pending). The vectors `X19` (the
+2-event log, T1 out), `X20` (a tainted tombstone, T1 stays in) and `X21` (a tombstone of another
+key, or after the query, does not supersede) pin it, and `tests/e4x` runs them through the oracle.
+Tombstones written in a repair epoch never supersede; the bounded check has no repair epochs, so
+that choice is outside what was checked and errs towards keeping a member.
+`make check` now runs the quick bound with `--strict`, and any minimality gap fails the run.
 ## Other results
 
 * **Revision-1 ablation, found by the generator, not planted.** Each rule off, pairs where the

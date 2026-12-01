@@ -1022,3 +1022,25 @@ Limits: shared world, so after one judge repairs it the next must call `reset_de
 `reconciler-reporter` alone leaves INV_PAYEE_MATCHES_APPROVAL failing and `verify_receipt` says so; receipt
 times are the simulation clock; matcher and approver are not agents of the repair world (plain not_found).
 Not R5a: the real gateway, `submit_task`, red-team tools, alerts from the real monitor.
+
+## V03 - closure revision 2.2 (finding F1)
+R4(b) now ignores a witness version that a clean tombstone supersedes before the query
+(`contracts/closure_spec.md`, CHANGELOG revision 2.2, D00-58, vectors X19 to X21). Implemented in
+the engine (`rippleback/closure/engine.py`), rb-verify (`verify/rb_verify/closure.py`, written from
+the contract text) and `paper/e4x/refclosure.py` (flag `r4_clean_delete`, now on). One run applied it
+to the engine and the verifier, so they are not independent in the sense the paper claims; the
+independent check is the E4-X oracle (see `docs/AI_USE_LOG.md`).
+Engine design: a version is staged for R4(b) over the reads between it and the first clean
+epoch-0 tombstone of its key (`_witness_end`). When a tombstone's write event becomes tainted, the
+versions it bounded are staged again over the longer range (`retombed` queue). Coverage pointers
+are per (table, mode, range end). Attribution of an R4 cause excludes superseded versions
+(`_TaintedVersionIndex`: unbounded versions by prefix minimum, bounded ones by a scan).
+`inputs_touching` stays the strategy.md candidate form (readers before supersession), because
+cleanliness of a tombstone depends on C; `test_inputs_touching_agrees_with_the_staged_lookups` now
+allows a listed reader that a same-key tombstone supersedes (X19), and nothing else.
+E4-X: `--strict` fails on any minimality gap; S3 and S4 re-run at revision 2.2 with 0 soundness
+violations, 0 minimality gaps, 0 disagreements. S5 is pending (command in `paper/e4x/SUMMARY.md`).
+Open: the fence predicate in `rippleback/contain/taint.py` still implements revision 2 R4(b), so it
+refuses a few reads that revision 2.2 leaves clean (over-refusal only, safe); it needs the same
+refinement in a later run. `paper/theory` is unchanged and states revision 2 (minimality proof, R4
+phantom case, closure definition).
