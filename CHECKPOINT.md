@@ -1,7 +1,7 @@
 # Rippleback: SEED checkpoint, 2 Dec 2026
 
-Team Ship of Theseus (Shyam Sharma, Agnibha Paul), sub-theme The Kill Switch. State of this branch, built on main `bf1ff3b`,
-on 1 Dec 2026. Every number below names its source; "simulation" means the real engine code on a
+Team Ship of Theseus (Shyam Sharma, Agnibha Paul), sub-theme The Kill Switch. State of main
+on 1 Dec 2026, about 23:45 IST. Every number below names its source; "simulation" means the real engine code on a
 simulated world with scripted agents, not the real gateway, a database, containers or a model.
 
 **Rippleback** is a gateway that records what every agent in a network read and changed, so that when
@@ -58,8 +58,10 @@ red-team tools, strategy comparison on forks. What is real and what is not, tool
 | 16 of 16 checks, both eras | The full loop on the public URL by R5a | `reports\R5a.md` |
 
 Not claimed: detection speed, false-alarm rate, containment time and healthy-work retention on the real
-stack have not been measured. The abstract's targets for them stay targets. A language model has never
-run in the system.
+stack have not been measured. The abstract's targets for them stay targets. A language model has run in
+the system only once, in a smoke test in one process: Amazon Nova 2 Lite planned 5 sealed prompts
+through the LLM proxy, all 5 as expected after the plan check was adjusted on those same prompts (4 of 5
+failed before the change), for about US$0.04 (`NOTES.md`, W16). A check on fresh prompts is pending.
 
 ## What comes next
 
@@ -67,7 +69,7 @@ run in the system.
 |---|---|---|
 | Merge the real-stack parts in progress (R2a: PostgreSQL ledger, agent containers; R2s: store restore, repair role) | The gateway's ledger and the repair path are in memory today | this week |
 | R2b: monitor in the gateway, repair on the real stack, `make cp3`, detection of three fault families, executed agent-only and full-rollback baselines | The core proof has never run end to end | before the 6 Dec freeze if it lands; otherwise the endpoint stays a simulation |
-| A live model smoke test (Amazon Nova 2 Lite through the proxy, scripted fallback) | No model has run in the system | when Bedrock access and a key exist |
+| The model on 15 fresh sealed prompts, scored on the end state, and the eight agents in containers on the real stack | The model has only run a 5-prompt smoke test it was tuned on | 2 Dec |
 | R5b: the other 9 tools and the real versions of the 20; sessions in Claude and ChatGPT | Judges can submit tasks and inject faults | after R2a and R2b |
 | Held-out fault families by Agnibha | The abstract's independent fault author | by the dress rehearsal |
 
