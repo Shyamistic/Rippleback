@@ -1,6 +1,6 @@
 # Rippleback: SEED checkpoint, 2 Dec 2026
 
-Team Ship of Theseus (Shyam Sharma, Agnibha Paul), sub-theme The Kill Switch. State of main `3432085`
+Team Ship of Theseus (Shyam Sharma, Agnibha Paul), sub-theme The Kill Switch. State of this branch, built on main `bf1ff3b`,
 on 1 Dec 2026. Every number below names its source; "simulation" means the real engine code on a
 simulated world with scripted agents, not the real gateway, a database, containers or a model.
 
@@ -12,11 +12,12 @@ and produce a receipt a separate program checks.
 
 - **The engines, tested.** The damage-set engine, the fence, the repair planner and executor, the signed
   receipt, and `rb-verify`, a separate verifier that does not import our code. `make check` passes:
-  **866 passed, 30 skipped** (29 need PostgreSQL, 1 is an opt-in latency test), ruff and `mypy --strict`
+  **901 passed, 30 skipped** (29 need PostgreSQL, 1 is an opt-in latency test), ruff and `mypy --strict`
   clean (`.\make.ps1 check`, 1 Dec).
 - **The gateway, store, ledger, monitor, effect outbox, LLM proxy and fault harness**, each with its
-  own tests (gateway 144, store 42, ledger 11, monitor 60, effects 37, llmproxy 61, harness 122;
+  own tests (gateway 144, store 42, ledger 11, monitor 60, effects 37, llmproxy 76, agents 22, harness 122;
   `pytest tests\<folder> --collect-only`). They are not yet joined into one running stack.
+- **An eight-agent network** (orchestrator, inbox, vendor-master, matcher, approver, payments, reconciler, reporter) with a sealed-prompt consumer and three modes (scripted, l1, l2), tested in one process against the real gateway with a fake model.
 - **A public MCP endpoint** that runs the Kill Switch loop on the simulation.
 
 ## What is live on the endpoint
@@ -51,7 +52,8 @@ red-team tools, strategy comparison on forks. What is real and what is not, tool
 | +3.2 ms median, +4.0 ms p95 per read through the gateway | Added latency, loopback, in-memory ledger, no containers, Windows, 1,000 calls per path | `RB_LATENCY_TEST=1 pytest tests\gateway\test_gateway_latency.py -s`, run 1 Dec |
 | 6 hold windows, observed = predicted | Tainted payouts released at each window equal the count of delays above it, inside the 95% interval; delays drawn from an exponential, not measured | `python -m rippleback.repair.hold_sweep --n 200 --seed 1`, run 1 Dec; `reports\R3a.md` |
 | 16 fault families, 1,600 episodes in 106 s, repair recall 1.000 | Simulation, **given the true root**. This is not detection | `reports\W17.md` |
-| 11 of 11, 61 tests | LLM proxy: no provider key reachable from an agent container, cap 0 refuses, byte-identical cache; fake provider only | `reports\R3a.md` |
+| 11 of 11 Docker checks, 61 proxy tests at the time | LLM proxy: no provider key reachable from an agent container, cap 0 refuses, byte-identical cache; fake provider only | `reports\R3a.md` |
+| 18 of 20 prompts `done`, 2 `cannot_do`; 24 invoices through six agents, 0 failed tasks, 5 of 5 invariants | The eight-agent network on the real gateway in one process, fake provider (not a model) | `NOTES.md` (W16), `tests/agents` |
 | 20 tools, 3 client modes, 2 SDK generations | `tools/list` through the Inspector CLI (default, legacy, modern) and Python SDK 2.3.0 and 1.30.0 on the public URL | [docs/CONNECT.md](docs/CONNECT.md), run 1 Dec |
 | 16 of 16 checks, both eras | The full loop on the public URL by R5a | `reports\R5a.md` |
 
@@ -65,8 +67,8 @@ run in the system.
 |---|---|---|
 | Merge the real-stack parts in progress (R2a: PostgreSQL ledger, agent containers; R2s: store restore, repair role) | The gateway's ledger and the repair path are in memory today | this week |
 | R2b: monitor in the gateway, repair on the real stack, `make cp3`, detection of three fault families, executed agent-only and full-rollback baselines | The core proof has never run end to end | before the 6 Dec freeze if it lands; otherwise the endpoint stays a simulation |
-| R3b: eight agents, sealed prompts, language-model mode with a scripted fallback | The abstract's eight-agent network | with R2b |
-| R5b: the other 9 tools and the real versions of the 20; sessions in Claude and ChatGPT | Judges can submit tasks and inject faults | after R2b and R3b |
+| A live model smoke test (Amazon Nova 2 Lite through the proxy, scripted fallback) | No model has run in the system | when Bedrock access and a key exist |
+| R5b: the other 9 tools and the real versions of the 20; sessions in Claude and ChatGPT | Judges can submit tasks and inject faults | after R2a and R2b |
 | Held-out fault families by Agnibha | The abstract's independent fault author | by the dress rehearsal |
 
 ## Dates

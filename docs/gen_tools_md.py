@@ -64,8 +64,9 @@ MISSING: Final[dict[str, tuple[str, str]]] = {
         "R2b, then R5b",
     ),
     "submit_task": (
-        "The eight-agent network, the sealed-prompt consumer and task tokens on the real stack.",
-        "R3b, then R5b",
+        "A control-API route from the ops server to the sealed-prompt consumer and a real stack "
+        "with task tokens. The eight-agent network exists (R3b) but runs only in tests.",
+        "R2a, then R5b",
     ),
     "list_fault_library": (
         "A control-API route over harness/faults. The 16 simulated fault families exist in the "

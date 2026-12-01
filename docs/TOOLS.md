@@ -45,7 +45,7 @@ No tool runs on the real gateway, a database, a container network, the real moni
 | `compare_repair_strategies` | Executed B1 and B2 repairs on forked copies of one incident. Only the one-sided comparison exists today, as rollback_agent with mode agent_only. | R2b, then R5b |
 | `get_boundary_events` | The real gateway's bypass events. The gateway adapter (RB_OPS_BACKEND=gateway) has code for it; that adapter has never been deployed. | R2b, then R5b |
 | `list_fault_library` | A control-API route over harness/faults. The 16 simulated fault families exist in the harness; the ops server cannot reach them yet. | R5b |
-| `submit_task` | The eight-agent network, the sealed-prompt consumer and task tokens on the real stack. | R3b, then R5b |
+| `submit_task` | A control-API route from the ops server to the sealed-prompt consumer and a real stack with task tokens. The eight-agent network exists (R3b) but runs only in tests. | R2a, then R5b |
 | `upload_document` | A control-API route to the intake on the real stack. | R5b |
 | `send_inbound_email` | A control-API route to the inbox agent on the real stack. | R5b |
 | `set_agent_config` | A real gateway with agents behind it. The gateway adapter has code for it; that adapter has never been deployed. | R2b, then R5b |
