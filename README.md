@@ -16,7 +16,7 @@ Switch, with the research paper aimed at ICML 2027.
 
 ## State
 
-Built and tested (677 tests pass, 30 skipped because they need PostgreSQL): the gateway with task tokens, capture and the control API; the
+Built and tested (765 tests pass, 30 skipped because they need PostgreSQL): the gateway with task tokens, capture and the control API; the
 store (memory and PostgreSQL) and the hash-chained ledger; the closure engine (damage sets),
 containment and the fence; the monitor, the repair engine, the signed receipt and the independent
 verifier `rb-verify`; the fault harness and two baselines; the stateless ops MCP server on `/mcp`.
