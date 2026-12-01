@@ -2,9 +2,10 @@
 
 The MCP server, the agent HTTP endpoints, the control API and sim mode all go through
 `GatewayCore`. It owns the task registry, the tokens, the commit lock and the ledger append. The
-per-call path is in pipeline.py. Containment (W07, `rippleback.contain`) runs first in the policy
-chain and logs fence growth from the after-append hook; it takes `commit_lock` to install a
-fence. The monitor (W14) plugs in as the `policy` hook.
+per-call path is in pipeline.py. The repair-role check (D00-59) is the first hook of the policy
+chain. Containment (W07, `rippleback.contain`) is the second; it logs fence growth from the
+after-append hook and takes `commit_lock` to install a fence. The monitor (W14) plugs in as the
+`policy` hook.
 
 The gateway fails closed: once the ledger refuses an append, no further call is served, because a
 result the log does not record would break assumption A1.
@@ -43,6 +44,7 @@ from .policy import (
     refusal_code,
 )
 from .registry import ToolRegistry
+from .repair_role import RepairRolePolicy
 from .sources import Clock, IdSource, rfc3339
 from .tasks import BypassLimiter, LatencyWindow, TaskRecord, TaskRegistry
 from .tokens import MAX_LIFETIME_SECONDS, AgentIdentity, IssuedToken, TokenService
@@ -129,7 +131,9 @@ class GatewayCore:
         self.ledger, self.documents = ledger, documents
         self.commit_lock = anyio.Lock()
         self.containment = Containment(self)
-        self.policy: PolicyHook = PolicyChain([self.containment.policy, policy or AllowAll()])
+        self.policy: PolicyHook = PolicyChain(
+            [RepairRolePolicy(), self.containment.policy, policy or AllowAll()]
+        )
         self.tasks = TaskRegistry(ids)
         self.intake = SealedIntake()
         self.approvals = Approvals(self)
