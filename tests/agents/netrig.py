@@ -16,7 +16,7 @@ import hashlib
 import json
 from collections.abc import AsyncIterator, Mapping
 from contextlib import AsyncExitStack, asynccontextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 import httpx2
@@ -220,6 +220,7 @@ async def network_rig(
     provider: FakeProvider | None = None,
     cap_minor: int = 100,
     use_proxy: bool = True,
+    proxy_settings: ProxyConfig | None = None,
 ) -> AsyncIterator[Rig]:
     workload = generate(SEED, invoices=invoices, vendors=8, shared_reference_fanout=4)
     store = Store()
@@ -248,12 +249,15 @@ async def network_rig(
                 transport_factory=lambda config: httpx2.ASGITransport(app=apps[config.name]),
             )
             gateway_port = await stack.enter_async_context(_serve(gateway.asgi, lifespan="on"))
-            proxy_config = ProxyConfig(
-                provider="fake",
-                spend_cap_minor=cap_minor,
-                gateway_id=GATEWAY_ID,
-                token_public_key=public_key_b64(SIGNING_KEY),
-                admin_token=ADMIN,
+            wiring = {
+                "gateway_id": GATEWAY_ID,
+                "token_public_key": public_key_b64(SIGNING_KEY),
+                "admin_token": ADMIN,
+            }
+            proxy_config = (
+                replace(proxy_settings, **wiring)
+                if proxy_settings is not None
+                else ProxyConfig(provider="fake", spend_cap_minor=cap_minor, **wiring)
             )
             proxy_app, proxy = build_proxy(proxy_config, provider or FakeProvider())
             proxy_port = await stack.enter_async_context(_serve(proxy_app))

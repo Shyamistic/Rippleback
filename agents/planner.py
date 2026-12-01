@@ -148,7 +148,7 @@ PLAN_TOOL: Final = {
                             "op": {"type": "string"},
                             "args": {"type": "object"},
                         },
-                        "required": ["op", "args"],
+                        "required": ["agent", "op", "args"],
                     },
                 }
             },
@@ -174,7 +174,9 @@ def planning_system_prompt() -> str:
     return (
         f"You are the orchestrator of a finance team's agent network (prompt {PROMPT_VERSION}). "
         "Turn the request into a short plan by calling submit_plan, or call cannot_do when the "
-        "request needs something the team cannot do. The team offers exactly these operations:\n"
+        "request needs something the team cannot do. The team offers exactly these "
+        "operations, each written agent.operation(arguments); in a step put the agent and the "
+        "operation in separate fields and give the arguments by their plain names:\n"
         f"{describe_catalogue()}\n"
         "Rules: use only these operations. To pay or process an invoice use process_invoice. Use "
         "only invoice numbers, vendor ids, names and account numbers that the request states; "

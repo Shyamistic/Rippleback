@@ -146,15 +146,28 @@ class Step:
         return {"agent": self.agent, "op": self.op, "args": dict(self.args)}
 
 
+def _split_name(agent: object, op: object) -> tuple[object, object]:
+    """Accept the ways a model copies the catalogue text: `op: "reporter.invoice_status"` with no
+    agent, or a prefix in front of it (`finance_team.process_invoice`)."""
+    if isinstance(op, str) and "." in op:
+        parts = op.split(".")
+        tail = parts[-1]
+        if tail == MACRO or (parts[-2], tail) in OPS:
+            return (None if tail == MACRO else parts[-2]), tail
+    return agent, op
+
+
 def check_step(raw: object) -> Step:
     if not isinstance(raw, dict):
         raise PlanError("a plan step is not an object")
-    agent, op, args = raw.get("agent"), raw.get("op"), raw.get("args", {})
+    agent, op = _split_name(raw.get("agent"), raw.get("op"))
+    args = raw.get("args", {})
     spec = OPS.get((str(agent), str(op)))
     if spec is None:
         raise PlanError(f"no agent offers {agent}.{op}")
     if not isinstance(args, dict):
         raise PlanError(f"{agent}.{op}: the arguments are not an object")
+    args = {str(name).rstrip("?"): value for name, value in args.items()}
     clean: dict[str, str] = {}
     for name, arg in spec.args.items():
         value = args.get(name)
@@ -177,11 +190,8 @@ def check_plan(raw_steps: object) -> list[Step]:
         raise PlanError("the plan has no steps")
     steps: list[Step] = []
     for raw in raw_steps:
-        if (
-            isinstance(raw, dict)
-            and raw.get("op") == MACRO
-            and raw.get("agent") in (None, "orchestrator")
-        ):
+        _, op = _split_name(raw.get("agent"), raw.get("op")) if isinstance(raw, dict) else (0, 0)
+        if isinstance(raw, dict) and op == MACRO:
             args = raw.get("args", {})
             invoice = args.get("invoice") if isinstance(args, dict) else None
             if not isinstance(invoice, str) or not INVOICE_REF.match(invoice.strip()):
@@ -199,7 +209,9 @@ def describe_catalogue() -> str:
     lines = []
     for op in OPS.values():
         args = ", ".join(
-            f"{name}{'' if arg.required else '?'}" + (f" ({arg.note})" if arg.note else "")
+            name
+            + (" (optional)" if not arg.required else "")
+            + (f": {arg.note}" if arg.note else "")
             for name, arg in op.args.items()
         )
         lines.append(f"- {op.agent}.{op.name}({args}): {op.summary}")

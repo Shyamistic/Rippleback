@@ -19,7 +19,8 @@ the checks need, and skips the services that take long to build (gateway, store,
 gateway is then checked from the merged compose configuration, not its running environment.
 
 It prints one line per check and exits 1 if any fails. Nothing here calls a paid API. Settings come
-from the environment with the defaults of run R3a (project rb-r3a, ports 18530-18539).
+from the environment with the defaults of run R3a (project rb-r3a, ports 18530-18539);
+RB_CHECK_PROJECT and RB_CHECK_PORT_BASE change them.
 """
 
 from __future__ import annotations
@@ -40,6 +41,7 @@ from rippleback.llmproxy import public_key_b64
 
 ROOT = Path(__file__).resolve().parents[1]
 PROJECT = os.environ.get("RB_CHECK_PROJECT", "rb-r3a")
+PORT_BASE = int(os.environ.get("RB_CHECK_PORT_BASE", "18530"))
 PREFIX = PROJECT
 FILES = ["-f", "deploy/compose.yaml", "-f", "deploy/compose.llmproxy.yaml"]
 BEDROCK_HOST = "bedrock-runtime.us-east-1.amazonaws.com"
@@ -76,11 +78,11 @@ def stack_env(secret: str, public: str, cap: str, admin: str) -> dict[str, str]:
         {
             "RB_CONTAINER_PREFIX": PREFIX,
             "RB_PG_PASSWORD": secrets.token_hex(8),
-            "RB_GATEWAY_PORT": "18531",
-            "RB_BANK_PORT": "18532",
-            "RB_MAILPIT_SMTP_PORT": "18533",
-            "RB_MAILPIT_API_PORT": "18534",
-            "RB_LLMPROXY_PORT": "18530",
+            "RB_GATEWAY_PORT": str(PORT_BASE + 1),
+            "RB_BANK_PORT": str(PORT_BASE + 2),
+            "RB_MAILPIT_SMTP_PORT": str(PORT_BASE + 3),
+            "RB_MAILPIT_API_PORT": str(PORT_BASE + 4),
+            "RB_LLMPROXY_PORT": str(PORT_BASE + 0),
             "RB_LLM_API_KEY": secret,
             "RB_LLM_PROVIDER": "bedrock",
             "RB_GLOBAL_LLM_SPEND_CAP": cap,

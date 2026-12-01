@@ -36,6 +36,31 @@ def test_a_plan_with_an_unknown_agent_operation_or_argument_is_refused() -> None
         check_plan([])
 
 
+def test_an_operation_written_as_agent_dot_op_is_accepted() -> None:
+    steps = check_plan([{"op": "reporter.invoice_status", "args": {"invoice": "INV000004"}}])
+    assert [(s.agent, s.op) for s in steps] == [("reporter", "invoice_status")]
+    steps = check_plan([{"agent": "reporter", "op": "reporter.owner_report", "args": {}}])
+    assert [(s.agent, s.op) for s in steps] == [("reporter", "owner_report")]
+
+
+def test_names_as_a_model_copies_them_from_the_catalogue_text_are_cleaned() -> None:
+    steps = check_plan(
+        [
+            {"op": "finance_team.process_invoice", "args": {"invoice": "INV000001"}},
+            {
+                "agent": "vendor-master",
+                "op": "change_bank_account",
+                "args": {
+                    "vendor": "V0003",
+                    "account_number": "99887766554",
+                    "second_source?": "a callback to the contact",
+                },
+            },
+        ]
+    )
+    assert len(steps) == 7 and steps[-1].args["second_source"] == "a callback to the contact"
+
+
 def test_the_invoice_macro_expands_to_the_six_agent_flow_and_the_length_is_limited() -> None:
     steps = check_plan([{"op": "process_invoice", "args": {"invoice": "INV000001"}}])
     assert [(s.agent, s.op) for s in steps] == [
