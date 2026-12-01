@@ -29,6 +29,11 @@ from .outbox import EffectConflictError, EffectError, EffectRecord, Outbox
 
 _STRING = {"type": "string"}
 _INT = {"type": "integer"}
+_MONEY = {
+    "type": "object",
+    "properties": {"amount_minor": _INT, "currency": _STRING},
+    "required": ["amount_minor", "currency"],
+}
 
 
 def _schema(properties: dict[str, Any], required: list[str]) -> dict[str, Any]:
@@ -38,14 +43,17 @@ def _schema(properties: dict[str, Any], required: list[str]) -> dict[str, Any]:
 TOOLS = [
     types.Tool(
         name="bank.payout",
+        description="Pay a vendor account. `amount` is a money object (tools.md section 6); "
+        "the flat `amount_minor` and `currency` form is accepted too.",
         input_schema=_schema(
             {
                 "vendor_account": _STRING,
+                "amount": _MONEY,
                 "amount_minor": _INT,
                 "currency": _STRING,
                 "idempotency_key": _STRING,
             },
-            ["vendor_account", "amount_minor", "currency", "idempotency_key"],
+            ["vendor_account", "idempotency_key"],
         ),
     ),
     types.Tool(
@@ -60,6 +68,16 @@ TOOLS = [
             },
             ["from_account", "to_account", "amount_minor", "currency", "idempotency_key"],
         ),
+    ),
+    types.Tool(
+        name="mail.send",
+        input_schema=_schema(
+            {"to": _STRING, "subject": _STRING, "body": _STRING}, ["to", "subject", "body"]
+        ),
+    ),
+    types.Tool(
+        name="report.publish",
+        input_schema=_schema({"report_id": _STRING, "body": _STRING}, ["report_id", "body"]),
     ),
     types.Tool(
         name="msg.send",
@@ -80,16 +98,20 @@ class EffectsServer:
         outbox: Outbox,
         *,
         pay_hold: timedelta | None = timedelta(seconds=60),
+        mail_hold: timedelta | None = timedelta(seconds=60),
         allowed_hosts: Sequence[str] | None = None,
     ) -> None:
         self.outbox = outbox
         self._pay_hold = pay_hold
+        self._mail_hold = mail_hold
         self._lock = threading.Lock()
         self._by_key: dict[str, str] = {}
         self._n = {"effect": 0, "message": 0, "task": 0}
         self.methods: dict[str, Callable[[Mapping[str, Any]], dict[str, Any]]] = {
             "bank.payout": self._payout,
             "bank.transfer": self._transfer,
+            "mail.send": self._mail,
+            "report.publish": self._report,
             "msg.send": self._msg_send,
             "task.spawn": self._spawn,
         }
@@ -168,17 +190,28 @@ class EffectsServer:
         known = self._by_key.get(key)
         if known is not None:
             return self._answer(self.outbox.get(known), new=False)
-        record = self.outbox.submit_record(
-            kind=kind,
-            payload=payload,
-            idempotency_key=key,
-            effect_class=effect_class,
-            hold_for=hold,
-            effect_id=self._mint("effect"),
-        )
+        minted = self._mint("effect")
+        while True:
+            try:
+                record = self.outbox.submit_record(
+                    kind=kind,
+                    payload=payload,
+                    idempotency_key=key,
+                    effect_class=effect_class,
+                    hold_for=hold,
+                    effect_id=minted,
+                )
+                break
+            except EffectConflictError as error:
+                # A persistent outbox can hold ids from before this process started.
+                if "effect_id" not in str(error):
+                    raise
+                minted = self._mint("effect")
         self._by_key[key] = record.effect_id
+        if record.effect_id != minted:  # the outbox already held this key: a replay
+            return self._answer(record, new=False)
         ref = f"effect:{record.effect_id}"
-        event = {
+        event: dict[str, Any] = {
             "kind": "effect_submit",
             "payload": {
                 "effect": ref,
@@ -189,8 +222,7 @@ class EffectsServer:
                     json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
                 ).hexdigest(),
                 "hold_until": format_timestamp(record.hold_until) if record.hold_until else None,
-                "amount_minor": payload["amount_minor"],
-                "currency": payload["currency"],
+                **{name: payload[name] for name in ("amount_minor", "currency") if name in payload},
             },
         }
         return {**self._answer(record, new=True), "_events": [event], "_effects": [ref]}
@@ -201,15 +233,17 @@ class EffectsServer:
             "effect_id": record.effect_id,
             "effect": f"effect:{record.effect_id}",
             "held": record.held,
+            "external_ref": record.external_ref,
             "hold_until": format_timestamp(record.hold_until) if record.hold_until else None,
             "replayed": not new,
         }
 
     def _payout(self, a: Mapping[str, Any]) -> dict[str, Any]:
+        money = a["amount"] if isinstance(a.get("amount"), Mapping) else a
         payload = {
             "vendor_account": str(a["vendor_account"]),
-            "amount_minor": int(a["amount_minor"]),
-            "currency": str(a["currency"]),
+            "amount_minor": int(money["amount_minor"]),
+            "currency": str(money["currency"]),
         }
         return self._submit(
             "bank.payout", payload, str(a["idempotency_key"]), "irreversible", self._pay_hold
@@ -224,6 +258,17 @@ class EffectsServer:
         }
         return self._submit(
             "bank.transfer", payload, str(a["idempotency_key"]), "compensable", None
+        )
+
+    def _mail(self, a: Mapping[str, Any]) -> dict[str, Any]:
+        payload = {"to": str(a["to"]), "subject": str(a["subject"]), "body": str(a["body"])}
+        digest = hashlib.sha256("\0".join(payload.values()).encode()).hexdigest()[:32]
+        return self._submit("mail.send", payload, f"mail:{digest}", "irreversible", self._mail_hold)
+
+    def _report(self, a: Mapping[str, Any]) -> dict[str, Any]:
+        payload = {"report_id": str(a["report_id"]), "body": str(a["body"])}
+        return self._submit(
+            "report.publish", payload, f"report:{payload['report_id']}", "compensable", None
         )
 
     def _msg_send(self, a: Mapping[str, Any]) -> dict[str, Any]:
