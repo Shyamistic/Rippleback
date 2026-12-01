@@ -16,7 +16,7 @@ Switch, with the research paper aimed at ICML 2027.
 
 ## State
 
-Built and tested (778 tests pass, 30 skipped because they need PostgreSQL): the gateway with task tokens, capture and the control API; the
+Built and tested (866 tests pass, 30 skipped because they need PostgreSQL or are opt-in): the gateway with task tokens, capture and the control API; the
 store (memory and PostgreSQL) and the hash-chained ledger; the closure engine (damage sets),
 containment and the fence; the monitor, the repair engine, the signed receipt and the independent
 verifier `rb-verify`; the fault harness and two baselines; the LLM proxy (spend cap, response
@@ -34,8 +34,13 @@ What runs where, stated plainly:
 - **Not done yet:** the gateway is not wired to PostgreSQL in compose, the monitor is not in the
   gateway's policy chain, repair is not attached to the real stack (agents in containers have no
   redo path), and there are no sealed-prompt tasks, no red-team tools, no agent that calls the LLM
-  proxy yet, and only four
-  fault families. Nothing here has been measured on the real stack. Those are the next runs.
+  proxy yet, and the 16 fault families exist only as simulation injectors. Nothing here has been
+  measured on the real stack. Those are the next runs.
+
+For SEED's 2 Dec checkpoint start at [CHECKPOINT.md](CHECKPOINT.md). To connect an assistant and run
+the Kill Switch loop: [docs/CONNECT.md](docs/CONNECT.md). The rest:
+[tool catalogue](docs/TOOLS.md), [threat model](docs/THREAT_MODEL.md),
+[limits](docs/LIMITS.md), [sample receipt](docs/SAMPLE_RECEIPT.md).
 
 ## Getting started
 
