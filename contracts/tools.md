@@ -303,6 +303,16 @@ manual record edits, root addition during an incident, fence install, extension 
 red team uses this surface for prompt edits and tool registration, which is why its events are
 first-class roots.
 
+### Repair-only tools
+
+`store.restore(key, base_version, source_version?)`, `store.get_many_as_of(versions)` and
+`store.query_as_of(table, predicate, versions)` belong to the repair task: they write or read a
+record as of a named version, which no agent task may do (decision D00-59). The gateway refuses them
+with `RB_DENIED` unless the calling task's token `role` is `repair`, before the call reaches the
+store, and forwards the verified role to the store in `_meta.rippleback.role`, where the store's MCP
+adapter checks it again. Only the control plane issues tokens, so an agent cannot give itself the
+role. The `write` and `read` events these tools emit are the ones of `store.write` and
+`store.get` (`restore` adds `restored_from`, D00-37).
 ## 8. Event emission per tool call
 
 The gateway writes, in log order, within one transaction per call:

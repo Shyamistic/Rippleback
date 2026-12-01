@@ -5,6 +5,18 @@ what changed and which work items must change code or tests because of it.
 
 ---
 
+## tools.md addendum: repair role for the store's repair tools, R2s, 1 Dec 2026
+
+Decision D00-59 (owner: Shyam). `tools.md` section 7 gains "Repair-only tools". `store.restore`,
+`store.get_many_as_of` and `store.query_as_of` may be called only by a task whose token `role`
+claim is `repair`. Any other caller gets `RB_DENIED` (no new code), and the refused call is logged
+like any denied call. Before this the tools were visible to every agent and nothing checked the role.
+Who acts: the gateway (done in R2s: `gateway/repair_role.py`, the first hook of the policy chain);
+the store's MCP adapter (done in R2s); the repair path already starts its task with role `repair`
+(`repair/context.py`). The real-stack runs (R2b) must start the repair task with that role and must
+not issue it to any agent.
+
+---
 ## ops_mcp.md addendum, R5a, 30 Nov 2026
 
 `contracts/ops_mcp.md` section 9 gains OPS-14 to OPS-16 and the `get_job` status list gains
