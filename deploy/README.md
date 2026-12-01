@@ -44,9 +44,10 @@ resolution in `uv.lock`. Two listeners:
 | agent API and MCP | `gateway:8080` on every network; host port `RB_GATEWAY_PORT` on loopback | agents, over `agent_net` | per-agent Ed25519 token, task-scoped for tool calls |
 | control API | `gateway-control:8081`, the gateway's `ops_net` address only | the ops server (W29), operators | `Bearer $RB_CONTROL_TOKEN`; off when the variable is unset |
 
-The `store` service is the fake tool server from `rippleback/gateway/_fake_store.py`, built from the
-same image, until W02 lands. `rippleback/gateway/CONTROL_API.md` documents every control endpoint.
-The ledger is PostgreSQL when `RB_PG_DSN` is set (compose sets it), and the in-memory ledger otherwise.
+The `store` service is the W02 store tool server on PostgreSQL (`python -m rippleback.store
+--backend postgres`, built from the gateway image). `rippleback/gateway/CONTROL_API.md` documents every
+control endpoint. The ledger is PostgreSQL when `RB_PG_DSN` is set (compose sets it), and the in-memory
+ledger only when it is not (the tests).
 
 ## The boundary check
 
@@ -102,9 +103,9 @@ default; the gateway reaches all three services by their internal names on `data
 agent remains on `agent_net` only.
 
 
-`agent` is still a stock `python:3.13-slim` image running `sleep`, so the boundary can be tested
-from it. The agent runtime (W05, W16) replaces it; it must start each task with
-`POST /agents/<agent_id>/tasks` and use the returned task token for MCP calls (CONTROL_API.md).
+The agent containers (`agent-matcher` and the others) run `agents/worker.py` on `agent_net` only, so
+the boundary is tested from them. An agent starts each task with `POST /agents/<agent_id>/tasks` and
+uses the returned task token for MCP calls (CONTROL_API.md).
 
 ## The public ops endpoint (W29)
 
@@ -127,7 +128,8 @@ service; `docker compose -f deploy/compose.yaml up -d ops` starts it alone.
 | `RB_SIM_CONTROL_URL` | unset | `simulation` only. Unset, the simulated World runs inside the ops process. Set, the backend calls a separate host (`python -m rippleback.repair.host`, bearer `RB_CONTROL_TOKEN`). |
 | `RB_GATEWAY_CONTROL_URL` | `http://gateway-control:8081` | The gateway control API on `ops_net`, for the gateway adapter (W03; paths under `/control/v1`, `rippleback/gateway/CONTROL_API.md`). |
 | `RB_CONTROL_TOKEN` | empty | The control API credential, sent as `Authorization: Bearer`; the gateway holds the same value. This is the authenticated ops-to-gateway hop; the judge-facing hop has no auth. Empty: the control API is off and the gateway adapter registers no tools. |
-| `RB_CONSOLE_API_URL` | unset | The console REST API (`contracts/console_api.md`) for the incident, damage-graph and receipt tools. Nothing serves it in compose yet, so those tools stay off. |
+| `RB_KNOWN_AGENTS` | the eight roles | Gateway side: `id:role,...`, the agents `GET /control/v1/agents` lists before they have asked for a token (so `list_agents` is never empty after a restart). |
+| `RB_OPS_HOST_PORT` | `18594` | Only with `deploy/compose.opsport.yaml` (development): the host loopback port of the ops endpoint. |
 | `RB_OPS_DISABLED_TOOLS` | empty | Comma list of tools to switch off; a switched-off tool leaves `tools/list`. |
 | `RB_GLOBAL_LLM_SPEND_CAP` | `0` | Shared model budget in minor units; `0` allows no model spend. When used up, spending tools answer with a plain `limit_reached` note. |
 | `RB_GLOBAL_LLM_SPEND_CURRENCY` | `USD` | 3-letter currency of the cap. |
@@ -190,9 +192,10 @@ and project `rb-w30`; its commands and expected boundary failures are in `RUNBOO
 
 The production overlay builds W29's `deploy/ops.Dockerfile` and keeps the ops service on `ops_net`.
 Set `RB_OPS_ALLOWED_HOSTS=*` behind Caddy so the SDK cannot reject a judge's public Host with 421 or
-Origin with 403. The W29 slice serves `list_agents`, `get_action_log`, `get_system_health`,
-`get_alerts` and `reset_demo_data` (plus its catalogue) without authentication. The checked-in
-`stub-ops` image remains only as a local fallback if a future branch lacks W29.
+Origin with 403. The endpoint needs no authentication. With `RB_OPS_BACKEND=simulation` it serves
+20 tools on a simulation; with `RB_OPS_BACKEND=gateway` it serves what the gateway's control API
+answers (`docs/TOOLS.md` says which tool runs where). Caddy writes an access log (one JSON line per
+request, with the status) to its container's output: `docker logs <prefix>-caddy`.
 
 The cloud provisioning scripts are guarded by explicit confirmation variables and name the GCP
 project or AWS region on every command. They do not change a local cloud CLI account or project.

@@ -38,8 +38,20 @@ services:
       - ops_net
     ports: !reset []
 
-  agent:
-    container_name: ${RB_CONTAINER_PREFIX:-rb-prod}-agent
+  agent-matcher:
+    container_name: ${RB_CONTAINER_PREFIX:-rb-prod}-agent-matcher
+    networks:
+      - agent_net
+  agent-approver:
+    container_name: ${RB_CONTAINER_PREFIX:-rb-prod}-agent-approver
+    networks:
+      - agent_net
+  agent-payments:
+    container_name: ${RB_CONTAINER_PREFIX:-rb-prod}-agent-payments
+    networks:
+      - agent_net
+  agent-reconciler-reporter:
+    container_name: ${RB_CONTAINER_PREFIX:-rb-prod}-agent-reconciler-reporter
     networks:
       - agent_net
 
@@ -59,6 +71,7 @@ services:
       RB_OPS_ALLOWED_HOSTS: ${RB_OPS_ALLOWED_HOSTS:-*}
       RB_OPS_BACKEND: ${RB_OPS_BACKEND:-simulation}
       RB_GATEWAY_CONTROL_URL: ${RB_GATEWAY_CONTROL_URL:-http://gateway-control:8081}
+      RB_CONTROL_TOKEN: ${RB_CONTROL_TOKEN:-}
       RB_OPS_DISABLED_TOOLS: ${RB_OPS_DISABLED_TOOLS:-}
       RB_GLOBAL_LLM_SPEND_CAP: ${RB_GLOBAL_LLM_SPEND_CAP:-0}
       RB_GLOBAL_LLM_SPEND_CURRENCY: ${RB_GLOBAL_LLM_SPEND_CURRENCY:-USD}

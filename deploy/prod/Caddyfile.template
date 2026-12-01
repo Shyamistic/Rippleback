@@ -7,5 +7,10 @@
 
 {$RB_HOSTNAME} {
     encode gzip
+    # One JSON line per request, with its status, on the container's output.
+    log {
+        output stdout
+        format json
+    }
     reverse_proxy ops:{$RB_OPS_PORT}
 }
