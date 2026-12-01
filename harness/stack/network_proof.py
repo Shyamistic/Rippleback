@@ -351,6 +351,33 @@ def verdicts(report: dict[str, Any]) -> dict[str, bool]:
     }
 
 
+def hygiene_passes(args: argparse.Namespace) -> int:
+    """Phase B alone, `--hygiene-passes` times in a row on a small stack. Exit 0 only if the alert
+    fires, naming the first task, in every pass and in both variants (agent and gateway reporting,
+    gateway reporting only)."""
+    stack = Stack(env=ensure_env_file(llmproxy=True), llmproxy=True)
+    passes: list[dict[str, Any]] = []
+    try:
+        stack.compose("down", "-v", "--remove-orphans", check=False)
+        stack.compose("up", "-d", "--wait", "postgres")
+        seed_postgres(stack.dsn, int(stack.env["RB_WORKLOAD_SEED"]), 4 * args.hygiene_passes + 4)
+        stack.compose("up", "-d", "--build", "--wait", "--wait-timeout", "900", *SERVICES)
+        for _ in range(args.hygiene_passes):
+            passes.append(phase_b(stack, {}))
+    finally:
+        if not args.keep:
+            stack.compose("down", "-v", "--remove-orphans", check=False)
+    ok = [
+        all(
+            p[v]["alert_on_the_second_task"] and p[v]["alert_names_the_first_task"]
+            for v in ("agent_and_gateway_report", "gateway_only")
+        )
+        for p in passes
+    ]
+    print(json.dumps({"passes": passes, "each_pass_ok": ok, "all_ok": all(ok)}, indent=2))
+    return 0 if ok and all(ok) else 1
+
+
 def proof(args: argparse.Namespace) -> int:
     stack = Stack(env=ensure_env_file(llmproxy=True), llmproxy=True)
     report: dict[str, Any] = {
@@ -402,9 +429,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--invoices", type=int, default=200)
     parser.add_argument("--minutes", type=float, default=30.0, help="length of the paced run")
     parser.add_argument("--keep", action="store_true", help="leave the stack running afterwards")
+    parser.add_argument("--hygiene-passes", type=int, default=0, help="only phase B, N times")
     args = parser.parse_args(argv)
     try:
-        return proof(args)
+        return hygiene_passes(args) if args.hygiene_passes else proof(args)
     except (RuntimeError, TimeoutError, subprocess.TimeoutExpired, psycopg.Error) as error:
         print(f"network proof failed: {error}", file=sys.stderr)
         return 1

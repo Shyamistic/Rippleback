@@ -52,7 +52,7 @@ class PayloadReportHook:
     batches, so the gateway's event loop does none of that work (a first version that did it on the
     loop raised the gateway's own p95 per call from about 7 ms to about 36 ms)."""
 
-    def __init__(self, proxy_url: str, admin_token: str, *, flush_s: float = 0.5) -> None:
+    def __init__(self, proxy_url: str, admin_token: str, *, flush_s: float = 0.1) -> None:
         self._url = proxy_url.rstrip("/") + "/admin/payloads"
         self._token = admin_token
         self._flush_s = flush_s
