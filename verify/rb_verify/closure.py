@@ -269,9 +269,9 @@ def _input_causes(
         meta = info.get(ref)
         if meta is None or meta.table != table or (meta.seq is not None and meta.seq >= seq):
             continue
-        if meta.op in {"create", "delete"} or set(fields).intersection(mutable):
-            if not _superseded(ref, meta, seq, tombs):
-                causes.append((ref, "R4", None))
+        relevant = meta.op in {"create", "delete"} or bool(set(fields).intersection(mutable))
+        if relevant and not _superseded(ref, meta, seq, tombs):
+            causes.append((ref, "R4", None))
     return causes
 
 
