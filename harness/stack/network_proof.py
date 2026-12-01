@@ -184,6 +184,7 @@ def phase_a(stack: Stack, invoices: int, minutes: float, lane_prompts: int) -> d
         "gateway_p95_ms_samples": len(p95),
         "gateway_p95_ms_max": max(p95, default=None),
         "gateway_p95_ms_median": statistics.median(p95) if p95 else None,
+        "gateway_p95_ms_series": [round(v, 1) for v in p95],
     }
 
 
@@ -202,6 +203,9 @@ def phase_b(stack: Stack, tokens: dict[str, str]) -> dict[str, Any]:
         worker = Worker(stack, "inbox", stack.mint("inbox"), container_env=env)
         try:
             first = worker.task()  # reads one document: nothing to carry yet
+            time.sleep(
+                2.0
+            )  # the gateway's report is batched; real tasks are further apart than this
             second = worker.task()  # its prompt carries the first task's document
         finally:
             worker.stop()
