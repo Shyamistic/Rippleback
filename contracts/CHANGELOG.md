@@ -5,6 +5,19 @@ what changed and which work items must change code or tests because of it.
 
 ---
 
+## tools.md addendum: a held queue item is not handed out, R2s, 1 Dec 2026
+
+Decision D00-60 (owner: Shyam). `tools.md` section 4.7 gains a paragraph and section 3 notes that the
+store can return `RB_FENCED` for `queue.claim`. While a fence stands, a claim whose head item is in C
+is refused by the store with `RB_FENCED` (`derived_from` names the item), claims nothing and logs no
+`queue_claim` read; the item stays queued, in order, until the fence is released. Before this the store handed the
+item to the task and the fence refused the result, so the item stayed with that task (W07, limit 1).
+Who acts: the gateway forwards the held items (done in R2s: `pipeline._forward`,
+`Containment.claim_exclusions`); both store backends (done in R2s). Another tool server that serves
+`queue.claim` must read `_meta.rippleback.fenced` the same way. The gateway still refuses a claim result
+that arrives tainted, as before.
+
+---
 ## tools.md addendum: repair role for the store's repair tools, R2s, 1 Dec 2026
 
 Decision D00-59 (owner: Shyam). `tools.md` section 7 gains "Repair-only tools". `store.restore`,

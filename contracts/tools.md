@@ -73,7 +73,7 @@ Rules:
 
 | Code | Meaning | Retryable | Who returns it |
 |---|---|---|---|
-| `RB_FENCED` | The call would consume a tainted input or commit an output of a task with a tainted input (section 10). Wait and retry; never a stale value. | yes, with backoff | gateway |
+| `RB_FENCED` | The call would consume a tainted input or commit an output of a task with a tainted input (section 10). Wait and retry; never a stale value. | yes, with backoff | gateway; the store for `queue.claim` (section 4.7) |
 | `RB_CONFLICT` | `base_version` is not the current version. Re-read and retry. | yes | store |
 | `RB_DENIED` | Policy refused: role scope, spend cap, invariant, bad token. | no | gateway |
 | `RB_HELD` | The effect was accepted into the outbox and is waiting out its hold window. | not an error; informational | gateway |
@@ -174,6 +174,13 @@ Proposition 2 refinement: a claim task is tainted only if the claimed item is ta
 some other item in the queue is. A queue that hands out items by a content-dependent priority (for
 example the largest amount first) breaks the refinement, because a tainted field can change which
 item a sibling claims; such work must be read through `store.query` instead, where rule R4 applies.
+
+**A held item is not handed out (decision D00-60).** While a fence stands, the gateway forwards the
+queue items and messages in C to the store with the claim (`_meta.rippleback.fenced`). If the head
+of the queue is one of them, the store claims nothing, logs no `queue_claim` read and answers `RB_FENCED` with
+`derived_from` naming the item, which makes the claimer's task a member of C like any task that meets
+a tainted input. The item stays the head and is handed out once, after the fence is released. The
+store never skips a held head, because skipping would make the claim order depend on what is tainted.
 
 ### 4.8 `queue.complete(item, outcome) -> {ok}`
 
