@@ -5,6 +5,10 @@ Agent routes (a task token, `Authorization: Bearer ...`):
 - `POST /v1/chat/completions`: OpenAI-compatible, non-streaming. 200 with the completion, 402
   with a `limit_reached` error when the global cap does not allow the call, 400 for a request the
   proxy does not accept, and the provider's mapped status (429, 502, 503, 504) when it fails.
+- `POST /v1/payloads` `{"texts": ["..."]}`: what the gateway delivered to the caller's own task, as
+  the agent reports it. It records only under the token's `task_id`, so an agent cannot claim
+  content for another task. The report is the agent's word: a hostile agent can leave content out,
+  and the gateway's own report through `/admin/payloads` is the stronger source.
 - `GET /healthz`.
 
 Admin routes (`Authorization: Bearer $RB_LLMPROXY_ADMIN_TOKEN`, held by the gateway and the ops
@@ -33,6 +37,8 @@ from .service import ProxyService
 from .types import Completed, LimitReached
 
 JSON = "application/json"
+MAX_REPORTED_TEXTS = 500
+MAX_REPORTED_CHARS = 200_000
 
 
 def build_app(
@@ -77,6 +83,28 @@ def build_app(
             return _error(401, "unauthorized", "the admin token is wrong")
         return None
 
+    async def delivered(request: Request) -> Response:
+        """An agent reports what the gateway handed to its own task (W16)."""
+        try:
+            caller = authenticator.authenticate(request.headers.get("authorization"))
+        except AuthError as error:
+            return _error(error.status, "unauthorized", error.message)
+        try:
+            body: Any = await request.json()
+        except ValueError:
+            return _error(400, "invalid_request", "the body is not JSON")
+        texts = body.get("texts") if isinstance(body, dict) else None
+        if not isinstance(texts, list) or len(texts) > MAX_REPORTED_TEXTS:
+            return _error(
+                400, "invalid_request", f"texts must be a list of at most {MAX_REPORTED_TEXTS}"
+            )
+        recorded = 0
+        for text in texts:
+            if isinstance(text, str) and len(text) <= MAX_REPORTED_CHARS:
+                service.deliver(caller.task_id, text)
+                recorded += 1
+        return JSONResponse({"recorded": recorded})
+
     async def payloads(request: Request) -> Response:
         if (denied := admin(request)) is not None:
             return denied
@@ -107,6 +135,7 @@ def build_app(
         routes=[
             Route("/healthz", healthz),
             Route("/v1/chat/completions", chat, methods=["POST"]),
+            Route("/v1/payloads", delivered, methods=["POST"]),
             Route("/admin/payloads", payloads, methods=["POST"]),
             Route("/admin/alerts", alerts),
             Route("/admin/spend", spend),

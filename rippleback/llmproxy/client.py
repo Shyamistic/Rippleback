@@ -23,12 +23,21 @@ class ProxyClient:
         self._client = client or httpx2.AsyncClient(timeout=httpx2.Timeout(120.0))
 
     async def chat(self, body: dict[str, Any]) -> dict[str, Any] | LimitReached | Refused:
-        response = await self._client.post(
-            f"{self._base}/v1/chat/completions",
-            content=json.dumps(body),
-            headers={"authorization": f"Bearer {self._token}", "content-type": "application/json"},
-        )
-        data = response.json()
+        try:
+            response = await self._client.post(
+                f"{self._base}/v1/chat/completions",
+                content=json.dumps(body),
+                headers={
+                    "authorization": f"Bearer {self._token}",
+                    "content-type": "application/json",
+                },
+            )
+            data = response.json()
+        except (httpx2.HTTPError, ValueError) as failure:
+            # The proxy itself cannot be reached or answered nonsense: the caller falls back.
+            return Refused(
+                503, "proxy_unreachable", f"the LLM proxy did not answer: {failure!r}"[:200]
+            )
         if response.status_code == 200:
             return dict(data)
         error = data.get("error", {})
@@ -40,6 +49,26 @@ class ProxyClient:
                 str(error.get("currency", "USD")),
             )
         return Refused(response.status_code, str(error.get("code")), str(error.get("message")))
+
+    async def deliver(self, texts: list[str]) -> int:
+        """Report content the gateway delivered to this task, so the hygiene check sees it.
+        Returns how many texts the proxy recorded; 0 when the proxy is unreachable or refuses.
+        """
+        try:
+            response = await self._client.post(
+                f"{self._base}/v1/payloads",
+                content=json.dumps({"texts": texts}),
+                headers={
+                    "authorization": f"Bearer {self._token}",
+                    "content-type": "application/json",
+                },
+                timeout=httpx2.Timeout(5.0),
+            )
+        except httpx2.HTTPError:
+            return 0
+        if response.status_code != 200:
+            return 0
+        return int(response.json().get("recorded", 0))
 
     async def chat_or[T](
         self,
