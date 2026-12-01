@@ -24,9 +24,18 @@ import mcp_types as types
 from mcp.server import Server, ServerRequestContext
 from mcp.server.transport_security import TransportSecuritySettings
 from starlette.applications import Starlette
+from starlette.requests import Request
+from starlette.responses import JSONResponse
+from starlette.routing import Route
 
 from .clock import format_timestamp
-from .outbox import EffectConflictError, EffectError, EffectRecord, Outbox
+from .outbox import (
+    EffectConflictError,
+    EffectError,
+    EffectNotFoundError,
+    EffectRecord,
+    Outbox,
+)
 
 _STRING = {"type": "string"}
 _INT = {"type": "integer"}
@@ -73,12 +82,16 @@ TOOLS = [
     types.Tool(
         name="mail.send",
         input_schema=_schema(
-            {"to": _STRING, "subject": _STRING, "body": _STRING}, ["to", "subject", "body"]
+            {"to": _STRING, "subject": _STRING, "body": _STRING, "idempotency_key": _STRING},
+            ["to", "subject", "body"],
         ),
     ),
     types.Tool(
         name="report.publish",
-        input_schema=_schema({"report_id": _STRING, "body": _STRING}, ["report_id", "body"]),
+        input_schema=_schema(
+            {"report_id": _STRING, "body": _STRING, "idempotency_key": _STRING},
+            ["report_id", "body"],
+        ),
     ),
     types.Tool(
         name="msg.send",
@@ -138,6 +151,7 @@ class EffectsServer:
             stateless_http=True,
             transport_security=security,
         )
+        self.app.router.routes.extend(admin_routes(outbox))
 
     async def _list_tools(
         self, ctx: ServerRequestContext[Any], params: types.PaginatedRequestParams | None
@@ -268,13 +282,13 @@ class EffectsServer:
     def _mail(self, a: Mapping[str, Any]) -> dict[str, Any]:
         payload = {"to": str(a["to"]), "subject": str(a["subject"]), "body": str(a["body"])}
         digest = hashlib.sha256("\0".join(payload.values()).encode()).hexdigest()[:32]
-        return self._submit("mail.send", payload, f"mail:{digest}", "irreversible", self._mail_hold)
+        key = str(a.get("idempotency_key") or f"mail:{digest}")
+        return self._submit("mail.send", payload, key, "irreversible", self._mail_hold)
 
     def _report(self, a: Mapping[str, Any]) -> dict[str, Any]:
         payload = {"report_id": str(a["report_id"]), "body": str(a["body"])}
-        return self._submit(
-            "report.publish", payload, f"report:{payload['report_id']}", "compensable", None
-        )
+        key = str(a.get("idempotency_key") or f"report:{payload['report_id']}")
+        return self._submit("report.publish", payload, key, "compensable", None)
 
     def _msg_send(self, a: Mapping[str, Any]) -> dict[str, Any]:
         message = f"message:{self._mint('message')}"
@@ -296,6 +310,62 @@ class EffectsServer:
             "payload": {"child_task": child, "from_message": None, "role": str(a["role"])},
         }
         return {"task_id": child, "_events": [event]}
+
+
+def admin_routes(outbox: Outbox) -> list[Route]:
+    """The outbox's admin surface, for the gateway only (the service is on data_net).
+
+    The gateway decides which due effects may go (its fence and ladder), calls `release_due` with
+    the ones to keep back, and logs each `effect_release` itself: it is the only writer of events
+    (A4). Repair reads, cancels and compensates effects through the same routes.
+    """
+
+    async def run(work: Callable[[], Any]) -> JSONResponse:
+        try:
+            return JSONResponse(await anyio.to_thread.run_sync(work))
+        except EffectNotFoundError as error:
+            return JSONResponse({"error": "not_found", "message": str(error)}, 404)
+        except EffectConflictError as error:
+            return JSONResponse({"error": "conflict", "message": str(error)}, 409)
+        except EffectError as error:
+            return JSONResponse({"error": "effect_error", "message": str(error)}, 502)
+
+    async def one(request: Request) -> JSONResponse:
+        effect_id = request.path_params["effect_id"]
+        return await run(lambda: outbox.get(effect_id).as_dict())
+
+    async def pending(request: Request) -> JSONResponse:
+        return await run(lambda: {"effects": [r.as_dict() for r in outbox.pending()]})
+
+    async def release_due(request: Request) -> JSONResponse:
+        body = await request.json() if await request.body() else {}
+        blocked = {str(x) for x in body.get("blocked", [])}
+        return await run(
+            lambda: {
+                "released": [
+                    r.as_dict()
+                    for r in outbox.release_due(lambda rec: rec.effect_id not in blocked)
+                ]
+            }
+        )
+
+    async def cancel(request: Request) -> JSONResponse:
+        effect_id = request.path_params["effect_id"]
+        return await run(lambda: outbox.cancel(effect_id).as_dict())
+
+    async def compensate(request: Request) -> JSONResponse:
+        effect_id = request.path_params["effect_id"]
+        body = await request.json() if await request.body() else {}
+        key = body.get("idempotency_key")
+        return await run(lambda: outbox.compensate(effect_id, key).as_dict())
+
+    return [
+        Route("/admin/effects/{effect_id}", one, methods=["GET"]),
+        Route("/admin/pending", pending, methods=["GET"]),
+        Route("/admin/release_due", release_due, methods=["POST"]),
+        Route("/admin/effects/{effect_id}/cancel", cancel, methods=["POST"]),
+        Route("/admin/effects/{effect_id}/compensate", compensate, methods=["POST"]),
+    ]
 
 
 def _error(code: str, message: str) -> types.CallToolResult:

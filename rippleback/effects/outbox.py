@@ -350,8 +350,9 @@ class Outbox:
             ).fetchall()
         return [self._row_to_record(row) for row in rows]
 
-    def release_due(self) -> list[EffectRecord]:
-        """Release every held effect whose hold window has expired."""
+    def release_due(self, gate: Callable[[EffectRecord], bool] | None = None) -> list[EffectRecord]:
+        """Release every held effect whose hold window has expired. `gate` is one more check for
+        this call alone: the gateway passes it the effects its fence holds."""
 
         now = as_utc(self._clock.now())
         with self._lock:
@@ -368,7 +369,10 @@ class Outbox:
         for effect_id in effect_ids:
             # The release gate is rule 3 of the fence: an effect in the damage set waits for
             # repair to cancel, compensate or open-item it.
-            if self._release_gate is not None and not self._release_gate(self.get(effect_id)):
+            current = self.get(effect_id)
+            if self._release_gate is not None and not self._release_gate(current):
+                continue
+            if gate is not None and not gate(current):
                 continue
             released.append(self._dispatch(effect_id, now))
         return released
@@ -588,6 +592,9 @@ class Outbox:
                 self._string(payload, "subject"),
                 self._string(payload, "body"),
             )
+        if record.kind == "report.publish":
+            # The report feed has no system behind it: publishing is the release.
+            return f"report-ref:{record.effect_id}"
         if record.effect_class == "none":
             return None
         raise EffectDispatchError(f"no sink is registered for {record.kind}")
