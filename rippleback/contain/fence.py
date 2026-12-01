@@ -238,6 +238,7 @@ class FenceManager:
         Events appended by anything other than this gateway leave a gap that `_events` fills from
         the ledger at the next install.
         """
+        self._supersede(bodies)
         for body, ref in zip(bodies, refs, strict=True):
             if ref.seq != len(self._parsed) + 1:
                 return
@@ -248,6 +249,19 @@ class FenceManager:
                     "unparsable event; the next install re-reads it", extra={"seq": ref.seq}
                 )
                 return
+
+    def _supersede(self, bodies: Sequence[Mapping[str, object]]) -> None:
+        """An epoch-0 tombstone committed while a fence stands is clean (rule 2 refuses a tainted
+        output), so it ends the R4(b) witnesses of its record in every open fence (D00-58)."""
+        for body in bodies:
+            payload = body.get("payload")
+            if body.get("kind") != "write" or body.get("epoch", 0) != 0:
+                continue
+            if isinstance(payload, Mapping) and payload.get("op") == "delete":
+                key = payload.get("record_key")
+                if isinstance(key, str):
+                    for fence in self.open_fences():
+                        fence.index.supersede(key)
 
     def _events(self, cutoff: int) -> list[LedgerEvent]:
         missing = cutoff - len(self._parsed)

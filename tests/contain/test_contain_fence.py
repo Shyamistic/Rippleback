@@ -10,6 +10,7 @@ from rippleback.closure import InMemoryLedgerView, closure
 from rippleback.contain import FenceError
 from rippleback.gateway.core import TaskRefused
 from rippleback.gateway.errors import ErrorCode
+from rippleback.gateway.events import PendingEvent
 from rippleback.gateway.policy import CallView, ResultView, ToolEvent
 from rippleback.gateway.registry import EffectClass, Risk
 
@@ -118,6 +119,42 @@ def test_a_phantom_predicate_read_is_held_although_no_tainted_row_is_returned() 
             )
             assert not other.is_error and len(r.of_kind("predicate_read")) == 1
             assert_hash_matches_closure(r)
+
+    anyio.run(run)
+
+
+def test_a_clean_tombstone_under_the_fence_ends_the_phantom_read_witness_like_the_closure() -> None:
+    """Revision 2.2 (D00-58): once a clean tombstone of the record has been committed, a phantom
+    predicate read is no longer held on its account, and the closure agrees."""
+
+    async def run() -> None:
+        async with rig() as r:
+            _, vt = await tampered(r)
+            await r.core.containment.install_fence("inc_1", [vt])
+            approved = {"clauses": [{"field": "status", "op": "eq", "value": "approved"}]}
+            held = await r.call(
+                await r.task("q1"), "store.query", table="invoice", predicate=approved
+            )
+            assert code_of(held) == "RB_FENCED"
+            tombstone = {
+                "version": "version:tomb-1",
+                "record_key": "invoice:INV-1",
+                "table": "invoice",
+                "op": "delete",
+                "base_version": None,
+                "value_hash": "0" * 64,
+            }
+            clean = await r.task("c1")
+            async with r.core.commit_lock:
+                await r.core.append_locked([PendingEvent("write", tombstone, "c1", clean.task_id)])
+            later = await r.task("q2")
+            served = await r.call(later, "store.query", table="invoice", predicate=approved)
+            assert not served.is_error
+            assert f"task:{later.task_id}" not in r.closure_at([vt])  # the engine agrees
+            assert (
+                f"task:{later.task_id}"
+                not in r.core.containment.fences.fences["inc_1"].index.members
+            )
 
     anyio.run(run)
 
