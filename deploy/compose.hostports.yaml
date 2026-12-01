@@ -1,0 +1,13 @@
+# Development overlay: publish PostgreSQL on the host loopback so the harness and the gated tests
+# can reach it. Docker cannot publish a port of a container that sits on internal networks only,
+# so Postgres also joins `host_net`, a plain bridge no other service joins. Agents are still on
+# agent_net only, and `getent hosts postgres` from an agent container still fails.
+#
+#   docker compose -p rb-r2a -f deploy/compose.yaml -f deploy/compose.hostports.yaml up -d
+networks:
+  host_net: {}
+services:
+  postgres:
+    networks: [data_net, host_net]
+    ports:
+      - "127.0.0.1:${RB_PG_PORT:-55412}:5432"

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import threading
 from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager
@@ -107,6 +108,10 @@ class EffectsServer:
         self._lock = threading.Lock()
         self._by_key: dict[str, str] = {}
         self._n = {"effect": 0, "message": 0, "task": 0}
+        for entry in outbox.outbox_log():  # a persistent outbox: carry on after its last effect id
+            match = re.fullmatch(r"e_(\d+)", str(entry["effect_id"]))
+            if match:
+                self._n["effect"] = max(self._n["effect"], int(match.group(1)))
         self.methods: dict[str, Callable[[Mapping[str, Any]], dict[str, Any]]] = {
             "bank.payout": self._payout,
             "bank.transfer": self._transfer,

@@ -5,6 +5,7 @@
 FROM python:3.13-slim
 
 WORKDIR /srv
+ENV PIP_DEFAULT_TIMEOUT=90 PIP_RETRIES=10
 COPY pyproject.toml uv.lock README.md /srv/
 RUN python -m pip install --no-cache-dir "uv>=0.5" \
     && uv export --frozen --no-emit-project --format requirements-txt --output-file /tmp/requirements.txt \
@@ -21,7 +22,8 @@ ENV PYTHONUNBUFFERED=1 \
     RB_AGENT_HOST=0.0.0.0 \
     RB_AGENT_PORT=8080
 
-RUN useradd --system --uid 10001 --no-create-home rippleback
+RUN useradd --system --uid 10001 --no-create-home rippleback \
+    && mkdir -p /var/lib/rippleback && chown 10001 /var/lib/rippleback
 USER 10001
 EXPOSE 8080 8081
 CMD ["python", "-m", "rippleback.gateway"]

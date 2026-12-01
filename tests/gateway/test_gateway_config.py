@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from rippleback.gateway.config import GatewaySettings, parse_upstreams
@@ -51,6 +53,25 @@ def test_upstreams_parse_trust_mode_and_their_own_credentials() -> None:
 def test_bad_upstream_entries_are_rejected(value: str) -> None:
     with pytest.raises(ValueError):
         parse_upstreams(value, {})
+
+
+def test_postgres_and_monitor_settings_are_read() -> None:
+    settings = GatewaySettings.from_env(
+        {"RB_PG_DSN": "postgresql://x/y", "RB_LEDGER_SYNC": "1", "RB_WORKLOAD_SEED": "7"}
+    )
+    assert settings.pg_dsn == "postgresql://x/y" and settings.ledger_sync
+    assert settings.workload_seed == 7
+    assert GatewaySettings.from_env({}).pg_dsn is None
+
+
+def test_a_signing_key_file_is_created_once_and_read_back(tmp_path: Path) -> None:
+    path = tmp_path / "signing.key"
+    first = GatewaySettings.from_env({"RB_SIGNING_KEY_FILE": str(path)}).signing_key
+    second = GatewaySettings.from_env({"RB_SIGNING_KEY_FILE": str(path)}).signing_key
+    assert first and first == second == path.read_text().strip()
+    # The environment variable wins over the file.
+    explicit = GatewaySettings.from_env({"RB_SIGNING_KEY": "abc", "RB_SIGNING_KEY_FILE": str(path)})
+    assert explicit.signing_key == "abc"
 
 
 def test_listeners_must_use_different_ports() -> None:

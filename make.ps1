@@ -8,7 +8,7 @@
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('setup', 'lint', 'format', 'types', 'test', 'check', 'e4x', 'compose-config', 'clean')]
+    [ValidateSet('setup', 'lint', 'format', 'types', 'test', 'check', 'e4x', 'compose-config', 'stack-proof', 'clean')]
     [string]$Target = 'check'
 )
 
@@ -82,6 +82,18 @@ switch ($Target) {
         Invoke-Step 'docker compose config' {
             docker compose -f deploy/compose.yaml config --quiet
         }
+    }
+    'stack-proof' {
+        # R2a acceptance on the real stack (compose project rb-r2a, Postgres on host port 55412,
+        # gateway on 18510): bring it up, seed it, run 200 invoices through four agent containers,
+        # check the invariants, the ledger, the alerts, the network boundary and a gateway
+        # restart, write runs\r2a\proof-*.json, bring it down. Needs Docker. Set RB_STACK_KEEP=1
+        # to leave the stack running, RB_STACK_INVOICES=n for a shorter run. Exit code 0 = pass.
+        Assert-Venv
+        $stackArgs = @('-m', 'harness.stack', 'proof')
+        if ($env:RB_STACK_KEEP) { $stackArgs += '--keep' }
+        if ($env:RB_STACK_INVOICES) { $stackArgs += @('--invoices', $env:RB_STACK_INVOICES) }
+        Invoke-Step 'stack proof' { & $py @stackArgs }
     }
     'clean' {
         foreach ($d in '.pytest_cache', '.mypy_cache', '.ruff_cache') {

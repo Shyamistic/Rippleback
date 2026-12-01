@@ -1,0 +1,75 @@
+"""Load the finance workload and the monitor's canaries into the PostgreSQL store.
+
+This is the harness's setup, done once before the gateway starts: the store's direct mode writes
+each record as a version and appends its `write` event to the same `events` table the gateway's
+ledger uses, so the gateway's chain begins with the seed and every seeded version is a root the
+closure can resolve. Nothing here is an agent tool (`contracts/tools.md` has no enqueue or upload).
+"""
+
+from __future__ import annotations
+
+import copy
+from dataclasses import dataclass
+
+import psycopg
+
+from harness.generators.g1 import G1Workload, generate
+from rippleback.monitor import canary_records
+from rippleback.store import PostgresStore, Store
+
+DEFAULT_SEED = 20261209
+VENDORS = 40
+
+
+def build_workload(seed: int = DEFAULT_SEED, invoices: int = 200) -> G1Workload:
+    return generate(seed, invoices=invoices, vendors=VENDORS, shared_reference_fanout=4)
+
+
+@dataclass(frozen=True)
+class Seeded:
+    records: int
+    documents: int
+    queue_items: int
+    already: bool = False
+
+
+def seed_store(store: Store, workload: G1Workload, canary_seed: int) -> Seeded:
+    """Records, canary traps, documents and the four queues, through the store's methods."""
+    records = 0
+    for record in workload.records:
+        store.create_with_key(record.table, record.key, copy.deepcopy(record.value))
+        records += 1
+    for trap in canary_records(canary_seed):
+        store.create_with_key(trap.table, trap.key, copy.deepcopy(dict(trap.value)))
+        records += 1
+    for document in workload.documents:
+        store.put_document(
+            document.doc_id,
+            {
+                "doc_id": document.doc_id,
+                "invoice_key": document.invoice_key,
+                "html": document.html,
+                "text": document.text,
+            },
+        )
+    items = 0
+    for queue_name, queue in workload.queues.items():
+        store.seed_queue(
+            queue_name,
+            [{"item_id": item.item_id, "invoice_key": item.invoice_key} for item in queue],
+        )
+        items += len(queue)
+    return Seeded(records, len(workload.documents), items)
+
+
+def seed_postgres(dsn: str, seed: int = DEFAULT_SEED, invoices: int = 200) -> Seeded:
+    """Seed an empty database; a database that already holds versions is left alone."""
+    store = PostgresStore(dsn)
+    try:
+        with psycopg.connect(dsn, autocommit=True) as connection:
+            row = connection.execute("SELECT count(*) FROM public.versions").fetchone()
+        if row is not None and row[0]:
+            return Seeded(0, 0, 0, already=True)
+        return seed_store(store, build_workload(seed, invoices), seed)
+    finally:
+        store.close()

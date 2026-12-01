@@ -31,12 +31,14 @@ networks:
 volumes:
   pgdata:
   bankdata:
+  effectsdata:
 
 services:
   postgres:
     image: postgres:16-alpine
     container_name: ${RB_CONTAINER_PREFIX:-rb}-postgres
     networks: [data_net]
+    command: ["postgres", "-c", "max_connections=300"]
     environment:
       POSTGRES_DB: rippleback
       POSTGRES_USER: rippleback
@@ -119,6 +121,46 @@ services:
       retries: 10
     restart: unless-stopped
 
+  effects:
+    # The effect tool server (rippleback.effects): bank.payout, mail.send, report.publish, msg.send
+    # and task.spawn, over a SQLite outbox on a volume. It accepts and holds effects and returns
+    # the Rippleback block the gateway logs; it appends no events itself (A4). It is on data_net
+    # only. Releasing an effect (the bank call and its effect_release event) is not wired yet.
+    build:
+      context: ..
+      dockerfile: deploy/gateway.Dockerfile
+    networks: [data_net]
+    environment:
+      RB_EFFECTS_HOST: 0.0.0.0
+      RB_EFFECTS_PORT: "8091"
+      RB_EFFECTS_ALLOWED_HOST: effects:8091
+      RB_OUTBOX_DB: /var/lib/rippleback/outbox.sqlite
+      RB_BANK_URL: http://bank:8080
+      RB_MAILPIT_SMTP_HOST: mailpit
+      RB_MAILPIT_SMTP_PORT: "1025"
+      RB_MAILPIT_API_URL: http://mailpit:8025
+      RB_HOLD_WINDOWS: ${RB_HOLD_WINDOWS:-}
+    command: ["python", "-m", "rippleback.effects"]
+    volumes:
+      - effectsdata:/var/lib/rippleback
+    depends_on:
+      bank:
+        condition: service_started
+      mailpit:
+        condition: service_started
+    read_only: true
+    tmpfs:
+      - /tmp
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import socket; socket.create_connection(('127.0.0.1', 8091), 2).close()
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
   gateway:
     # W03. Agents use the agent listener, port 8080, on agent_net. The control API, port 8081,
     # binds only to the gateway's ops_net address (alias gateway-control) and is off unless
@@ -139,6 +181,8 @@ services:
         condition: service_healthy
       store:
         condition: service_healthy
+      effects:
+        condition: service_healthy
       bank:
         condition: service_started
       mailpit:
@@ -153,12 +197,14 @@ services:
       RB_CONTROL_TOKEN: ${RB_CONTROL_TOKEN:-}
       # Base64 32-byte Ed25519 seed for agent tokens. Unset: a new key per gateway start.
       RB_SIGNING_KEY: ${RB_SIGNING_KEY:-}
-      RB_UPSTREAMS: store=http://store:8090/mcp
+      RB_UPSTREAMS: store=http://store:8090/mcp,effects=http://effects:8091/mcp
+      # Set, the monitor runs in the gateway with this seed's canaries and is primed from the
+      # vendor master at start. Seed the store before the gateway starts.
+      RB_WORKLOAD_SEED: ${RB_WORKLOAD_SEED:-20261209}
       RB_RESOLVE_SOURCES: "1"
       RB_SEED: ${RB_SEED:-dev}
       RB_PG_DSN: postgresql://rippleback:${RB_PG_PASSWORD:?RB_PG_PASSWORD is not set}@postgres:5432/rippleback
-      # Provider, bank and mail credentials live here and nowhere else. Unset in development.
-      RB_LLM_API_KEY: ${RB_LLM_API_KEY:-}
+      # Bank and mail settings. The provider key is not here: only the LLM proxy holds it.
       RB_BANK_API_KEY: ${RB_BANK_API_KEY:-}
       RB_BANK_URL: http://bank:8080
       RB_MAILPIT_SMTP_HOST: mailpit
@@ -182,23 +228,51 @@ services:
       retries: 10
     restart: unless-stopped
 
-  agent:
-    # Stub until W05. One agent container, on agent_net only, holding no credential at all.
-    image: python:3.13-slim
-    container_name: ${RB_CONTAINER_PREFIX:-rb}-agent
+  agent-matcher: &agent
+    # One container per scripted agent (agents/worker.py), on agent_net only. Each holds no
+    # credential: its token is handed to it by whoever starts a worker in it, and it reaches the
+    # gateway and nothing else. Agents speak MCP at $RB_GATEWAY_URL/agents/<agent_id>/mcp with a
+    # task-scoped token and start their own tasks (rippleback/gateway/CONTROL_API.md section 4).
+    build:
+      context: ..
+      dockerfile: deploy/agent.Dockerfile
+    image: ${RB_AGENT_IMAGE:-rb-agent:dev}
+    container_name: ${RB_CONTAINER_PREFIX:-rb}-agent-matcher
     networks: [agent_net]
     depends_on:
       gateway:
-        condition: service_started
-    environment:
-      # Agents speak MCP at $RB_GATEWAY_URL/agents/<agent_id>/mcp with a task-scoped token.
+        condition: service_healthy
+    environment: &agent_env
       RB_GATEWAY_URL: http://gateway:8080
-    command: ["sleep", "infinity"]
+      RB_AGENT_ID: matcher
+      RB_AGENT_ROLE: matcher
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     read_only: true
     tmpfs:
       - /tmp
     restart: unless-stopped
-
+  agent-approver:
+    <<: *agent
+    container_name: ${RB_CONTAINER_PREFIX:-rb}-agent-approver
+    environment:
+      <<: *agent_env
+      RB_AGENT_ID: approver
+      RB_AGENT_ROLE: approver
+  agent-payments:
+    <<: *agent
+    container_name: ${RB_CONTAINER_PREFIX:-rb}-agent-payments
+    environment:
+      <<: *agent_env
+      RB_AGENT_ID: payments
+      RB_AGENT_ROLE: payments
+  agent-reconciler-reporter:
+    <<: *agent
+    container_name: ${RB_CONTAINER_PREFIX:-rb}-agent-reconciler-reporter
+    environment:
+      <<: *agent_env
+      RB_AGENT_ID: reconciler-reporter
+      RB_AGENT_ROLE: reconciler-reporter
   ops:
     # W29: the public ops MCP endpoint SEED's assistant connects to (contracts/ops_mcp.md). It is
     # on ops_net only, so no agent can reach it and it reaches nothing but the gateway's control
