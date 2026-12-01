@@ -1001,3 +1001,24 @@ The latencies are drawn; the windows still have to be sized from detection laten
 Nothing in the compose stack sets `RB_HOLD_WINDOWS` yet and the outbox is only wired in the sim, so the
 release gate on the real stack is R2b's job. Fenced effects stay `held` after the sweep; repair cancels
 them.
+## R5a - repair loop on the simulation World, behind the public ops endpoint
+`RB_OPS_BACKEND=simulation` (`rippleback/ops/sim_backend.py`) serves the 13 slice tools plus
+`rollback_agent`, `approve_repair`, `execute_repair`, `get_receipt`, `verify_receipt`,
+`list_incidents`, `get_incident` and `get_damage_graph` by incident: 20 tools. They call the control API
+of `rippleback/repair/host.py` (`python -m rippleback.repair.host`, or in process when
+`RB_SIM_CONTROL_URL` is unset): the `World` of `repair.sim` plus `RepairService`, with the F05 cascade
+(vendor-master changes V1's account, payments pays INV1 to INV3, reconciler-reporter books them;
+two payouts released, one held; INV4 is the clean lane). `verify_receipt` runs `rb-verify` as a child
+process; the ops image installs it. Everything a judge reads says "simulation": `get_system_health.backend`,
+every tool description, the initialize instructions (they no longer call the stand-in scanner the monitor).
+Choices: the rollback job ends at `awaiting_approval` (OPS-14); `reset_demo_data` rebuilds the repair world
+too, from one supervisor task, because the World's task group must open and close in one task; the twin
+(check 8) is attached only when the rolled-back agent is the fault origin, since rolling back
+payments or the reconciler rightly differs from the fault-free run; the reconciler program tolerates a
+missing payment, otherwise a payments rollback crashed the redo. R1 code touched: B1 no longer crashes on a
+released payout (it logs the step failed), agent-only incidents get their own id, a repeat execute reuses
+the receipt and says `noop`, agent-only reports `wrong_records_left` against the twin.
+Limits: shared world, so after one judge repairs it the next must call `reset_demo_data`; rolling back
+`reconciler-reporter` alone leaves INV_PAYEE_MATCHES_APPROVAL failing and `verify_receipt` says so; receipt
+times are the simulation clock; matcher and approver are not agents of the repair world (plain not_found).
+Not R5a: the real gateway, `submit_task`, red-team tools, alerts from the real monitor.
