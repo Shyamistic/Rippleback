@@ -1133,3 +1133,36 @@ redo_of=...)`, but the worker protocol has no `redo_of` field yet and the as-of 
 blocker. Releasing effects needs the effect server and the gateway to share a release path (the
 outbox is in another container). Docker Desktop's fsync is slow enough that TRUNCATE-heavy tests can
 take seconds each when the machine is busy.
+## R2s - store and fence work that repair on the real stack needs
+Split out of R2b. Four parts, all behind tests on the real store and the real `GatewayCore`.
+1. **Postgres repair tools.** `PostgresStore` has `restore`, `get_many_as_of`, `query_as_of` and
+   `live_version` with the in-memory `Store`'s behaviour (same errors, same events, `restored_from`
+   on the write). `tests/store/test_store_repair_conformance.py` runs every case on both backends and
+   compares one script's answers and events across them.
+2. **Repair role (D00-59).** `store.restore`, `store.get_many_as_of` and `store.query_as_of` are
+   refused with `RB_DENIED` unless the task token's `role` is `repair`. The check is a small policy
+   hook, `gateway/repair_role.py`, first in the chain built by `GatewayCore` (not in `app.py`). The
+   store's MCP adapter checks the role the gateway forwards in `_meta.rippleback.role` once more.
+   Only the control plane issues tokens, so an agent cannot pick the role. Limits: the three tools
+   still appear in an agent's `tools/list`; `StoreServer.call` (in process) does not check; R2b must
+   start its repair task with role `repair` (`repair/context.py` already does).
+3. **Held queue items (D00-60).** While a fence stands the gateway forwards the queue items and
+   messages in C with `queue.claim` (`_meta.rippleback.fenced`); both store backends refuse the claim
+   with `RB_FENCED` when the head is one of them. Nothing is claimed, no `queue_claim` read is logged
+   (the gateway records the error's `derived_from` item as a read like any error, D00-43), and the
+   claimer joins C as before. The item stays the head. A held head blocks its whole queue until the
+   fence is released: skipping it would make the claim order depend on what is tainted (A9').
+   Limits: the held list travels with every claim while a fence is open, so a very large incident
+   makes each claim larger. The refused claimer is in C; how R2b's redo of that task claims the item
+   is not tested here.
+4. **Fence taint at revision 2.2 (D00-58).** `TaintIndex.build` leaves a version out of its R4(b)
+   witness lookups when a clean epoch-0 tombstone of its key supersedes it; a clean tombstone
+   committed under the fence ends the witnesses too (`FenceManager.record`). The agreement test
+   `tests/contain/test_contain_closure_agreement.py` feeds every input of every closure vector (X1 to
+   X21) to the fence predicate and, as a later event, to the closure engine: they agree on all of
+   them (the old code disagrees on X19 and X21).
+Also fixed: `PostgresStore._allocate` could give two reads the same provisional position when
+`store_event_seq` was below seeded versions, so `test_postgres_matches_the_memory_store...` failed
+on a fresh database (on main too). `test_fifty_claimers_on_separate_connections...` needs a Postgres
+with `max_connections` above 100 (50 stores hold two connections each); the compose Postgres is
+untouched.
