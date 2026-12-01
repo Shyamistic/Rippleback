@@ -89,7 +89,7 @@ def test_core_does_not_read_harness_faults() -> None:
             tree = ast.parse(source, filename=str(path))
             skip = docstring_constants(tree)
             for module in imported_modules(tree):
-                if top_level(module) == "harness":
+                if module == "harness.faults" or module.startswith("harness.faults."):
                     offenders.append(f"{path.relative_to(REPO)} imports {module}")
             for node in ast.walk(tree):
                 if not isinstance(node, ast.Constant) or not isinstance(node.value, str):
