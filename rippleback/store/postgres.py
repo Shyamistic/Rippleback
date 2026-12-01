@@ -113,11 +113,25 @@ class _Txn:
         return self._head[0] + 1
 
     def _allocate(self) -> int:
-        row = self.connection.execute(
-            """SELECT GREATEST(nextval('public.store_event_seq'),
-            COALESCE((SELECT max(seq_no) FROM public.versions), 0) + 1)"""
+        """The next provisional position: above every stored version and never given twice.
+
+        The sequence alone can sit below versions that direct mode (seeding) wrote with ledger
+        positions, and taking GREATEST of the two would then hand the same number to every read
+        until the sequence caught up, so two reads would share a predicate id. The sequence is
+        therefore moved past the stored versions first; the store lock this runs under keeps the
+        two statements from interleaving with another allocation.
+        """
+        top_row = self.connection.execute(
+            "SELECT COALESCE(max(seq_no), 0) FROM public.versions"
         ).fetchone()
+        assert top_row is not None
+        row = self.connection.execute("SELECT nextval('public.store_event_seq')").fetchone()
         assert row is not None
+        if cast(int, row[0]) <= cast(int, top_row[0]):
+            row = self.connection.execute(
+                "SELECT setval('public.store_event_seq', %s)", (cast(int, top_row[0]) + 1,)
+            ).fetchone()
+            assert row is not None
         return cast(int, row[0])
 
     def append(self, kind: str, payload: dict[str, Any]) -> int:

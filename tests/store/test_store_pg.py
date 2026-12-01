@@ -250,3 +250,23 @@ def test_predicate_reads_and_reads_are_persisted_in_the_ledger_tables(
     assert mutable == ["status"] and result_versions == [a]
     assert [r["version"] for r in result["records"]] == [a]
     assert [row[0] for row in reads] == [a, a]
+
+
+def test_provisional_positions_stay_unique_when_the_sequence_is_behind_the_stored_versions(
+    store: PostgresStore,
+) -> None:
+    """Seeding writes versions at ledger positions; the sequence behind the gateway's provisional
+    positions may still be lower. Two reads must not share a predicate id then."""
+    assert DSN is not None
+    for n in range(5):
+        store.create_with_key("invoice", f"invoice:INV-{n}", invoice(f"INV-{n}"))
+    with psycopg.connect(DSN, autocommit=True) as connection:
+        connection.execute("ALTER SEQUENCE public.store_event_seq RESTART")
+    predicate = {"op": "eq", "field": "status", "value": "approved"}
+    ids = []
+    with store.collect():
+        for _ in range(4):
+            ids.append(store.query("invoice", predicate)["_meta"]["rippleback"]["predicate_id"])
+    assert len(set(ids)) == 4, ids
+    numbers = [int(pid.removeprefix("pr_")) for pid in ids]
+    assert numbers == sorted(numbers) and numbers[0] > 5
