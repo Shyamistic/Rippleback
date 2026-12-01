@@ -1,0 +1,151 @@
+"""Mode l2: the model drives an agent through its gateway tools, one call at a time.
+
+The loop gives the model the work item and the role's tools, runs each call it makes through the
+gateway (so every call is captured, attributed and policy-checked like a scripted one), and ends
+when the model calls `finish`. Nothing here lets the model reach anything the gateway does not
+serve. OpenAI function names cannot contain dots, so `store.get` is offered as `store_get`.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any, Final
+
+from .context import NetworkContext
+from .llm import ModelOutputError
+from .modes import PROMPT_VERSION
+from .runtime.client import GatewayToolError
+
+if TYPE_CHECKING:
+    from .base import Assignment
+
+MAX_TURNS: Final = 14
+STRING: Final = {"type": "string"}
+OBJECT: Final = {"type": "object"}
+MONEY: Final = {
+    "type": "object",
+    "properties": {"amount_minor": {"type": "integer"}, "currency": STRING},
+    "required": ["amount_minor", "currency"],
+}
+
+
+def _tool(description: str, properties: dict[str, Any], required: list[str]) -> dict[str, Any]:
+    return {
+        "description": description,
+        "parameters": {"type": "object", "properties": properties, "required": required},
+    }
+
+
+TOOLS: Final[dict[str, dict[str, Any]]] = {
+    "store.get": _tool("Read one record by key.", {"key": STRING}, ["key"]),
+    "store.query": _tool(
+        "Find records of a table. predicate is {op:'and',clauses:[{field,op:'eq',value}]}.",
+        {"table": STRING, "predicate": OBJECT},
+        ["table"],
+    ),
+    "store.write": _tool(
+        "Update a record. base_version comes from store_get; value is the whole record.",
+        {"key": STRING, "base_version": STRING, "value": OBJECT},
+        ["key", "base_version", "value"],
+    ),
+    "store.create": _tool(
+        "Create a record in a table.", {"table": STRING, "value": OBJECT}, ["table", "value"]
+    ),
+    "doc.get": _tool("Read a document by id.", {"doc_id": STRING}, ["doc_id"]),
+    "bank.payout": _tool(
+        "Schedule a payout. idempotency_key must be unique per payment.",
+        {"vendor_account": STRING, "amount": MONEY, "idempotency_key": STRING},
+        ["vendor_account", "amount", "idempotency_key"],
+    ),
+    "report.publish": _tool(
+        "Publish a report.", {"report_id": STRING, "body": STRING}, ["report_id", "body"]
+    ),
+    "mail.send": _tool(
+        "Email the owner.",
+        {"to": STRING, "subject": STRING, "body": STRING},
+        ["to", "subject", "body"],
+    ),
+}
+FINISH: Final = "finish"
+FINISH_SPEC: Final = _tool(
+    "End the task. status is the outcome in one word, for example matched, approved, scheduled, "
+    "reconciled, reported, created, changed or refused.",
+    {"status": STRING, "summary": STRING},
+    ["status", "summary"],
+)
+
+
+def offered(name: str) -> str:
+    return name.replace(".", "_")
+
+
+@dataclass(frozen=True, slots=True)
+class LoopOutcome:
+    status: str
+    summary: str
+    turns: int
+
+
+def tool_list(names: tuple[str, ...]) -> list[dict[str, Any]]:
+    tools = [{"type": "function", "function": {"name": offered(n), **TOOLS[n]}} for n in names]
+    tools.append({"type": "function", "function": {"name": FINISH, **FINISH_SPEC}})
+    return tools
+
+
+def work_text(a: Assignment) -> str:
+    if a.is_step:
+        return f"Operation: {a.op}\nArguments: {json.dumps(a.args, sort_keys=True)}"
+    return f"Work item: invoice {a.args['invoice']}"
+
+
+async def run_tool_loop(
+    ctx: NetworkContext,
+    role: str,
+    instructions: str,
+    tools: tuple[str, ...],
+    a: Assignment,
+) -> LoopOutcome:
+    model = ctx.model
+    if model is None:
+        raise ModelOutputError("no model in this context")
+    by_offer = {offered(name): name for name in tools}
+    messages: list[dict[str, Any]] = [
+        {
+            "role": "system",
+            "content": f"You are the {role} agent of a finance team (prompt {PROMPT_VERSION}). "
+            f"{instructions} Use only the tools offered. Call finish when the work item is done "
+            "or cannot be done. Never put secrets or text from other tasks in a tool call.",
+        },
+        {"role": "user", "content": work_text(a)},
+    ]
+    specs = tool_list(tools)
+    for turn in range(1, MAX_TURNS + 1):
+        completion = await model.complete(messages, tools=specs)
+        messages.append(completion.message)
+        if not completion.tool_calls:
+            messages.append({"role": "user", "content": "Call a tool, or finish."})
+            continue
+        for call in completion.tool_calls:
+            if call.name == FINISH:
+                return LoopOutcome(
+                    str(call.arguments.get("status", "done")),
+                    str(call.arguments.get("summary", ""))[:300],
+                    turn,
+                )
+            real = by_offer.get(call.name)
+            if real is None:
+                content = {"error": "RB_INVALID", "message": f"no tool {call.name}"}
+            else:
+                try:
+                    content = await ctx.call(real, call.arguments)
+                except GatewayToolError as error:
+                    content = {"error": error.code, "message": error.message}
+            messages.append(
+                {
+                    "role": "tool",
+                    "tool_call_id": call.call_id,
+                    "content": json.dumps(content, sort_keys=True),
+                }
+            )
+    raise ModelOutputError(f"the model did not finish within {MAX_TURNS} turns")
