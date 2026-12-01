@@ -47,6 +47,19 @@ class GatewaySession:
         self._session: ClientSession | None = None
 
     async def __aenter__(self) -> GatewaySession:
+        try:
+            await self._open()
+        except BaseException as error:
+            # `__aexit__` does not run when `__aenter__` raises. Unwind here, in this task and in
+            # last-in-first-out order, or the transport's task group stays entered and anyio
+            # later fails in whatever runs next ("exit a cancel scope that isn't the current
+            # task's current cancel scope").
+            self._session = None
+            await self._stack.__aexit__(type(error), error, error.__traceback__)
+            raise
+        return self
+
+    async def _open(self) -> None:
         http_client = create_mcp_http_client(
             headers={"Authorization": f"Bearer {self._connection.bearer_token}"}
         )
@@ -63,7 +76,6 @@ class GatewaySession:
         await session.initialize()
         await session.list_tools()
         self._session = session
-        return self
 
     async def __aexit__(
         self,

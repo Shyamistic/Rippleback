@@ -4,9 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass
-from typing import Any, Protocol
-
-from harness.generators.g1 import G1Workload
+from typing import TYPE_CHECKING, Any, Protocol
 
 from ..approver import ApproverAgent
 from ..matcher import MatcherAgent
@@ -14,6 +12,9 @@ from ..payments import PaymentsAgent
 from ..reconciler_reporter import ReconcilerReporterAgent
 from .client import GatewayConnection, GatewaySession
 from .task import TaskContext
+
+if TYPE_CHECKING:  # the agent image carries no harness; only the fake-gateway run needs it
+    from harness.generators.g1 import G1Workload
 
 
 class ScriptedAgent(Protocol):
