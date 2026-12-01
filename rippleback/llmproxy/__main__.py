@@ -23,7 +23,7 @@ def main() -> None:
         config.model,
         config.service_tier,
         config.spend_cap_minor,
-        config.endpoint_url if config.provider == "bedrock" else "-",
+        config.endpoint_url if config.provider != "fake" else "-",
     )
     uvicorn.run(
         app,

@@ -5,7 +5,8 @@ hold none), meters every agent, enforces one global spend cap (default 0, which 
 calls), caches responses on the full request so a replay is byte-identical, and raises an alert
 when content delivered to one task shows up in another task's request (assumption A2).
 
-Providers: `FakeProvider` for tests and rehearsals, `BedrockProvider` for `openai.gpt-oss-20b-1:0`.
+Providers: `FakeProvider` for tests and rehearsals, `BedrockProvider` for `openai.gpt-oss-20b-1:0`,
+`ConverseProvider` for the Amazon Nova models (the finale default, Nova 2 Lite).
 `python -m rippleback.llmproxy` runs it.
 """
 
@@ -13,6 +14,7 @@ from .auth import TokenAuthenticator, public_key_b64
 from .bedrock import BedrockProvider
 from .client import ProxyClient
 from .config import ConfigError, ProxyConfig
+from .converse import ConverseProvider
 from .factory import build_proxy
 from .hygiene import HygieneReport, PayloadRegistry
 from .providers import FakeProvider, Provider
@@ -25,6 +27,7 @@ __all__ = [
     "Caller",
     "Completed",
     "ConfigError",
+    "ConverseProvider",
     "FakeProvider",
     "HygieneReport",
     "LimitReached",

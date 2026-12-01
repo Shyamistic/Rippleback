@@ -8,6 +8,7 @@ from .app import build_app
 from .auth import TokenAuthenticator
 from .bedrock import BedrockProvider
 from .config import ProxyConfig
+from .converse import ConverseProvider
 from .providers import FakeProvider, Provider
 from .service import AlertSink, ProxyService
 
@@ -15,6 +16,8 @@ from .service import AlertSink, ProxyService
 def make_provider(config: ProxyConfig) -> Provider:
     if config.provider == "bedrock":
         return BedrockProvider(config)
+    if config.provider == "bedrock-converse":
+        return ConverseProvider(config)
     return FakeProvider()
 
 
