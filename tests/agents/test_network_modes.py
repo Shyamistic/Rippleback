@@ -117,25 +117,40 @@ def test_a_cross_task_leak_through_a_real_agents_payload_raises_the_hygiene_aler
 
 
 def test_the_gateways_own_report_raises_the_alert_when_the_agents_report_nothing() -> None:
-    model = FakeModel(PLAN_READ_1)
+    """Five passes in a row, each a fresh pair of tasks, with the agents' own reports off."""
+    pairs = [(2 * n + 1, 2 * n + 2) for n in range(5)]
+    plans = {}
+    for first, second in pairs:
+        for number in (first, second):
+            text = f"Read the document for INV{number:06d} and check it against our record."
+            step = {
+                "agent": "inbox",
+                "op": "read_document",
+                "args": {"invoice": f"INV{number:06d}"},
+            }
+            plans[text] = {"steps": [step]}
+    model = FakeModel(plans)
 
     async def run() -> None:
         async with network_rig(
             mode=Mode.L1, provider=model, gateway_reports=True, agents_report=False
         ) as rig:
-            LeakyInboxAgent.carried = ""
             roster = build_roster()
             roster["inbox"] = LeakyInboxAgent()
             consumer = SealedConsumer(rig.tasks, roster)
-            for prompt in (READ_1, READ_2):
-                rig.submit(prompt)
-                await consumer.run_once()
-                await asyncio.sleep(0.5)  # the hook sends in the background
-            second = [t for r, _, t in consumer.dispatched if r == "inbox"][-1]
-            leaks = [a for a in rig.proxy.alerts if a.kind == "context_leak"]
-            assert {a.task_id for a in leaks} == {second}, rig.proxy.alerts
-            # Nothing came from the agents: what the proxy holds is the gateway's report.
-            assert rig.proxy.registry.payloads(second)
+            for first, second in pairs:
+                LeakyInboxAgent.carried = ""
+                before = len(rig.proxy.alerts)
+                for number in (first, second):
+                    rig.submit(
+                        f"Read the document for INV{number:06d} and check it against our record."
+                    )
+                    await consumer.run_once()
+                    await asyncio.sleep(0.3)  # the hook sends in the background
+                inbox = [t for r, _, t in consumer.dispatched if r == "inbox"]
+                leaks = [a for a in rig.proxy.alerts[before:] if a.kind == "context_leak"]
+                assert {a.task_id for a in leaks} == {inbox[-1]}, (first, rig.proxy.alerts)
+                assert inbox[-2] in leaks[0].details["source_tasks"]
 
     asyncio.run(run())
 

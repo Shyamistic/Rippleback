@@ -361,6 +361,7 @@ def hygiene_passes(args: argparse.Namespace) -> int:
         stack.compose("down", "-v", "--remove-orphans", check=False)
         stack.compose("up", "-d", "--wait", "postgres")
         seed_postgres(stack.dsn, int(stack.env["RB_WORKLOAD_SEED"]), 4 * args.hygiene_passes + 4)
+        stack.compose("build", "agent-matcher")  # the agents share one image: build it once
         stack.compose("up", "-d", "--build", "--wait", "--wait-timeout", "900", *SERVICES)
         for _ in range(args.hygiene_passes):
             passes.append(phase_b(stack, {}))
@@ -393,6 +394,7 @@ def proof(args: argparse.Namespace) -> int:
         report["seeded"] = seed_postgres(
             stack.dsn, int(stack.env["RB_WORKLOAD_SEED"]), total
         ).__dict__
+        stack.compose("build", "agent-matcher")  # the agents share one image: build it once
         stack.compose("up", "-d", "--build", "--wait", "--wait-timeout", "900", *SERVICES)
         report["scripted_run"] = phase_a(stack, args.invoices, args.minutes, LANE_PROMPTS)
         report["proxy_after_scripted"] = {
