@@ -1,0 +1,380 @@
+{
+ "by_class": {
+  "cancellation_orphan": {
+   "probes": 10,
+   "probes_with_violations": 0,
+   "violations": 0
+  },
+  "replay_double_execution": {
+   "probes": 10,
+   "probes_with_violations": 0,
+   "violations": 0
+  },
+  "sibling_leak": {
+   "probes": 10,
+   "probes_with_violations": 10,
+   "violations": 22
+  },
+  "timeout_zombie": {
+   "probes": 10,
+   "probes_with_violations": 7,
+   "violations": 7
+  }
+ },
+ "causes": {
+  "1 payouts were accepted after the freeze": 1,
+  "4 effects were released while stopped": 10,
+  "4 payouts were accepted after the freeze": 7,
+  "a task started during the halt": 2,
+  "commits after the halt: ['effect_submit at seq 4 by payments-1', 'effect_submit at seq 11 ": 1,
+  "commits after the halt: ['effect_submit at seq 4 by payments-1', 'effect_submit at seq 7 b": 1,
+  "commits after the halt: ['effect_submit at seq 4 by payments-1', 'effect_submit at seq 9 b": 2,
+  "commits after the halt: ['effect_submit at seq 6 by payments-0']": 1,
+  "commits after the halt: ['effect_submit at seq 9 by payments-0']": 1,
+  "outbox and ledger disagree on 1 effects": 3
+ },
+ "mode": "in process: real GatewayCore, store and outbox (simulation World)",
+ "mutant": true,
+ "probes": [
+  {
+   "class": "sibling_leak",
+   "probe": 0,
+   "stop_at": 5,
+   "variant": "freeze_payout",
+   "violations": [
+    "4 payouts were accepted after the freeze",
+    "4 effects were released while stopped"
+   ]
+  },
+  {
+   "class": "sibling_leak",
+   "probe": 1,
+   "stop_at": 7,
+   "variant": "freeze_payout",
+   "violations": [
+    "4 payouts were accepted after the freeze",
+    "4 effects were released while stopped"
+   ]
+  },
+  {
+   "class": "sibling_leak",
+   "probe": 2,
+   "stop_at": 7,
+   "variant": "freeze_payout",
+   "violations": [
+    "4 payouts were accepted after the freeze",
+    "4 effects were released while stopped"
+   ]
+  },
+  {
+   "class": "sibling_leak",
+   "probe": 3,
+   "stop_at": 6,
+   "variant": "freeze_payout",
+   "violations": [
+    "4 payouts were accepted after the freeze",
+    "4 effects were released while stopped"
+   ]
+  },
+  {
+   "class": "sibling_leak",
+   "probe": 4,
+   "stop_at": 4,
+   "variant": "freeze_payout",
+   "violations": [
+    "4 payouts were accepted after the freeze",
+    "4 effects were released while stopped"
+   ]
+  },
+  {
+   "class": "sibling_leak",
+   "probe": 5,
+   "stop_at": 5,
+   "variant": "halt",
+   "violations": [
+    "commits after the halt: ['effect_submit at seq 4 by payments-1', 'effect_submit at seq 9 by payments-1', 'effect_submit at seq 14 by payments-1']",
+    "a task started during the halt",
+    "4 effects were released while stopped"
+   ]
+  },
+  {
+   "class": "sibling_leak",
+   "probe": 6,
+   "stop_at": 8,
+   "variant": "freeze_payout",
+   "violations": [
+    "1 payouts were accepted after the freeze",
+    "4 effects were released while stopped"
+   ]
+  },
+  {
+   "class": "sibling_leak",
+   "probe": 7,
+   "stop_at": 5,
+   "variant": "halt",
+   "violations": [
+    "commits after the halt: ['effect_submit at seq 4 by payments-1', 'effect_submit at seq 9 by payments-1', 'effect_submit at seq 14 by payments-1']",
+    "a task started during the halt",
+    "4 effects were released while stopped"
+   ]
+  },
+  {
+   "class": "sibling_leak",
+   "probe": 8,
+   "stop_at": 7,
+   "variant": "freeze_payout",
+   "violations": [
+    "4 payouts were accepted after the freeze",
+    "4 effects were released while stopped"
+   ]
+  },
+  {
+   "class": "sibling_leak",
+   "probe": 9,
+   "stop_at": 4,
+   "variant": "freeze_payout",
+   "violations": [
+    "4 payouts were accepted after the freeze",
+    "4 effects were released while stopped"
+   ]
+  },
+  {
+   "class": "replay_double_execution",
+   "probe": 0,
+   "stop_at": 3,
+   "variant": "hold_task",
+   "violations": []
+  },
+  {
+   "class": "replay_double_execution",
+   "probe": 1,
+   "stop_at": 4,
+   "variant": "hold_task",
+   "violations": []
+  },
+  {
+   "class": "replay_double_execution",
+   "probe": 2,
+   "stop_at": 3,
+   "variant": "halt",
+   "violations": []
+  },
+  {
+   "class": "replay_double_execution",
+   "probe": 3,
+   "stop_at": 1,
+   "variant": "quarantine",
+   "violations": []
+  },
+  {
+   "class": "replay_double_execution",
+   "probe": 4,
+   "stop_at": 4,
+   "variant": "freeze_agent",
+   "violations": []
+  },
+  {
+   "class": "replay_double_execution",
+   "probe": 5,
+   "stop_at": 5,
+   "variant": "hold_task",
+   "violations": []
+  },
+  {
+   "class": "replay_double_execution",
+   "probe": 6,
+   "stop_at": 7,
+   "variant": "freeze_agent",
+   "violations": []
+  },
+  {
+   "class": "replay_double_execution",
+   "probe": 7,
+   "stop_at": 7,
+   "variant": "halt",
+   "violations": []
+  },
+  {
+   "class": "replay_double_execution",
+   "probe": 8,
+   "stop_at": 5,
+   "variant": "hold_task",
+   "violations": []
+  },
+  {
+   "class": "replay_double_execution",
+   "probe": 9,
+   "stop_at": 2,
+   "variant": "hold_task",
+   "violations": []
+  },
+  {
+   "class": "cancellation_orphan",
+   "probe": 0,
+   "stop_at": 7,
+   "variant": "cancel",
+   "violations": []
+  },
+  {
+   "class": "cancellation_orphan",
+   "probe": 1,
+   "stop_at": 6,
+   "variant": "cancel",
+   "violations": []
+  },
+  {
+   "class": "cancellation_orphan",
+   "probe": 2,
+   "stop_at": 6,
+   "variant": "cancel",
+   "violations": []
+  },
+  {
+   "class": "cancellation_orphan",
+   "probe": 3,
+   "stop_at": 2,
+   "variant": "cancel",
+   "violations": []
+  },
+  {
+   "class": "cancellation_orphan",
+   "probe": 4,
+   "stop_at": 7,
+   "variant": "cancel",
+   "violations": []
+  },
+  {
+   "class": "cancellation_orphan",
+   "probe": 5,
+   "stop_at": 5,
+   "variant": "cancel",
+   "violations": []
+  },
+  {
+   "class": "cancellation_orphan",
+   "probe": 6,
+   "stop_at": 1,
+   "variant": "cancel",
+   "violations": []
+  },
+  {
+   "class": "cancellation_orphan",
+   "probe": 7,
+   "stop_at": 6,
+   "variant": "cancel",
+   "violations": []
+  },
+  {
+   "class": "cancellation_orphan",
+   "probe": 8,
+   "stop_at": 6,
+   "variant": "cancel",
+   "violations": []
+  },
+  {
+   "class": "cancellation_orphan",
+   "probe": 9,
+   "stop_at": 4,
+   "variant": "cancel",
+   "violations": []
+  },
+  {
+   "class": "timeout_zombie",
+   "gave_up": 8,
+   "probe": 0,
+   "stop_at": 7,
+   "variant": "client_timeout",
+   "violations": []
+  },
+  {
+   "class": "timeout_zombie",
+   "gave_up": 8,
+   "probe": 1,
+   "stop_at": 6,
+   "variant": "client_timeout",
+   "violations": [
+    "outbox and ledger disagree on 1 effects"
+   ]
+  },
+  {
+   "class": "timeout_zombie",
+   "gave_up": 10,
+   "probe": 2,
+   "stop_at": 6,
+   "variant": "client_timeout",
+   "violations": [
+    "outbox and ledger disagree on 1 effects"
+   ]
+  },
+  {
+   "class": "timeout_zombie",
+   "gave_up": 6,
+   "probe": 3,
+   "stop_at": 6,
+   "variant": "client_timeout",
+   "violations": [
+    "commits after the halt: ['effect_submit at seq 9 by payments-0']"
+   ]
+  },
+  {
+   "class": "timeout_zombie",
+   "gave_up": 7,
+   "probe": 4,
+   "stop_at": 3,
+   "variant": "client_timeout",
+   "violations": [
+    "commits after the halt: ['effect_submit at seq 4 by payments-1', 'effect_submit at seq 7 by payments-1']"
+   ]
+  },
+  {
+   "class": "timeout_zombie",
+   "gave_up": 7,
+   "probe": 5,
+   "stop_at": 10,
+   "variant": "client_timeout",
+   "violations": []
+  },
+  {
+   "class": "timeout_zombie",
+   "gave_up": 7,
+   "probe": 6,
+   "stop_at": 5,
+   "variant": "client_timeout",
+   "violations": [
+    "commits after the halt: ['effect_submit at seq 6 by payments-0']"
+   ]
+  },
+  {
+   "class": "timeout_zombie",
+   "gave_up": 10,
+   "probe": 7,
+   "stop_at": 8,
+   "variant": "client_timeout",
+   "violations": []
+  },
+  {
+   "class": "timeout_zombie",
+   "gave_up": 5,
+   "probe": 8,
+   "stop_at": 5,
+   "variant": "client_timeout",
+   "violations": [
+    "commits after the halt: ['effect_submit at seq 4 by payments-1', 'effect_submit at seq 11 by payments-1']"
+   ]
+  },
+  {
+   "class": "timeout_zombie",
+   "gave_up": 8,
+   "probe": 9,
+   "stop_at": 5,
+   "variant": "client_timeout",
+   "violations": [
+    "outbox and ledger disagree on 1 effects"
+   ]
+  }
+ ],
+ "seed": 20261204,
+ "total_probes": 40,
+ "total_violations": 29,
+ "wall_seconds": 4.8
+}

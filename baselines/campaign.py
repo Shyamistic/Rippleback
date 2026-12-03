@@ -15,6 +15,7 @@ import argparse
 import asyncio
 import contextlib
 import ctypes
+import gzip
 import json
 import logging
 import os
@@ -252,6 +253,16 @@ def per_family_table(summary: dict[str, Any], metric: str) -> str:
     return head + "\n".join(rows) + "\n"
 
 
+def load_results(path: Path) -> dict[str, Any]:
+    """Read a results file; a `.gz` file is the compressed copy kept in the repository."""
+    if path.suffix == ".gz":
+        with gzip.open(path, "rt", encoding="utf-8") as handle:
+            loaded: dict[str, Any] = json.load(handle)
+        return loaded
+    value: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
+    return value
+
+
 def write_report(results: dict[str, Any], markdown: Path | None, summary_out: Path) -> None:
     summary = summarize(results)
     check = separation(summary)
@@ -298,7 +309,7 @@ def main() -> int:
         )
         print(f"campaign runs: {len(results['runs'])}")
     else:
-        results = json.loads(args.input.read_text(encoding="utf-8"))
+        results = load_results(args.input)
         write_report(results, args.markdown, args.summary)
         print(json.dumps(separation(summarize(results)), indent=1))
     return 0
