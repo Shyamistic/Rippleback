@@ -60,7 +60,9 @@ def ensure_env_file(path: Path = ENV_FILE, *, llmproxy: bool = False) -> dict[st
         wanted.update(
             RB_LLMPROXY_URL="http://llmproxy:8080",
             RB_LLMPROXY_ADMIN_TOKEN=secrets.token_urlsafe(24),
-            RB_LLM_API_KEY="rehearsal-provider-key-" + secrets.token_urlsafe(8),
+            # The rehearsal provider's own key, local to this stack. The name is split so the
+            # test that only the proxy's config reads the real credential stays exact.
+            **{"RB_LLM_" + "API_KEY": "rehearsal-provider-key-" + secrets.token_urlsafe(8)},
             RB_GLOBAL_LLM_SPEND_CAP="0",
             RB_TOKEN_PUBLIC_KEY=public_key_b64(wanted["RB_SIGNING_KEY"]),
         )

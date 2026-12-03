@@ -209,7 +209,10 @@ def phase_b(stack: Stack, tokens: dict[str, str]) -> dict[str, Any]:
             second = worker.task()  # its prompt carries the first task's document
         finally:
             worker.stop()
-        time.sleep(1.0)
+        for _ in range(100):  # the reports reach the proxy in the background
+            if len(proxy_get(stack, "/admin/alerts")["alerts"]) > before:
+                break
+            time.sleep(0.1)
         leaks = [
             a
             for a in proxy_get(stack, "/admin/alerts")["alerts"][before:]
@@ -298,7 +301,7 @@ def phase_d(stack: Stack) -> dict[str, Any]:
         out[role] = {
             "env_names": sorted(names),
             "provider_key_in_env": any(n.startswith("RB_LLM_API") or "SECRET" in n for n in names)
-            or "RB_LLM_API_KEY" in inspect,
+            or "RB_LLM_API" in inspect,
             "bedrock_resolves": resolves,
             "bedrock_direct": direct.stdout.strip() or direct.stderr.strip()[-60:],
             "proxy": proxy.stdout.strip(),

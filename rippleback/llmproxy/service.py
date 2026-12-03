@@ -24,7 +24,7 @@ from typing import Any
 
 from .cache import ResponseCache
 from .config import ProxyConfig
-from .hygiene import HygieneReport, PayloadRegistry
+from .hygiene import HygieneReport, PayloadRegistry, message_spans, normalise
 from .meter import Meter
 from .providers import Provider
 from .types import (
@@ -74,6 +74,9 @@ class ProxyService:
     log: deque[dict[str, Any]] = field(default_factory=lambda: deque(maxlen=20000))
     _log_path: Path | None = None
     _seq: int = 0
+    _recent: deque[tuple[str, str, list[str]]] = field(default_factory=lambda: deque(maxlen=128))
+    _flagged: set[tuple[str, str]] = field(default_factory=set)
+    _agent_of: dict[str, str] = field(default_factory=dict)
 
     @classmethod
     def build(
@@ -101,8 +104,25 @@ class ProxyService:
         )
 
     def deliver(self, task_id: str, text: str) -> None:
-        """The gateway reports content it delivered to a task (a tool result, a document)."""
+        """The gateway reports content it delivered to a task (a tool result, a document).
+
+        A report can arrive after a request that holds the text was already checked (the
+        gateway and the agents report in the background). So the recent requests are checked
+        again against every new report: whether a leak is noticed does not depend on which of
+        the two reached the proxy first."""
         self.registry.record(task_id, text)
+        normal = normalise(text)
+        if len(normal) < self.config.min_span_chars:
+            return
+        for other, key, spans in tuple(self._recent):
+            if other == task_id or (key, task_id) in self._flagged:
+                continue
+            if any(normal in span for span in spans) and not any(
+                normal in mine for mine in self.registry.payloads(other)
+            ):
+                self._flagged.add((key, task_id))
+                self.registry.counters.leaks += 1
+                self._raise(other, key, {"source_tasks": (task_id,), "late": True})
 
     async def chat(self, caller: Caller, raw: object) -> Completed | LimitReached | Refused:
         usage = self.meter.usage(caller.agent_id)
@@ -114,6 +134,10 @@ class ProxyService:
         key = request.key
         report = self.registry.check(caller.task_id, request.messages)
         self._alert_on_leaks(caller, key, report)
+        self._recent.append(
+            (caller.task_id, key, [t for _, _, t in message_spans(request.messages)])
+        )
+        self._agent_of[caller.task_id] = caller.agent_id
         hit = self.cache.get(key)
         if hit is not None:
             usage.cache_hits += 1
@@ -172,12 +196,10 @@ class ProxyService:
             self.registry.record(task_id, call["function"]["arguments"])
 
     def _alert_on_leaks(self, caller: Caller, key: str, report: HygieneReport) -> None:
+        self._agent_of[caller.task_id] = caller.agent_id
         for leak in report.leaks:
-            self._seq += 1
-            alert = Alert(
-                self._seq,
-                "context_leak",
-                caller.agent_id,
+            self._flagged.update((key, source) for source in leak.source_tasks)
+            self._raise(
                 caller.task_id,
                 key,
                 {
@@ -186,9 +208,20 @@ class ProxyService:
                     "source_tasks": leak.source_tasks,
                 },
             )
-            self.alerts.append(alert)
-            for sink in self.sinks:
-                sink(alert)
+
+    def _raise(self, task_id: str, key: str, details: dict[str, Any]) -> None:
+        self._seq += 1
+        alert = Alert(
+            self._seq,
+            "context_leak",
+            self._agent_of.get(task_id, ""),
+            task_id,
+            key,
+            details,
+        )
+        self.alerts.append(alert)
+        for sink in self.sinks:
+            sink(alert)
 
     def _finish[T: Completed | LimitReached | Refused](
         self, caller: Caller, key: str, outcome: str, result: T

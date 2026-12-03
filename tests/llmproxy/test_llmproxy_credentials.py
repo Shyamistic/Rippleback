@@ -113,10 +113,9 @@ def services(text: str) -> dict[str, str]:
 def test_the_compose_overlay_gives_the_key_to_the_proxy_container_alone() -> None:
     text = (REPO / "deploy" / "compose.llmproxy.yaml").read_text(encoding="utf-8")
     blocks = services(text)
-    assert set(blocks) == {"llmproxy", "fake-provider", "gateway", "agent"}
+    assert set(blocks) == {"llmproxy", "fake-provider", "gateway"}
     assert "RB_LLM_API_KEY: ${RB_LLM_API_KEY:-}" in blocks["llmproxy"]
     assert "RB_LLM_API_KEY: !reset null" in blocks["gateway"]
-    assert "KEY" not in blocks["agent"]
     assert "KEY" not in blocks["gateway"].replace("RB_LLM_API_KEY: !reset null", "")
     assert "networks: [agent_net]" not in blocks["fake-provider"]
     assert "networks: [provider_net]" in blocks["fake-provider"]

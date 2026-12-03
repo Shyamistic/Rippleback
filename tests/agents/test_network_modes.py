@@ -146,8 +146,11 @@ def test_the_gateways_own_report_raises_the_alert_when_the_agents_report_nothing
                         f"Read the document for INV{number:06d} and check it against our record."
                     )
                     await consumer.run_once()
-                    await asyncio.sleep(0.3)  # the hook sends in the background
                 inbox = [t for r, _, t in consumer.dispatched if r == "inbox"]
+                for _ in range(100):  # the gateway reports in the background
+                    if len(rig.proxy.alerts) > before:
+                        break
+                    await asyncio.sleep(0.1)
                 leaks = [a for a in rig.proxy.alerts[before:] if a.kind == "context_leak"]
                 assert {a.task_id for a in leaks} == {inbox[-1]}, (first, rig.proxy.alerts)
                 assert inbox[-2] in leaks[0].details["source_tasks"]

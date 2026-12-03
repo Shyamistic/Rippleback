@@ -66,3 +66,20 @@ def test_the_client_reports_and_survives_a_proxy_that_is_not_there() -> None:
         await gone.aclose()
 
     asyncio.run(scenario())
+
+
+def test_a_leak_is_noticed_whichever_of_the_report_and_the_request_arrives_first() -> None:
+    async def scenario() -> None:
+        async with rig() as r:
+            # The request that holds task-1's content is checked before the report of it exists.
+            sent = await r.chat("matcher", "task-2", f"please look at: {DOCUMENT}")
+            assert sent.status_code == 200 and r.service.alerts == []
+            r.service.deliver("task-1", DOCUMENT)  # the late report
+            assert [a.kind for a in r.service.alerts] == ["context_leak"]
+            assert r.service.alerts[0].task_id == "task-2"
+            assert r.service.alerts[0].agent_id == "matcher"
+            assert r.service.alerts[0].details["source_tasks"] == ("task-1",)
+            r.service.deliver("task-1", DOCUMENT)  # a repeat does not alert twice
+            assert len(r.service.alerts) == 1
+
+    asyncio.run(scenario())

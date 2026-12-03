@@ -37,9 +37,17 @@ from .orchestrator import Dispatched, OrchestratorAgent
 # The runner re-exports the agents; importing an agent module first is a circular import.
 from .runtime.runner import ReconcilerReporterAgent
 
-AGENTS: dict[str, type[Any]] = {**WORKERS, "reconciler-reporter": ReconcilerReporterAgent}
-if os.environ.get("RB_AGENT_FAULT") == "carry_context":  # seeded fault for the hygiene acceptance
-    AGENTS["inbox"] = LeakyInboxAgent
+# The four-agent slice (harness.stack.local runs these in order, one task each per invoice).
+AGENTS: dict[str, type[Any]] = {
+    "matcher": WORKERS["matcher"],
+    "approver": WORKERS["approver"],
+    "payments": WORKERS["payments"],
+    "reconciler-reporter": ReconcilerReporterAgent,
+}
+# Every role a container can run: the four above and the eight-agent network's.
+ROLE_AGENTS: dict[str, type[Any]] = {**WORKERS, **AGENTS}
+if os.environ.get("RB_AGENT_FAULT") == "carry_context":  # seeded fault, hygiene acceptance
+    ROLE_AGENTS["inbox"] = LeakyInboxAgent
 
 
 def _say(value: dict[str, Any]) -> None:
@@ -94,7 +102,7 @@ async def run() -> int:
             if request.get("op") == "intake":
                 agent: Any = OrchestratorAgent(dispatch)
             else:
-                agent = AGENTS[role]()
+                agent = ROLE_AGENTS[role]()
             done = await tasks.run(
                 role,
                 agent,
