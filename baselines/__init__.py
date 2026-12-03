@@ -1,5 +1,41 @@
 """Reference baselines used by the comparison harness."""
 
-from .strategies import AgentOnlyUndo, SnapshotRestore
+from .strategies import (
+    B1,
+    B2,
+    B3,
+    B4,
+    B5,
+    B6,
+    B7,
+    NC,
+    REGISTRY,
+    AgentOnlyUndo,
+    QuarantineBranch,
+    QuarantineRerun,
+    RandomRestore,
+    SnapshotRestore,
+    SnapshotRestoreRerun,
+    SourceOnlyCancel,
+    TimeTravelRerun,
+)
 
-__all__ = ["AgentOnlyUndo", "SnapshotRestore"]
+__all__ = [
+    "B1",
+    "B2",
+    "B3",
+    "B4",
+    "B5",
+    "B6",
+    "B7",
+    "NC",
+    "REGISTRY",
+    "AgentOnlyUndo",
+    "QuarantineBranch",
+    "QuarantineRerun",
+    "RandomRestore",
+    "SnapshotRestore",
+    "SnapshotRestoreRerun",
+    "SourceOnlyCancel",
+    "TimeTravelRerun",
+]
