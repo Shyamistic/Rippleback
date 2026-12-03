@@ -14,6 +14,7 @@ networks:
 volumes:
   caddy_data:
   caddy_config:
+  llmproxy_data:
 
 services:
   postgres:
@@ -27,8 +28,16 @@ services:
     container_name: ${RB_CONTAINER_PREFIX:-rb-prod}-mailpit
     ports: !reset []
 
+  store:
+    container_name: ${RB_CONTAINER_PREFIX:-rb-prod}-store
+  effects:
+    # The effect server (R2a): data_net only, no host port.
+    container_name: ${RB_CONTAINER_PREFIX:-rb-prod}-effects
   gateway:
     container_name: ${RB_CONTAINER_PREFIX:-rb-prod}-gateway
+    environment:
+      # Only the LLM proxy holds the provider key.
+      RB_LLM_API_KEY: !reset null
     # The gateway is reached by agents and the private ops control plane, never by
     # the public host. Keep all three original networks and add only ops_net.
     networks:
@@ -73,6 +82,7 @@ services:
       RB_GATEWAY_CONTROL_URL: ${RB_GATEWAY_CONTROL_URL:-http://gateway-control:8081}
       RB_CONTROL_TOKEN: ${RB_CONTROL_TOKEN:-}
       RB_OPS_DISABLED_TOOLS: ${RB_OPS_DISABLED_TOOLS:-}
+      # In cents of the currency below; 0 allows no model call.
       RB_GLOBAL_LLM_SPEND_CAP: ${RB_GLOBAL_LLM_SPEND_CAP:-0}
       RB_GLOBAL_LLM_SPEND_CURRENCY: ${RB_GLOBAL_LLM_SPEND_CURRENCY:-USD}
       RB_OPS_SLICE_INTERVAL_S: ${RB_OPS_SLICE_INTERVAL_S:-20}
@@ -94,6 +104,47 @@ services:
       - /tmp
     restart: unless-stopped
 
+  # The LLM proxy (R3a, deploy/compose.llmproxy.yaml, repeated here because an overlay cannot
+  # include a file that also edits the base). The proxy alone holds the provider key and reaches
+  # the way out on egress_net; agents reach it by name on agent_net. The default provider is the
+  # in-process fake, which needs no key; the public deployment sets RB_LLM_PROVIDER and a key.
+  # RB_GLOBAL_LLM_SPEND_CAP is in cents and defaults to 0: no model call is allowed until someone
+  # sets a cap. It publishes no host port.
+  llmproxy:
+    build:
+      context: ..
+      dockerfile: deploy/llmproxy.Dockerfile
+    container_name: ${RB_CONTAINER_PREFIX:-rb-prod}-llmproxy
+    networks: [agent_net, egress_net]
+    environment:
+      RB_LLM_PROVIDER: ${RB_LLM_PROVIDER:-fake}
+      RB_LLM_API_KEY: ${RB_LLM_API_KEY:-}
+      RB_LLM_MODEL: ${RB_LLM_MODEL:-}
+      RB_LLM_FALLBACK_MODEL: ${RB_LLM_FALLBACK_MODEL:-}
+      RB_LLM_BEDROCK_REGION: ${RB_LLM_BEDROCK_REGION:-}
+      RB_LLM_BEDROCK_ENDPOINT: ${RB_LLM_BEDROCK_ENDPOINT:-}
+      RB_LLM_SERVICE_TIER: ${RB_LLM_SERVICE_TIER:-default}
+      # In cents of the currency below; 0 allows no model call.
+      RB_GLOBAL_LLM_SPEND_CAP: ${RB_GLOBAL_LLM_SPEND_CAP:-0}
+      RB_GLOBAL_LLM_SPEND_CURRENCY: ${RB_GLOBAL_LLM_SPEND_CURRENCY:-USD}
+      RB_GATEWAY_ID: rb-gw-dev-1
+      RB_TOKEN_PUBLIC_KEY: ${RB_TOKEN_PUBLIC_KEY:-}
+      RB_LLMPROXY_ADMIN_TOKEN: ${RB_LLMPROXY_ADMIN_TOKEN:-}
+    volumes:
+      - llmproxy_data:/var/lib/llmproxy
+    read_only: true
+    tmpfs:
+      - /tmp
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz')
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
   caddy:
     image: caddy:2.10-alpine
     container_name: ${RB_CONTAINER_PREFIX:-rb-prod}-caddy
