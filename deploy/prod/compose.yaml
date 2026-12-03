@@ -63,6 +63,26 @@ services:
     container_name: ${RB_CONTAINER_PREFIX:-rb-prod}-agent-reconciler-reporter
     networks:
       - agent_net
+  agent-orchestrator:
+    container_name: ${RB_CONTAINER_PREFIX:-rb-prod}-agent-orchestrator
+    networks:
+      - agent_net
+  agent-inbox:
+    container_name: ${RB_CONTAINER_PREFIX:-rb-prod}-agent-inbox
+    networks:
+      - agent_net
+  agent-vendor-master:
+    container_name: ${RB_CONTAINER_PREFIX:-rb-prod}-agent-vendor-master
+    networks:
+      - agent_net
+  agent-reconciler:
+    container_name: ${RB_CONTAINER_PREFIX:-rb-prod}-agent-reconciler
+    networks:
+      - agent_net
+  agent-reporter:
+    container_name: ${RB_CONTAINER_PREFIX:-rb-prod}-agent-reporter
+    networks:
+      - agent_net
 
   ops:
     # W29's real stateless ops server is built from the repository. The endpoint
