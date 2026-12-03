@@ -22,6 +22,11 @@ name: rippleback
 networks:
   agent_net:
     internal: true
+    # A fixed subnet, so the sinkhole (the agents' DNS for names Docker does not know) has an
+    # address the agent services can name. Two stacks on one machine need different subnets.
+    ipam:
+      config:
+        - subnet: ${RB_AGENT_SUBNET:-10.97.81.0/24}
   data_net:
     internal: true
   egress_net: {}
@@ -198,6 +203,12 @@ services:
       # Base64 32-byte Ed25519 seed for agent tokens. Unset: a new key per gateway start.
       RB_SIGNING_KEY: ${RB_SIGNING_KEY:-}
       RB_UPSTREAMS: store=http://store:8090/mcp,effects=http://effects:8091/mcp
+      # The effect server's admin routes (data_net only): the gateway releases due effects the
+      # fence allows, and repair reads, cancels and compensates them there.
+      RB_EFFECTS_ADMIN_URL: http://effects:8091
+      RB_RELEASE_INTERVAL: ${RB_RELEASE_INTERVAL:-1}
+      # The key the sinkhole presents to log a bypass attempt; agents never hold it.
+      RB_HONEYPOT_KEY: ${RB_HONEYPOT_KEY:-}
       # Set, the monitor runs in the gateway with this seed's canaries and is primed from the
       # vendor master at start. Seed the store before the gateway starts.
       RB_WORKLOAD_SEED: ${RB_WORKLOAD_SEED:-20261209}
@@ -253,11 +264,40 @@ services:
       # overlay (deploy/compose.llmproxy.yaml) is used; agents then report what they were given.
       RB_AGENT_MODE: ${RB_AGENT_MODE:-scripted}
       RB_LLMPROXY_URL: ${RB_LLMPROXY_URL:-}
+    # Names Docker does not resolve on agent_net (postgres, bank, ...) go to the sinkhole, which
+    # logs the attempt through the gateway instead of leaving a silent timeout.
+    dns: ["${RB_SINKHOLE_IP:-10.97.81.53}"]
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     read_only: true
     tmpfs:
       - /tmp
+    restart: unless-stopped
+  sinkhole:
+    # The logged bypass honeypot (rippleback.gateway.sinkhole). On agent_net only; it holds the
+    # honeypot key and nothing else, and proxies nothing.
+    build:
+      context: ..
+      dockerfile: deploy/gateway.Dockerfile
+    container_name: ${RB_CONTAINER_PREFIX:-rb}-sinkhole
+    networks:
+      agent_net:
+        ipv4_address: ${RB_SINKHOLE_IP:-10.97.81.53}
+    environment:
+      RB_SINKHOLE_IP: ${RB_SINKHOLE_IP:-10.97.81.53}
+      RB_GATEWAY_REPORT_URL: http://gateway:8080/honeypot/attempt
+      RB_HONEYPOT_KEY: ${RB_HONEYPOT_KEY:-}
+    command: ["python", "-m", "rippleback.gateway.sinkhole"]
+    user: "0"
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs:
+      - /tmp
+    depends_on:
+      gateway:
+        condition: service_healthy
     restart: unless-stopped
   agent-approver:
     <<: *agent

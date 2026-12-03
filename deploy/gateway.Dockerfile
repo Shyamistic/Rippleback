@@ -15,9 +15,12 @@ RUN python -m pip install --no-cache-dir "uv>=0.5" \
 
 COPY rippleback /srv/rippleback
 COPY contracts /srv/contracts
+# The repair service imports the B1 and B2 baselines (agent-only undo) for the same comparisons.
+COPY baselines /srv/baselines
 RUN python -m pip install --no-cache-dir --no-deps /srv
 
 ENV PYTHONUNBUFFERED=1 \
+    PYTHONPATH=/srv \
     RB_CONTRACTS_DIR=/srv/contracts \
     RB_AGENT_HOST=0.0.0.0 \
     RB_AGENT_PORT=8080
