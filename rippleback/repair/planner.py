@@ -183,7 +183,9 @@ def external_dependents(
         skipped |= more
 
 
-def _task_steps(damage: DamageSet, view: ClosureView, cancel_roots: bool) -> list[StepPlan]:
+def _task_steps(
+    damage: DamageSet, view: ClosureView, cancel_roots: bool, exempt: frozenset[str]
+) -> list[StepPlan]:
     steps: list[StepPlan] = []
     implicit = implicit_tasks(view)
     dependents = external_dependents(damage, view, implicit)
@@ -197,7 +199,10 @@ def _task_steps(damage: DamageSet, view: ClosureView, cancel_roots: bool) -> lis
             )
             steps.append(StepPlan("open_item", member.ref, why))
             continue
-        if member.fault_only or (cancel_roots and member.ref in damage.roots):
+        # A root that rule R5(b) added is a task that observed a redo: it is redone, not the fault.
+        if member.fault_only or (
+            cancel_roots and member.ref in damage.roots and member.ref not in exempt
+        ):
             steps.append(StepPlan("cancel_task", member.ref, "fault-only or rolled-back task"))
             continue
         if member.ref in dependents:
@@ -233,6 +238,7 @@ def plan(
     effect_states: Mapping[ObjRef, str] | None = None,
     approve_below_minor: int = AUTO_APPROVE_BELOW_MINOR,
     cancel_root_tasks: bool = False,
+    extension_roots: frozenset[str] = frozenset(),
     strategy: str = STRATEGY,
 ) -> RepairPlan:
     """The plan for `damage` over `view`, which must be the view of the coming repair epoch."""
@@ -240,7 +246,7 @@ def plan(
     steps = [
         *_record_steps(damage, view),
         *_effect_steps(damage, facts, effect_states or {}, approve_below_minor),
-        *_task_steps(damage, view, cancel_root_tasks),
+        *_task_steps(damage, view, cancel_root_tasks, extension_roots),
         *_other_steps(damage),
     ]
     touched = frozenset(step.target for step in steps)

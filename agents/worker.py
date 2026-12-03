@@ -143,7 +143,7 @@ async def redo(runtime: TaskRuntime, role: str, request: dict[str, Any]) -> dict
             continue
         agent: ScriptedAgent = AGENTS[role]()
         running.append(asyncio.create_task(runtime.run_granted(agent, grant)))
-        deadline = max(deadline, time.monotonic() + linger)
+        deadline = time.monotonic() + linger  # idle for `linger` after the latest redo task
     for task in running:
         try:
             execution = task.result()

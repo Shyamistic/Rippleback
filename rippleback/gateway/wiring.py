@@ -18,6 +18,7 @@ from __future__ import annotations
 import logging
 import os
 from collections.abc import Callable, Iterator
+from dataclasses import replace
 from typing import Any
 
 import psycopg
@@ -37,7 +38,7 @@ from .app import Gateway, build_gateway
 from .config import GatewaySettings
 from .control_admin import attach_admin
 from .persist import ContainmentStore
-from .policy import PolicyChain, PolicyHook
+from .policy import CallView, Decision, PolicyChain, PolicyHook, ResultView, TaskView
 from .sources import SystemClock
 
 logger = logging.getLogger(__name__)
@@ -102,6 +103,29 @@ def version_table(dsn: str) -> Callable[[], list[VersionMeta]]:
     return read
 
 
+class ObserveRepair:
+    """The monitor as the gateway's policy hook, with one change for repair epochs.
+
+    A task of a repair epoch is the gateway's own: its as-of reads are not the agent's calls, and
+    a repair's writes are checked by the receipt, not by detection rules (D00-38, D00-61). So the
+    monitor does not judge them (`start` and `pre` allow, `post` ignores the decision), but it still
+    sees what they wrote, so its picture of the vendor master and the ledger stays true after the
+    repair and the next clean task is not alarmed by the restored data."""
+
+    def __init__(self, monitor: Monitor) -> None:
+        self.monitor = monitor
+
+    async def start(self, task: TaskView) -> Decision:
+        return Decision() if task.epoch > 0 else await self.monitor.start(task)
+
+    async def pre(self, call: CallView) -> Decision:
+        return Decision() if call.epoch > 0 else await self.monitor.pre(call)
+
+    async def post(self, call: CallView, result: ResultView) -> Decision:
+        decision = await self.monitor.post(call, result)
+        return Decision() if call.epoch > 0 else decision
+
+
 def build_monitor(dsn: str | None, seed: int) -> Monitor:
     traps = canary_records(seed)
     config = MonitorConfig().with_canaries(
@@ -129,15 +153,21 @@ def build_from_settings(settings: GatewaySettings) -> Gateway:
         if settings.workload_seed is not None
         else None
     )
+    head = ledger.head if ledger is not None else None
+    if head is not None:
+        # Identifiers are `<prefix>-<run>-<counter>` and the counter starts again with the
+        # process. A gateway that resumes a chain must not mint a task id the chain already holds,
+        # so the run part names the position the chain had when this process started.
+        settings = replace(settings, seed=f"{settings.seed}-resume-{head.seq}")
     hooks: list[PolicyHook] = []
     if monitor is not None:
-        hooks.append(monitor)
+        hooks.append(ObserveRepair(monitor))
     reporter = payload_hook_from_env(os.environ)  # tells the LLM proxy what each task was given
     if reporter is not None:
         hooks.append(reporter)
     policy = hooks[0] if len(hooks) == 1 else PolicyChain(hooks) if hooks else None
     gateway = build_gateway(settings, ledger=ledger, policy=policy)
-    if settings.pg_dsn:
+    gateway.agent_api.honeypot_key = settings.honeypot_key    if settings.pg_dsn:
         core = gateway.core
         core.containment.fences.set_version_table(version_table(settings.pg_dsn))
         # What the ledger and the database keep survives a restart: the fences are rebuilt from

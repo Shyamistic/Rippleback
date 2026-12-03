@@ -145,6 +145,7 @@ async def repair(
                 incident,
                 effect_states=effect_states(world, damage),
                 cancel_root_tasks=cancel_root_tasks,
+                extension_roots=frozenset(all_roots) - frozenset(incident.roots),
                 **kwargs,
             )
             first_plan = first_plan or rplan

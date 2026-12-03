@@ -146,6 +146,13 @@ class ContainerRedoScheduler(RedoScheduler):
         finally:
             for session in sessions:
                 self.router.sessions.pop(session.task_id, None)
+        failed = [
+            f"{s.spec.task} as {s.task_id} ({core.task_status.get(s.task_id, 'never ended')})"
+            for s in sessions
+            if core.task_status.get(s.task_id) != "ok"
+        ]
+        if failed:
+            raise RepairError("redone task(s) did not finish: " + "; ".join(failed))
         outcomes: list[RedoOutcome] = []
         view = ctx.world.view(below_epoch=ctx.epoch + 1)
         for spec, session in zip(self.specs, sessions, strict=True):

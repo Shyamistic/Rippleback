@@ -48,15 +48,32 @@ async def no_program(session: Any) -> None:  # noqa: ANN401
 
 
 class CallJournal:
-    """Calls by task, in memory while the task runs and in PostgreSQL after it ends."""
+    """Calls by task, in memory and, as each call commits, in PostgreSQL.
+
+    The write is per call, not per task: a task whose agent is quarantined mid-run never ends (its
+    token is refused, so it cannot say so), and that task is the one repair must redo.
+    """
 
     def __init__(self, dsn: str | None = None) -> None:
         self._dsn = dsn
         self._runs: dict[str, TaskRun] = {}
-        self._flushed: set[str] = set()
+        self._connection: psycopg.Connection[Any] | None = None
         if dsn is not None:
-            with psycopg.connect(dsn, autocommit=True) as connection:
-                connection.execute(SCHEMA)
+            self._execute(SCHEMA)
+
+    def _execute(self, sql: str, params: tuple[Any, ...] | None = None) -> None:
+        """Run one statement on the journal's connection; reconnect once if it has gone."""
+        assert self._dsn is not None
+        for attempt in (1, 2):
+            try:
+                if self._connection is None or self._connection.closed:
+                    self._connection = psycopg.connect(self._dsn, autocommit=True)
+                self._connection.execute(sql, params)
+                return
+            except psycopg.Error:
+                self._connection = None
+                if attempt == 2:
+                    logger.exception("call journal not written")
 
     def record(
         self,
@@ -78,47 +95,41 @@ class CallJournal:
                 epoch=task.epoch,
                 config_version=task.config_version,
             )
-        run.calls.append(CallRecord(tool, dict(arguments), Reply.of(result), first_seq, last_seq))
+            if self._dsn is not None:
+                self._execute(
+                    "INSERT INTO public.rb_journal_tasks VALUES (%s, %s, %s, %s, %s, NULL) "
+                    "ON CONFLICT DO NOTHING",
+                    (task.task_id, task.agent_id, task.role, task.epoch, task.config_version),
+                )
+        call = CallRecord(tool, dict(arguments), Reply.of(result), first_seq, last_seq)
+        run.calls.append(call)
+        if self._dsn is not None:
+            self._execute(
+                "INSERT INTO public.rb_journal_calls VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) "
+                "ON CONFLICT DO NOTHING",
+                (
+                    task.task_id,
+                    len(run.calls) - 1,
+                    tool,
+                    json.dumps(call.arguments),
+                    json.dumps(call.reply.data),
+                    call.reply.ok,
+                    call.reply.code,
+                    first_seq,
+                    last_seq,
+                ),
+            )
 
     def end(self, task_id: str, redo_of: str | None = None) -> None:
-        """The task ended: write its calls to PostgreSQL."""
+        """The task ended; a redo task records which task it redid."""
         run = self._runs.get(task_id)
-        if run is None or self._dsn is None or task_id in self._flushed:
-            return
-        run.redo_of = redo_of or run.redo_of
-        try:
-            with psycopg.connect(self._dsn, autocommit=False) as connection:
-                connection.execute(
-                    "INSERT INTO public.rb_journal_tasks VALUES (%s, %s, %s, %s, %s, %s) "
-                    "ON CONFLICT DO NOTHING",
-                    (
-                        run.task_id,
-                        run.agent_id,
-                        run.role,
-                        run.epoch,
-                        run.config_version,
-                        run.redo_of,
-                    ),
+        if run is not None and redo_of:
+            run.redo_of = redo_of
+            if self._dsn is not None:
+                self._execute(
+                    "UPDATE public.rb_journal_tasks SET redo_of = %s WHERE task_id = %s",
+                    (redo_of, task_id),
                 )
-                for index, call in enumerate(run.calls):
-                    connection.execute(
-                        "INSERT INTO public.rb_journal_calls VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) "
-                        "ON CONFLICT DO NOTHING",
-                        (
-                            run.task_id,
-                            index,
-                            call.tool,
-                            json.dumps(call.arguments),
-                            json.dumps(call.reply.data),
-                            call.reply.ok,
-                            call.reply.code,
-                            call.first_seq,
-                            call.last_seq,
-                        ),
-                    )
-            self._flushed.add(task_id)
-        except psycopg.Error:
-            logger.exception("call journal not written", extra={"task_id": task_id})
 
     def get(self, task_id: str) -> TaskRun | None:
         run = self._runs.get(task_id)
@@ -157,7 +168,6 @@ class CallJournal:
             config_version=str(row[3]),
         )
         self._runs[task_id] = run
-        self._flushed.add(task_id)
         return run
 
 

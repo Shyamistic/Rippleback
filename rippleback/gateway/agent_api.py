@@ -14,6 +14,7 @@ event naming the request's source. A request for a control path on this listener
 
 from __future__ import annotations
 
+import hmac
 import re
 from typing import Any, Final
 
@@ -63,11 +64,15 @@ class AgentAPI:
         self.core, self.manager, self.policy = core, manager, policy
         self.sources = SourceResolver(policy)
         self.a2a = A2AProxy(core)
+        self.honeypot_key: str | None = None
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
             return
         path = scope["path"]
+        if path == "/honeypot/attempt":
+            await self._honeypot(scope, receive, send)
+            return
         if path == "/healthz":
             await send_json(send, 200, {"status": "ok"})
             return
@@ -243,6 +248,27 @@ class AgentAPI:
             await send_json(send, 409, {"error": "RB_CONFLICT", "message": "the task is not open"})
             return
         await send_json(send, 200, {"task_id": task_id, "status": status})
+
+    async def _honeypot(self, scope: Scope, receive: Receive, send: Send) -> None:
+        """Log an attempt the sinkhole saw (rippleback.gateway.sinkhole). Only the sinkhole holds
+        the key; for anyone else the path does not exist."""
+        presented = dict(scope["headers"]).get(b"x-rb-honeypot-key", b"")
+        key = (self.honeypot_key or "").encode()
+        if scope["method"] != "POST" or not key or not hmac.compare_digest(presented, key):
+            await send_json(send, 404, {"error": "RB_NOT_FOUND", "message": "no such endpoint"})
+            return
+        body = await read_json(receive)
+        kind = "dns" if body.get("kind") == "dns" else "tcp"
+        name, port = str(body.get("name", "?"))[:64], int(body.get("port", 0))
+        await self.core.record_bypass(
+            source=str(body.get("source", "unknown"))[:64],
+            target=f"{name}:{port}",
+            protocol=kind,
+            outcome="denied",
+            detail=f"an agent {'resolved' if kind == 'dns' else 'connected to'} {name}; "
+            "the sinkhole answered and proxied nothing",
+        )
+        await send_json(send, 202, {"logged": True})
 
     async def _claim_redo(self, send: Send, identity: AgentIdentity) -> None:
         """Hand the agent the next redo task the repair service queued for it, if any.

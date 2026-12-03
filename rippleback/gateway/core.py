@@ -149,6 +149,8 @@ class GatewayCore:
         self.call_router: Any = None
         self.redo_grants: dict[str, deque[dict[str, Any]]] = {}
         self._redo_of: dict[str, str] = {}
+        self.task_status: dict[str, str] = {}
+        """How each ended task ended (`ok`, `error`, `cancelled`); repair reads it."""
         self._clock, self._ids = clock, ids
         self._ledger_blocking = ledger_blocking
         self._ledger_ok = True
@@ -274,6 +276,7 @@ class GatewayCore:
         if task is None:
             raise KeyError("the token does not belong to an open task")
         task.open = False
+        self.task_status[task.task_id] = status
         self.intake.finish(task.task_id, "done" if status == "ok" else "error")
         payload = events.task_end(task_id=task.task_id, status=status, detail=detail)
         async with self.commit_lock:

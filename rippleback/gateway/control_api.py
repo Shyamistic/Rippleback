@@ -102,6 +102,16 @@ class ControlAPI:
             ),
             Route(f"{PREFIX}/jobs/{{job_id}}", self._get(self.job), methods=["GET"]),
             Route(
+                f"{PREFIX}/incidents/{{incident_id}}/receipt",
+                self._get(self.receipt),
+                methods=["GET"],
+            ),
+            Route(
+                f"{PREFIX}/incidents/{{incident_id}}/bundle",
+                self._get(self.bundle),
+                methods=["GET"],
+            ),
+            Route(
                 f"{PREFIX}/incidents/{{incident_id}}/approve",
                 self._post(self.approve),
                 methods=["POST"],
@@ -377,7 +387,9 @@ class ControlAPI:
             return _fail(404, "not_found", f"no incident {incident_id}")
         key = body.get("idempotency_key")
         job = await self.repair.execute(
-            incident_id, idempotency_key=key if isinstance(key, str) else None
+            incident_id,
+            idempotency_key=key if isinstance(key, str) else None,
+            cancel_root_tasks=body.get("cancel_root_tasks") is True,
         )
         return 202, {"job_id": f"job:{job.job_id}", "status": "accepted"}
 
@@ -388,13 +400,32 @@ class ControlAPI:
         if agent_id not in self.core.agents:
             return _fail(404, "not_found", f"no agent {agent_id}")
         mode = body.get("mode", "sound")
-        if mode not in ("sound", "agent_only"):
-            raise BadRequest("mode is sound or agent_only")
+        if mode not in ("sound", "agent_only", "snapshot"):
+            raise BadRequest("mode is sound, agent_only or snapshot")
         key = body.get("idempotency_key")
         job = await self.repair.rollback_agent(
             agent_id, mode=mode, idempotency_key=key if isinstance(key, str) else None
         )
         return 202, {"job_id": f"job:{job.job_id}", "status": "accepted"}
+
+    async def receipt(self, request: Request) -> Outcome:
+        """The signed receipt of a repaired incident (JSON)."""
+        incident_id = request.path_params["incident_id"]
+        if self.repair is None or incident_id not in self.repair.incidents:
+            return _fail(404, "not_found", f"no incident {incident_id}")
+        bundle = self.repair.bundles.get(incident_id)
+        if bundle is None:
+            return _fail(404, "not_found", f"incident {incident_id} has no receipt yet")
+        return 200, dict(bundle.receipt)
+
+    async def bundle(self, request: Request) -> Outcome:
+        """The export bundle (ZIP, base64) with the keys a verifier pins."""
+        incident_id = request.path_params["incident_id"]
+        if self.repair is None or incident_id not in self.repair.incidents:
+            return _fail(404, "not_found", f"no incident {incident_id}")
+        if incident_id not in self.repair.bundles:
+            return _fail(404, "not_found", f"incident {incident_id} has no receipt yet")
+        return 200, self.repair.export(incident_id)
 
     async def job(self, request: Request) -> Outcome:
         if self.repair is None:

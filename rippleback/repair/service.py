@@ -14,13 +14,16 @@ writes and nothing else, for comparison.
 from __future__ import annotations
 
 import asyncio
+import base64
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any, Literal
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from baselines.strategies import AgentOnlyUndo
+from baselines.strategies import AgentOnlyUndo, SnapshotRestore
 from rippleback.closure import VersionMeta, closure
 from rippleback.contain.rooted import agent_roots
 from rippleback.effects.outbox import EffectConflictError
@@ -211,6 +214,7 @@ class RepairService:
             incident,
             effect_states=effect_states(self.world, damage),
             cancel_root_tasks=incident_id in self.cancel_roots,
+            extension_roots=frozenset(self._extension_roots(incident_id)),
         )
         return dict(preview(rplan))
 
@@ -241,13 +245,36 @@ class RepairService:
             self.by_key[(incident_id, key)] = job.job_id
         return job, True
 
+    def export(self, incident_id: str) -> dict[str, Any]:
+        """The bundle ZIP, base64, with the keys a verifier pins and whether it holds a twin."""
+        bundle = self.bundles[incident_id]
+        with TemporaryDirectory() as folder:
+            path = bundle.write(Path(folder) / "bundle.zip")
+            raw = path.read_bytes()
+        return {
+            "incident_id": bundle.incident_id,
+            "bundle_zip_b64": base64.b64encode(raw).decode("ascii"),
+            "public_key": bundle.public_key,
+            "witness_public_key": bundle.witness_public_key,
+            "has_twin": "twin/twin_state.jsonl" in bundle.files,
+        }
+
     def job(self, job_id: str) -> Job:
         return self.jobs[job_id.removeprefix("job:")]
 
-    async def execute(self, incident_id: str, *, idempotency_key: str | None = None) -> Job:
+    async def execute(
+        self,
+        incident_id: str,
+        *,
+        idempotency_key: str | None = None,
+        cancel_root_tasks: bool = False,
+    ) -> Job:
         """Run the repair as a job. A plan with an unapproved gated step stops at
-        `awaiting_approval`; call `approve` and then `execute` again."""
+        `awaiting_approval`; call `approve` and then `execute` again. With `cancel_root_tasks`
+        the incident's root tasks are the fault itself: they are cancelled, not redone."""
         incident = self._incident(incident_id)
+        if cancel_root_tasks:
+            self.cancel_roots.add(incident_id)
         job, created = self._job(incident_id, "execute_repair", idempotency_key)
         if created:
             job.task = asyncio.create_task(self._run(job, incident, agent_only=None))
@@ -257,15 +284,17 @@ class RepairService:
         self,
         agent_id: str,
         *,
-        mode: Literal["sound", "agent_only"] = "sound",
+        mode: Literal["sound", "agent_only", "snapshot"] = "sound",
         incident_id: str | None = None,
         idempotency_key: str | None = None,
     ) -> Job:
         """Undo an agent's changes and repair what they contaminated (ops_mcp.md)."""
         incident_id = incident_id or (
-            f"rollback-{agent_id}" if mode == "sound" else f"rollback-{agent_id}-agent-only"
+            f"rollback-{agent_id}"
+            if mode == "sound"
+            else f"rollback-{agent_id}-{mode.replace('_', '-')}"
         )
-        if mode == "agent_only":
+        if mode != "sound":
             roots = tuple(agent_roots(self.world.view(), agent_id)) or (f"task:{agent_id}",)
         else:
             fence = await self.world.core.containment.fence_agent(incident_id, agent_id)
@@ -279,16 +308,19 @@ class RepairService:
                 self._run(
                     job,
                     self.incidents[incident_id],
-                    agent_only=agent_id if mode == "agent_only" else None,
+                    agent_only=agent_id if mode != "sound" else None,
+                    baseline=mode,
                 )
             )
         return job
 
-    async def _run(self, job: Job, incident: Incident, *, agent_only: str | None) -> None:
+    async def _run(
+        self, job: Job, incident: Incident, *, agent_only: str | None, baseline: str = "agent_only"
+    ) -> None:
         job.status, job.progress = "running", "repairing"
         try:
             if agent_only is not None:
-                result = await self._run_b1(incident, agent_only)
+                result = await self._run_b1(incident, agent_only, baseline)
             else:
                 repaired = await repair(
                     self.world,
@@ -329,8 +361,12 @@ class RepairService:
             "open_items": bundle.receipt["open_items"],
         }
 
-    async def _run_b1(self, incident: Incident, agent_id: str) -> dict[str, Any]:
-        """`mode="agent_only"`: B1's plan, applied through the repair context."""
+    async def _run_b1(
+        self, incident: Incident, agent_id: str, baseline: str = "agent_only"
+    ) -> dict[str, Any]:
+        """`mode="agent_only"` (B1) and `mode="snapshot"` (B2): the baseline's plan, applied through
+        the repair context. B2 restores every write after the onset, the first event of the agent's
+        first task, whatever task wrote it."""
         from .context import RepairContext
 
         view = _View(self.world)
@@ -338,12 +374,12 @@ class RepairService:
             incident.incident_id,
             incident.run_id,
             (agent_id_task(view, agent_id),),
-            incident.onset_seq,
+            onset_of(view, agent_id) if baseline == "snapshot" else incident.onset_seq,
             incident.identified_seq,
             incident.log_range,
         )
         recorder = _Recorder(1)
-        b1 = AgentOnlyUndo()
+        b1 = SnapshotRestore() if baseline == "snapshot" else AgentOnlyUndo()
         b1.execute(b1.plan(b1_incident, view), recorder)
         epoch = incident_epoch(self.world, incident.incident_id)
         damage = closure(list(incident.roots), self.world.view(below_epoch=epoch))
@@ -356,7 +392,7 @@ class RepairService:
             await ctx.close()
         result: dict[str, Any] = {
             "incident_id": incident.incident_id,
-            "mode": "agent_only",
+            "mode": baseline,
             "receipt_available": False,
             "counts": {"steps": len(recorder.calls)},
             "open_items": [],
@@ -371,6 +407,14 @@ class RepairService:
             result["wrong_records_left"] = len(wrong)
             result["wrong_record_keys"] = wrong
         return result
+
+
+def onset_of(view: _View, agent_id: str) -> int:
+    """The seq of the first event of the agent's first task."""
+    for event in view.events_in_seq_order():
+        if event.agent_id == agent_id and event.task_id is not None:
+            return int(event.seq)
+    raise KeyError(agent_id)
 
 
 def agent_id_task(view: _View, agent_id: str) -> str:
