@@ -1167,3 +1167,10 @@ Also fixed: `PostgresStore._allocate` could give two reads the same provisional 
 on a fresh database (on main too). `PostgresStore` now connects its ledger view on first use, so a store
 that only claims holds one connection: `test_fifty_claimers_on_separate_connections...` opened 100 (two per
 store) and failed on a default Postgres (`max_connections` 100), on main too and in GitHub CI.
+
+## R7b - adaptive attacker v1
+**Built.** Added `harness/attacker/` with eight white-box strategies, schema-validated development candidates, an optional Amazon Nova mutation loop through the in-process LLM proxy capped at 300 cents, and a simulation scorer. The scorer uses the real `GatewayCore` and `World`, attaches the monitor through `rippleback.gateway.wiring.build_monitor`, compares a faulted run with a fault-free twin, and reports detected, contained, repaired, damage-spread and invalid outcomes. Added the import-boundary test, `docs/ATTACKER.md`, and the plain-language findings file.
+
+**Verified.** The targeted ruff, formatting and boundary checks pass. The campaign scored 56 valid candidates across all eight strategies in simulation with outcome counts `contained before any irreversible effect: 56`; evasion was `0/56`, 95% Wilson `[0.000, 0.064]`. No Docker or production provider claim is made. Later evaluations must use fresh candidates because this is a development set.
+
+**Known limits.** The deterministic candidates exercise the F05 simulation surface, so non-F05 families are classified invalid by the scorer. A live Nova availability check succeeded at the 300-cent cap and spent 1 cent, but returned no parseable variants; the campaign therefore used deterministic variants. Run a fresh mutation budget for later evaluations. The monitor source was not opened or modified.

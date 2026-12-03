@@ -27,6 +27,7 @@ MONITORED_CORE = tuple(
 )
 FORBIDDEN_FAULT_PATHS = ("harness/faults", "harness\\\\faults", "harness.faults")
 BASELINES = REPO / "baselines"
+ATTACKER = REPO / "harness" / "attacker"
 FORBIDDEN_BASELINE_IMPORTS = ("rippleback.closure", "closure")
 
 
@@ -104,7 +105,20 @@ def test_core_does_not_read_harness_faults() -> None:
     assert not offenders, "core packages must not see fault definitions: " + "; ".join(offenders)
 
 
-def test_baselines_do_not_import_closure() -> None:
+def test_attacker_does_not_import_monitor() -> None:
+    offenders: list[str] = []
+    for path in python_files(ATTACKER):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for module in imported_modules(tree):
+            if module == "rippleback.monitor" or module.startswith("rippleback.monitor."):
+                offenders.append(f"{path.relative_to(REPO)} imports {module}")
+            if module == "harness.attacker" or module.startswith("harness.attacker."):
+                offenders.append(f"{path.relative_to(REPO)} imports itself through {module}")
+    assert not offenders, "attacker generation must not depend on the monitor: " + "; ".join(
+        offenders
+    )
+    assert list(python_files(ATTACKER)), "no Python files found under harness/attacker/"
+
     offenders: list[str] = []
     for path in python_files(BASELINES):
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
