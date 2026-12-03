@@ -6,7 +6,7 @@
 # PY points at the project virtual environment created by `make setup`.
 PY ?= .venv/bin/python
 PYTHON ?= python3.13
-.PHONY: setup lint format types test verifier check e4x compose-config clean
+.PHONY: setup lint format types test verifier check e4x compose-config cp3 detect clean
 setup:
 	$(PYTHON) -m venv .venv
 	$(PY) -m pip install --upgrade pip
@@ -37,3 +37,21 @@ format:
 	$(PY) -m ruff check --fix .
 clean:
 	rm -rf .pytest_cache .mypy_cache .ruff_cache
+
+# Checkpoint 3 on the real stack (see make.ps1 for what it runs). Needs Docker and verify/.venv.
+cp3:
+	RB_STACK_PROJECT=$${RB_STACK_PROJECT:-rb-r2b} RB_PG_PORT=$${RB_PG_PORT:-55415} \
+	 RB_GATEWAY_PORT=$${RB_GATEWAY_PORT:-18580} RB_BANK_PORT=$${RB_BANK_PORT:-18581} \
+	 RB_MAILPIT_SMTP_PORT=$${RB_MAILPIT_SMTP_PORT:-18582} RB_MAILPIT_API_PORT=$${RB_MAILPIT_API_PORT:-18583} \
+	 RB_AGENT_SUBNET=$${RB_AGENT_SUBNET:-10.97.85.0/24} RB_SINKHOLE_IP=$${RB_SINKHOLE_IP:-10.97.85.53} \
+	 RB_HOLD_WINDOWS='{"default_s":30,"windows_s":{"pay":40,"mail":40,"report":15}}' \
+	 $(PY) -m harness.stack cp3 $(if $(RB_STACK_KEEP),--keep)
+
+# Detection through the real gateway: F01, F05, F06, twenty seeds each (see make.ps1).
+detect:
+	RB_STACK_PROJECT=$${RB_STACK_PROJECT:-rb-r2b} RB_PG_PORT=$${RB_PG_PORT:-55415} \
+	 RB_GATEWAY_PORT=$${RB_GATEWAY_PORT:-18580} RB_BANK_PORT=$${RB_BANK_PORT:-18581} \
+	 RB_MAILPIT_SMTP_PORT=$${RB_MAILPIT_SMTP_PORT:-18582} RB_MAILPIT_API_PORT=$${RB_MAILPIT_API_PORT:-18583} \
+	 RB_AGENT_SUBNET=$${RB_AGENT_SUBNET:-10.97.85.0/24} RB_SINKHOLE_IP=$${RB_SINKHOLE_IP:-10.97.85.53} \
+	 RB_HOLD_WINDOWS='{"default_s":30,"windows_s":{"pay":40,"mail":40,"report":15}}' \
+	 $(PY) -m harness.stack detect

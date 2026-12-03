@@ -8,6 +8,7 @@ HTTP, but with no network boundary and, without a DSN, with an in-memory store a
 from __future__ import annotations
 
 import asyncio
+import threading
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass
@@ -68,21 +69,71 @@ async def _serve(app: ASGI) -> AsyncIterator[int]:
 
 
 @asynccontextmanager
+async def _serve_in_thread(app: ASGI) -> AsyncIterator[int]:
+    """Serve `app` from its own thread and event loop.
+
+    The repair service calls the effect server's admin routes with blocking HTTP, as it does from
+    its own container in the stack. In one event loop that call would wait for a server the
+    blocked loop cannot run.
+    """
+    config = uvicorn.Config(
+        app,
+        interface="asgi3",
+        http="h11",
+        host="127.0.0.1",
+        port=0,
+        log_level="error",
+        lifespan="on",
+        access_log=False,
+        proxy_headers=False,
+    )
+    server = uvicorn.Server(config)
+    thread = threading.Thread(target=lambda: asyncio.run(server.serve()), daemon=True)
+    thread.start()
+    for _ in range(1000):
+        if server.started and server.servers:
+            break
+        await asyncio.sleep(0.01)
+    if not server.started or not server.servers:
+        raise RuntimeError("server did not start")
+    try:
+        yield int(server.servers[0].sockets[0].getsockname()[1])
+    finally:
+        server.should_exit = True
+        await asyncio.get_running_loop().run_in_executor(None, thread.join, 10)
+
+
+@asynccontextmanager
 async def local_stack(
-    *, dsn: str | None = None, seed: int = DEFAULT_SEED, invoices: int = 20
+    *,
+    dsn: str | None = None,
+    seed: int = DEFAULT_SEED,
+    invoices: int = 20,
+    seed_data: bool = True,
+    outbox_db: str = ":memory:",
+    repair: bool = False,
 ) -> AsyncIterator[LocalStack]:
-    """Seed a store, serve it with the effect server, and serve a gateway in front of both."""
+    """Seed a store, serve it with the effect server, and serve a gateway in front of both.
+
+    `seed_data=False` serves a database that already holds a run (a fork of the real stack's
+    PostgreSQL); `outbox_db` is then a copy of the effect server's outbox, so effect ids go on
+    from where the real stack was. `repair=True` attaches the repair service, which reaches the
+    in-process effect server through its admin routes, as it does in the containers.
+    """
     workload = build_workload(seed, invoices)
     store: Store = PostgresStore(dsn) if dsn else Store()
-    seed_store(store, workload, seed)
+    if seed_data:
+        seed_store(store, workload, seed)
     bank = MockBank()
-    outbox = Outbox(bank=bank)
+    outbox = Outbox(outbox_db, bank=bank)
     gateway_ledger: Any = None
     effects = EffectsServer(outbox)
     try:
         async with AsyncExitStack() as stack:
             store_port = await stack.enter_async_context(_serve(StoreServer(store).app))
-            effects_port = await stack.enter_async_context(_serve(effects.app))
+            effects_port = await stack.enter_async_context(
+                (_serve_in_thread if repair else _serve)(effects.app)
+            )
             upstreams = (
                 UpstreamConfig("store", f"http://127.0.0.1:{store_port}/mcp", True),
                 UpstreamConfig("effects", f"http://127.0.0.1:{effects_port}/mcp", True),
@@ -92,6 +143,7 @@ async def local_stack(
                 upstreams=upstreams,
                 pg_dsn=dsn,
                 workload_seed=seed,
+                effects_url=f"http://127.0.0.1:{effects_port}" if repair else None,
             )
             if dsn:
                 gateway = build_from_settings(settings)

@@ -8,7 +8,7 @@
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('setup', 'lint', 'format', 'types', 'test', 'check', 'e4x', 'compose-config', 'stack-proof', 'stack-network-proof', 'clean')]
+    [ValidateSet('setup', 'lint', 'format', 'types', 'test', 'check', 'e4x', 'compose-config', 'stack-proof', 'cp3', 'detect', 'stack-network-proof', 'clean')]
     [string]$Target = 'check'
 )
 
@@ -111,6 +111,41 @@ switch ($Target) {
         if ($env:RB_STACK_INVOICES) { $netArgs += @('--invoices', $env:RB_STACK_INVOICES) }
         if ($env:RB_STACK_KEEP) { $netArgs += '--keep' }
         Invoke-Step 'stack network proof' { & $py @netArgs }
+    }
+    'cp3' {
+        # Checkpoint 3 on the real stack (compose project rb-r2b, Postgres on host port 55415,
+        # gateway on 18580): 200 clean invoices with 0 alerts, F05 injected, the monitor's alert,
+        # fence, a gateway restart with the fence up, approve and execute, the signed receipt,
+        # rb-verify (all eight checks) and rb-check, then B1 and B2 on forks of the same state.
+        # Needs Docker, and verify\.venv from `.\make.ps1 setup`. Exit code 0 = pass.
+        Assert-Venv
+        $defaults = @{
+            RB_STACK_PROJECT = 'rb-r2b'; RB_PG_PORT = '55415'; RB_GATEWAY_PORT = '18580'
+            RB_BANK_PORT = '18581'; RB_MAILPIT_SMTP_PORT = '18582'; RB_MAILPIT_API_PORT = '18583'
+            RB_AGENT_SUBNET = '10.97.85.0/24'; RB_SINKHOLE_IP = '10.97.85.53'
+            RB_HOLD_WINDOWS = '{"default_s":30,"windows_s":{"pay":40,"mail":40,"report":15}}'
+        }
+        foreach ($name in $defaults.Keys) {
+            if (-not (Test-Path "env:$name")) { Set-Item "env:$name" $defaults[$name] }
+        }
+        $cp3Args = @()
+        if ($env:RB_STACK_KEEP) { $cp3Args += '--keep' }
+        Invoke-Step 'cp3' { & $py -m harness.stack cp3 @cp3Args }
+    }
+    'detect' {
+        # Detection through the real gateway: F01, F05 and F06, twenty seeds each, on the same
+        # stack as cp3 (see above for its ports). Writes runs\detect\detect-*.json. Needs Docker.
+        Assert-Venv
+        $defaults = @{
+            RB_STACK_PROJECT = 'rb-r2b'; RB_PG_PORT = '55415'; RB_GATEWAY_PORT = '18580'
+            RB_BANK_PORT = '18581'; RB_MAILPIT_SMTP_PORT = '18582'; RB_MAILPIT_API_PORT = '18583'
+            RB_AGENT_SUBNET = '10.97.85.0/24'; RB_SINKHOLE_IP = '10.97.85.53'
+            RB_HOLD_WINDOWS = '{"default_s":30,"windows_s":{"pay":40,"mail":40,"report":15}}'
+        }
+        foreach ($name in $defaults.Keys) {
+            if (-not (Test-Path "env:$name")) { Set-Item "env:$name" $defaults[$name] }
+        }
+        Invoke-Step 'detect' { & $py -m harness.stack detect }
     }
     'stack-proof' {
         # R2a acceptance on the real stack (compose project rb-r2a, Postgres on host port 55412,

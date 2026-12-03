@@ -34,6 +34,23 @@ DEFAULTS = {
     "RB_AGENT_IMAGE": f"rb-agent:{PROJECT}",  # one image per project: the default tag is shared
     "RB_WORKLOAD_SEED": "20261209",
 }
+# A run that shares the machine with others names its own project and ports in its environment.
+DEFAULTS.update(
+    {
+        name: os.environ[name]
+        for name in (
+            "RB_PG_PORT",
+            "RB_GATEWAY_PORT",
+            "RB_BANK_PORT",
+            "RB_MAILPIT_SMTP_PORT",
+            "RB_MAILPIT_API_PORT",
+            "RB_HOLD_WINDOWS",
+            "RB_AGENT_SUBNET",
+            "RB_SINKHOLE_IP",
+        )
+        if name in os.environ
+    }
+)
 
 
 def ensure_env_file(path: Path = ENV_FILE, *, llmproxy: bool = False) -> dict[str, str]:
@@ -53,6 +70,7 @@ def ensure_env_file(path: Path = ENV_FILE, *, llmproxy: bool = False) -> dict[st
         "RB_PG_PASSWORD": secrets.token_urlsafe(18),
         "RB_CONTROL_TOKEN": secrets.token_urlsafe(24),
         "RB_SIGNING_KEY": base64.b64encode(os.urandom(32)).decode("ascii"),
+        "RB_HONEYPOT_KEY": secrets.token_urlsafe(18),
     }
     if llmproxy:  # the LLM proxy overlay: a rehearsal provider with a local key, never a real one
         from rippleback.llmproxy import public_key_b64
@@ -75,6 +93,12 @@ def ensure_env_file(path: Path = ENV_FILE, *, llmproxy: bool = False) -> dict[st
     return values
 
 
+OVERRIDES: dict[str, str] = {}
+"""The stack's settings (`Stack.env`), applied over the process environment for every command.
+Several runs on one machine can share a shell environment; a variable another run left behind
+(`RB_CONTAINER_PREFIX`, a port) must not decide which containers this stack names."""
+
+
 def run(
     command: list[str], *, check: bool = True, timeout: float = 600, stdin: str | None = None
 ) -> subprocess.CompletedProcess[str]:
@@ -85,6 +109,7 @@ def run(
         encoding="utf-8",
         errors="replace",
         timeout=timeout,
+        env={**os.environ, **OVERRIDES},
         input=stdin,
         check=False,
     )
@@ -99,6 +124,9 @@ class Stack:
     env: dict[str, str] = field(default_factory=ensure_env_file)
     llmproxy: bool = False
     """Add deploy/compose.llmproxy.yaml: the proxy and a rehearsal provider on the stack."""
+
+    def __post_init__(self) -> None:
+        OVERRIDES.update(self.env)
 
     @property
     def prefix(self) -> str:
@@ -129,6 +157,21 @@ class Stack:
         done = run(command, check=check, timeout=timeout)
         return done.stdout + done.stderr
 
+    def service_container(self, service: str) -> str:
+        """The container of a compose service, found by label (services without a fixed name)."""
+        done = run(
+            [
+                "docker",
+                "ps",
+                "-q",
+                "--filter",
+                f"label=com.docker.compose.project={PROJECT}",
+                "--filter",
+                f"label=com.docker.compose.service={service}",
+            ]
+        )
+        return done.stdout.split()[0]
+
     def container(self, name: str) -> str:
         return f"{self.prefix}-{name}"
 
@@ -140,6 +183,12 @@ class Stack:
     def mint(self, agent_id: str, role: str | None = None) -> str:
         done = self.exec(
             "gateway", "python", "-m", "rippleback.gateway.ctl", "token", agent_id, role or agent_id
+        )
+        return done.stdout.strip()
+
+    def mint_as(self, agent_id: str, role: str) -> str:
+        done = self.exec(
+            "gateway", "python", "-m", "rippleback.gateway.ctl", "token", agent_id, role
         )
         return done.stdout.strip()
 
@@ -234,6 +283,13 @@ class Worker:
                 return message
             asked = message["dispatch"]
             self._send({"dispatched": dispatch(asked["role"], asked["step_key"])})
+    def redo(self, wait: float = 90.0, linger: float = 4.0) -> dict[str, Any]:
+        """Serve the redo tasks the repair service queues for this agent (blocks until idle)."""
+        self._send({"op": "redo", "wait": wait, "linger": linger})
+        return self._read()
+
+    def kill(self) -> None:
+        self.process.kill()
 
     def stop(self) -> None:
         with contextlib.suppress(BrokenPipeError, OSError):

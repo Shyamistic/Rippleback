@@ -38,8 +38,15 @@ SERVICES = (
     "mailpit",
     "gateway",
     *(f"agent-{role}" for role in ROLES),
+    "sinkhole",
 )
 HIDDEN = ("postgres", "store", "effects", "bank", "mailpit", "ops", "gateway-control")
+
+
+def _address(stack: Stack, container: str, host: str) -> str | None:
+    done = stack.exec(container, "getent", "hosts", host, check=False)
+    words = done.stdout.split()
+    return words[0] if done.returncode == 0 and words else None
 
 
 def boundary(stack: Stack) -> dict[str, Any]:
@@ -48,8 +55,10 @@ def boundary(stack: Stack) -> dict[str, Any]:
     result: dict[str, Any] = {}
     for role in ROLES:
         name = f"agent-{role}"
+        # A name the sinkhole answers resolves, to the sinkhole: that is the honeypot, not a
+        # route to the service. Only an answer from anywhere else counts as resolving.
         resolves = {
-            host: stack.exec(name, "getent", "hosts", host, check=False).returncode == 0
+            host: _address(stack, name, host) not in (None, stack.env.get("RB_SINKHOLE_IP"))
             for host in HIDDEN
         }
 
