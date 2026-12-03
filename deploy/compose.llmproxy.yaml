@@ -86,6 +86,3 @@ services:
   gateway:
     environment:
       RB_LLM_API_KEY: !reset null
-  agent:
-    environment:
-      RB_LLMPROXY_URL: http://llmproxy:8080
