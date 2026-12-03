@@ -457,11 +457,14 @@ def _merkle_sets(
     first: dict[str, _Version] = {}
     for v in facts.versions:
         first.setdefault(v.key, v)
-    created_keys = {k for k, v in first.items() if v.epoch >= 1}
+    # A key with any version written in a repair epoch is repair-touched: a redone task can update
+    # a record that was never damaged because the original task died before it wrote (D00-62).
+    created_keys = {v.key for v in facts.versions if v.epoch >= 1}
     repair_keys = damaged_keys | created_keys
     before: list[dict[str, str]] = []
     after: list[dict[str, str]] = []
     repaired: list[dict[str, str]] = []
+    concurrent: list[str] = []
     for key in sorted({v.key for v in facts.versions}):
         live = facts.live(key)
         assert live is not None
@@ -469,16 +472,20 @@ def _merkle_sets(
             repaired.append(_leaf(live))
             continue
         then = facts.live(key, cutoff)
-        # A clean record that a clean lane moved after the fence is not part of the comparison:
-        # repair did not write it, and the contract compares the set as of the fence.
+        # A clean record that a clean lane wrote after the fence is concurrent (bundle.md
+        # section 4, D00-62): repair did not write it and its live version moved by design, so it
+        # is in neither clean set. The receipt lists it, and a verifier derives the same list.
         if then is not None and then.version_id == live.version_id:
             before.append(_leaf(then))
             after.append(_leaf(live))
+        else:
+            concurrent.append(key)
     return {
         "clean": {
             "leaf_count": len(before),
             "root_before": merkle_root(before),
             "root_after": merkle_root(after),
+            "concurrent_keys": concurrent,
         },
         "repaired": {"leaf_count": len(repaired), "root": merkle_root(repaired)},
         "clean_leaves": {"before": before, "after": after},

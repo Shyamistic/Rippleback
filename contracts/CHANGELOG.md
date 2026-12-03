@@ -4,6 +4,26 @@ Newest first. A revision is approved by the owners named in `RULES.md` section 3
 what changed and which work items must change code or tests because of it.
 
 ---
+## bundle.md section 4 and tools.md section 10: concurrent clean keys, and repair epochs outside a quarantine, R2b, 2 Dec 2026
+Decisions D00-61 and D00-62 (owner: Shyam).
+- D00-62, `bundle.md` section 4 and `receipt.schema.json`. Records that a clean lane writes while
+  a repair runs ("concurrent keys") are defined, not silently dropped: they are left out of both
+  clean sets and listed in the optional `clean_set_merkle.concurrent_keys`; a verifier derives the
+  list from the bundle and requires it to match, and requires the clean files to hold every other
+  clean key. Before this the builder left such records out without saying so (R1, issue 2), and a
+  verifier could not tell that from a record the repair had hidden. Who acts: the receipt builder
+  (done in R2b); `rb-verify` check 4 (done in R2b, from this text only); a receipt without the
+  field is checked as before. The same change fixes check 8: a table with no `compare_fields`
+  entry is compared on its whole value, as `bundle.md` section 7.3 says (the verifier compared an
+  empty projection).
+- D00-61, `tools.md` section 10. A task of a repair epoch (1 and above) is not stopped by a
+  quarantine, a freeze or a safe-point halt of its agent: repair redoes the work of the agents it
+  repairs, and the agent that caused the incident is usually the one quarantined. Only the
+  gateway's repair code opens such a task (the agent endpoint never sets an epoch), its token is
+  exempt from the suspension for that task alone, and the agent collects it with
+  `POST /agents/<id>/redo`, which hands out only a grant the repair service queued for that agent.
+  The repair tools stay refused to an epoch-0 task. Who acts: the gateway (done in R2b).
+---
 
 ## bundle.md section 7.1: tasks that depend on an external task, R7a, 4 Dec 2026
 Decision D00-65 (owner: Shyam). A task that read a tainted version written by an implicit task (or by another such task) is not redone and does not abort the repair: it is listed in `open_items` with `why` `depends on the output of an external task the owner must re-run`, `approval` `not_required`, and has no `tasks` entry and no `redo_task` step. New check 5 code `E_EXTERNAL_DEPENDENT`. No schema change. Who acts: the repair planner, executor and receipt builder (done in R7a: `repair/planner.py`, `executor.py`, `context.py`, `receipt/builder.py`); `rb-verify` (done in R7a, from this text only). Another implementation must do the same. An explicit-task bundle is unaffected.

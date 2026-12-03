@@ -280,6 +280,11 @@ def _check_clean_set(bundle: Bundle, receipt: JsonObject) -> CheckResult:
             "E_CLEAN_SET_CONTAMINATED",
             {"contaminated": contaminated},
         )
+    concurrent_error = _concurrent_keys_error(
+        bundle, clean, {str(k[0]) for k in after_keys}, damaged_keys, repair_created_keys
+    )
+    if concurrent_error is not None:
+        return CheckResult(4, "clean_set", "fail", concurrent_error, "E_CLEAN_SET_CHANGED")
     state_hash_error = _clean_state_hash_error(bundle, before)
     if state_hash_error is not None:
         return CheckResult(4, "clean_set", "fail", state_hash_error, "E_MERKLE_MISMATCH")
@@ -326,6 +331,62 @@ def _check_clean_set(bundle: Bundle, receipt: JsonObject) -> CheckResult:
     if repaired_error is not None:
         return CheckResult(4, "clean_set", "fail", repaired_error, "E_MERKLE_MISMATCH")
     return CheckResult(4, "clean_set", "pass", f"{len(before)} clean leaves unchanged")
+
+
+def _concurrent_keys_error(
+    bundle: Bundle,
+    clean: JsonObject,
+    clean_keys: set[str],
+    damaged_keys: set[object],
+    repair_created_keys: set[object],
+) -> str | None:
+    """Concurrent keys (bundle.md section 4, decision D00-62): a clean record key that a clean
+    lane wrote after the incident's fence was installed is left out of the clean sets and listed
+    in `clean_set_merkle.concurrent_keys`. The verifier derives the set itself and requires that
+    the list equals it, and that no other clean key is missing from the sets. A receipt without
+    the field predates the rule and is not checked here."""
+    listed = clean.get("concurrent_keys")
+    if listed is None:
+        return None
+    if not isinstance(listed, list) or not all(isinstance(key, str) for key in listed):
+        return "concurrent_keys is not a list of record keys"
+    try:
+        versions = bundle.json_lines("state/versions.jsonl")
+        events = bundle.json_lines("events.jsonl")
+    except BundleError as exc:
+        return exc.detail
+    installs = [
+        event
+        for event in events
+        if event.get("kind") == "fence"
+        and isinstance(event.get("payload"), dict)
+        and event["payload"].get("operation") == "install"
+    ]
+    if not installs:
+        return "the bundle has no fence install event to date the concurrent writes from"
+    cutoff = installs[0]["payload"].get("cutoff_seq")
+    if not isinstance(cutoff, int):
+        return "the fence install event has no cutoff_seq"
+    all_keys: set[str] = set()
+    written_after: set[str] = set()
+    for line in versions:
+        key = line.get("record_key")
+        if not isinstance(key, str):
+            continue
+        all_keys.add(key)
+        seq = line.get("writer_event_seq")
+        if isinstance(seq, int) and seq > cutoff:
+            written_after.add(key)
+    derived = sorted(written_after - damaged_keys - repair_created_keys)
+    if sorted(listed) != derived:
+        return "the listed concurrent keys differ from the clean keys written after the fence"
+    expected = all_keys - damaged_keys - repair_created_keys - set(derived)
+    if clean_keys != expected:
+        extra, missing = sorted(clean_keys - expected), sorted(expected - clean_keys)
+        return (
+            f"the clean sets differ from the clean keys: extra {extra[:3]}, missing {missing[:3]}"
+        )
+    return None
 
 
 def _clean_state_hash_error(bundle: Bundle, leaves: list[JsonObject]) -> str | None:
@@ -834,7 +895,7 @@ def _check_twin(bundle: Bundle, receipt: JsonObject, run_twin: bool) -> CheckRes
         left, right = repaired.get(key), twin.get(key)
         if comparison == "distributional" and cls in {"rederived", "twin_only"}:
             table = (left or right or {}).get("table")
-            selected = fields.get(table, []) if isinstance(fields, dict) else []
+            selected = fields.get(table) if isinstance(fields, dict) else None
             lv = (
                 {
                     field: (left or {}).get("value", {}).get(field)

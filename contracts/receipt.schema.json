@@ -166,7 +166,12 @@
       "properties": {
         "leaf_count": { "type": "integer", "minimum": 0 },
         "root_before": { "$ref": "#/$defs/sha256_hex" },
-        "root_after": { "$ref": "#/$defs/sha256_hex" }
+        "root_after": { "$ref": "#/$defs/sha256_hex" },
+        "concurrent_keys": {
+          "description": "Record keys a clean lane wrote after the incident's fence was installed (bundle.md section 4, decision D00-62). They are in neither clean set. Absent in receipts that predate the rule.",
+          "type": "array",
+          "items": { "type": "string" }
+        }
       },
       "required": ["leaf_count", "root_before", "root_after"],
       "additionalProperties": false

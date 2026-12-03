@@ -113,6 +113,22 @@ created after rule R5 found an omission. The **clean set** is the live version o
 that is neither damaged nor repair-created; the **repaired set** is the live version of every
 damaged or repair-created record key. A deleted record's live version is its tombstone.
 
+**Concurrent keys (decision D00-62).** A repair runs while clean lanes keep working, so a clean
+record key can gain a version after the fence was installed. Such a key is **concurrent**: it is
+neither damaged nor repair-created, and at least one of its versions has a `writer_event_seq`
+greater than the `cutoff_seq` of the incident's install `fence` event (every such version is in
+epoch 0: a key with a version written in a repair epoch is repair-created, whether or not its first
+version was, because a redone task can update a record the original task died before writing). Its live version
+at the fence and at the end of the repair differ by design, so a concurrent key is left out of
+`clean_before`, `clean_after` and both clean roots, and the receipt lists it in
+`clean_set_merkle.concurrent_keys` (sorted; absent or empty when there is none). Every other clean
+key is in both files, and its live version is the same in both. A verifier derives the concurrent
+keys from `state/versions.jsonl` and the install event in `events.jsonl`; the listed keys must equal
+the derived ones, and the keys of the clean files must be exactly the record keys of
+`state/versions.jsonl` that are neither damaged, repair-created nor concurrent
+(`E_CLEAN_SET_CHANGED` otherwise). So a clean record cannot be left out unless a clean lane wrote
+it after the fence, and a record the repair wrote cannot pass as one a clean lane wrote.
+
 A verifier recomputes the three roots from these files and compares them with the receipt. It also
 checks that `clean_before` and `clean_after` list the same `(record_key, version_id, value_hash)`
 triples — that is what "repair did not touch clean work" means operationally.
