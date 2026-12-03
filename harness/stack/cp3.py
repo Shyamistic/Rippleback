@@ -291,7 +291,7 @@ def rb_verify(bundle: dict[str, Any], out: Path, *, twin: bool) -> dict[str, Any
 
 def rb_check(bundle: dict[str, Any]) -> dict[str, Any]:
     done = subprocess.run(
-        [sys.executable, "-m", "harness.check", bundle["path"]],
+        [str(Path(sys.executable).with_name("rb-check")), bundle["path"]],
         capture_output=True,
         text=True,
         check=False,

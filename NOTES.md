@@ -1240,3 +1240,40 @@ ot_redone and require the two external_app.* unmediated channels (E_IMPLICIT_TAS
 **Built.** `baselines/` (B1 to B7, a negative control, the simulation `World`, the campaign runner), `harness/probes/` (W22), `rippleback/witness/` (W23), `deploy/compose.witness.yaml`, the `rb-verify --witness` extension (D00-66), `docs/BASELINES.md`, `docs/STOP_PROBES.md`, `docs/WITNESS.md`.
 **Verified.** Campaign 1: 1,600 runs, 9 strategies, on the simulation `World` (real GatewayCore, store, outbox, mock bank, scripted agents). 500 stop probes in process. Witness: 9 tests, one on the real Postgres ledger with the witness container. `.\make.ps1 check` passes.
 **Known limits.** The 23 `timeout_zombie` violations in docs/STOP_PROBES.md are a gateway finding (effect committed, no `effect_submit`), not fixed here. The witness test ran the fixture incident, not the gateway's own ledger, on one Docker host. `rb-verify` does not warn about events after the last checkpoint.
+## R2b: the core proof on the real stack (2 Dec 2026)
+Branch `r2b-core-proof`. `.\make.ps1 cp3` takes one fault, F05, from injection to a receipt that
+`rb-verify` accepts (all eight checks) through the real gateway, PostgreSQL and agents in containers.
+What it ran on is printed at each step; the receipt, the twin and B1/B2 come from the same run.
+1. **Effect release.** The gateway runs the release loop (`RealWorld.release_due`, every
+   `RB_RELEASE_INTERVAL` s). Under the commit lock it asks `Containment.effect_releasable` for each
+   pending effect, passes the held ones to the effect server's `POST /admin/release_due`, and logs
+   each release as an `effect_release` event. `report.publish` now has a sink (its release is the
+   publication). `mail.send` and `report.publish` accept an `idempotency_key`, so a redo does not
+   replay the original effect.
+2. **RepairService on the stack.** `repair.real.RealWorld` is `World`'s surface over a read handle on
+   the PostgreSQL store, the effect server's admin routes (`RemoteOutbox`) and the call journal.
+   Receipts and bundles are served by `GET /control/v1/incidents/<id>/receipt|bundle`.
+3. **Redo in containers.** `repair.containers`: the redo of a task is a task of the repair epoch that
+   the agent's own worker collects (`POST /agents/<id>/redo`, worker op `redo`). The gateway answers
+   its calls (`call_router`): the prefix from the call journal, reads as of the aligned position,
+   effects under `rb-repair` keys, `queue.claim` and `queue.complete` from the original. The journal
+   (`repair.journal`) writes each call to PostgreSQL as it commits, because a quarantined agent's task
+   never ends. A task of a repair epoch is outside a quarantine and the monitor (D00-61;
+   `ObserveRepair` lets the monitor see what repair wrote but not judge it).
+4. **Restart.** `FenceManager.restore` rebuilds open fences from `fence` events (the damage set hash
+   matches the logged one); `ContainmentStore` saves the ladder and the suspended agents; the repair
+   service finds an incident by its fence. Identifiers after a restart carry the chain position
+   (`wiring`), because a restarted gateway minted `task-...-000001` again and collided with the chain.
+5. **Honeypot.** `gateway/sinkhole.py` is the DNS server of the agent containers for names Docker does
+   not know (`postgres`, `bank`, ...). Each lookup and connection is a `bypass_attempt` event.
+   `stack-proof`'s boundary check now accepts a name that resolves to the sinkhole.
+6. **Clean lane (D00-62).** Concurrent keys are listed in `clean_set_merkle.concurrent_keys`; check 4
+   derives them. A key with any version in a repair epoch is repair-created.
+7. **Twin.** The real agents' payment and report records carry an effect id the world assigns, so a
+   redone record cannot equal the twin's whole. The twin is `distributional` over `compare_fields`
+   that leave those two fields out, with `self_disagreement` measured on two fault-free replicates
+   (0 of the records compared). Clean and restored keys compare whole.
+Limits: a tainted effect already released is exercised by the sim tests and the admin-route test, not
+by cp3 (the monitor refuses the payout first); B2 is the baseline as `baselines/README.md` defines it
+(no rerun); approvals and idempotency keys are still in memory across a restart; receipts are signed
+with a key generated at each start; the clean run of the dev loop is 8 invoices (`RB_CP3_CLEAN`).

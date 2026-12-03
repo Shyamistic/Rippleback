@@ -423,3 +423,13 @@ read under the lock, the new `damage_set_hash` and the `members_added`. The firs
 
 With install and every commit on one lock, no event after `cutoff_seq` makes a tainted object
 readable or releases a tainted effect; the damage set grows only by refused, uncommitted calls.
+
+**Repair epochs and a quarantine (decision D00-61).** A task of a repair epoch (1 and above) is not
+stopped by a quarantine, a freeze or a safe-point halt of its agent: repair reruns the work of the
+agents it repairs, and the agent that caused the incident is usually the one quarantined. Only the
+gateway's repair code opens such a task (the agent endpoint never sets an epoch, whatever the body
+says), the task's token is exempt from the agent's suspension for that task alone, and the agent
+collects the task with `POST /agents/<id>/redo`, which hands out only a grant the repair service
+queued for that agent. The repair tools stay refused to an epoch-0 task. The gateway releases an
+effect that the outbox holds only after asking this section's rule 3, and logs each release as an
+`effect_release` event.
