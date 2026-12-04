@@ -99,6 +99,7 @@ PostgreSQL, no containers and no network. The abstract has no latency target.
 | 40 | The local repository has no remote (`git remote -v` is empty on 1 Dec), so CI has never run: the PostgreSQL tests run only in CI or with a local database. SEED needs the repository shared with tech@seedglobaleducation.com. | The orchestrator's notes say the history was scanned for secrets and that the push needs the owner's sign-in. If the push has happened since, this row is out of date. | You |
 | 41 | Every row of `docs/AI_USE_LOG.md` says human review is pending. | | You |
 | 42 | The mentor call is not booked as far as this run knows. Missing it disqualifies the team. | | You |
+| 43 | The operator console and its API (R6) are verified on the simulation host only (`RB_CONSOLE_BACKEND=simulation`, 4 Dec). The live flow on the real stack (`RB_CONSOLE_BACKEND=gateway`) and the console container build have not been run: R2b had not merged, and the real gateway must serve `/control/v1/incidents`, `.../graph`, `.../receipt`, `.../bundle` and `POST /agents/{id}/rollback` first. The three-way comparison is `unavailable` on the real stack, which cannot fork its ledger. Every console screenshot says SIMULATION. | | Final integration pass after R2b merges (commands in `reports/R6.md`) |
 
 Claims that were checked and are **not** limits: both protocol eras work on the public endpoint, with no
 401, 403, 421 or 5xx seen by R5a, W29 or this run; `verify_receipt` passes all 8 checks on the
