@@ -58,6 +58,10 @@ suspension), so a client without a valid credential is refused and logged as in 
   cancels or compensates its tainted effects, and reports the task as `not_redone`: the owner must
   re-run it.
 
+### 1.2 A2A mediation
+
+An agent that speaks A2A sends `message/send` (A2A 0.3, JSON-RPC 2.0, text parts only) to `POST /agents/<sender>/a2a/<peer>` with its own bearer credential, and fetches the peer's card from `GET /agents/<sender>/a2a/<peer>/card`, whose `url` is the gateway's, so the peer is never addressed directly. The gateway maps the request onto `msg.send(to=<peer>, body=<text parts joined by a newline>)` by the sender's identity, through the call path of section 8: the events, the message row and the closure are those of the `msg.send` tool call. Other methods (`tasks/get`, streaming) answer JSON-RPC `-32601`, other part kinds `-32602`, a refused call `-32000` with the gateway's error payload. A missing or invalid credential is refused and logged as in section 1.
+
 ## 2. Request and response envelope
 
 Every tool result the gateway returns to an agent is the tool's own payload with Rippleback

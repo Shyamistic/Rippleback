@@ -5,6 +5,9 @@ what changed and which work items must change code or tests because of it.
 
 ---
 
+## tools.md section 1.2: A2A mediation, R7a, 4 Dec 2026
+Decision D00-64 (owner: Shyam). 	ools.md section 1.2 adds the agent endpoint routes `POST /agents/<sender>/a2a/<peer>` (an A2A 0.3 JSON-RPC `message/send` by the sender to the peer) and `GET /agents/<sender>/a2a/<peer>/card` (the peer's agent card with the gateway's URL). The request is mapped onto one `msg.send` call by the sender's identity through the one call path, so its events and the closure are those of a `msg.send` tool call. No schema changes. Who acts: the gateway (done in R7a: `rippleback/a2a`, a route in `agent_api.py`). Unsupported methods and part kinds answer a JSON-RPC error.
+---
 ## tools.md section 1.1, events, receipt, bundle: implicit tasks for an unmodified external app, R7a, 4 Dec 2026
 Decision D00-63 (owner: Shyam). `tools.md` section 1.1 defines an implicit credential (token claim
 `mode: "implicit"`, issued by the control plane, sent as a bearer header, never in the URL) and one
