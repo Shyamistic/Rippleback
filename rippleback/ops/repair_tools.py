@@ -47,6 +47,9 @@ class RepairTools:
 
     agent_hint: str = "Call list_agents for the current agent ids."
     ran_on: str = ""
+    where: str = "the simulation"
+    where_adj: str = "simulated"
+    refuser: str = "simulation"
 
     async def _call(
         self,
@@ -84,7 +87,8 @@ class RepairTools:
                 kind = error.get("code") if isinstance(error, dict) else "error"
                 raise OpsError(
                     ErrorCode.CONFLICT,
-                    f"The simulated repair stopped with an error ({kind}); call reset_demo_data "
+                    f"The {self.where_adj} repair stopped with an error ({kind}); "
+                    "call reset_demo_data "
                     "to restore the scenario.",
                 )
             if state in settled:
@@ -133,7 +137,7 @@ class RepairTools:
         mode = "sound" if request.mode == "damage_set" else "agent_only"
 
         async def work(progress: ProgressFn) -> JsonObject:
-            progress("Computing the damage set and repairing it in the simulation.")
+            progress(f"Computing the damage set and repairing it in {self.where}.")
             status, started = await self._call(
                 "POST", f"/agents/{request.agent_id}/rollback", body={"mode": mode}
             )
@@ -192,7 +196,9 @@ class RepairTools:
             if status == 409:
                 raise OpsError(ErrorCode.CONFLICT, "That incident has no plan to approve yet.")
             if status not in (200, 201):
-                raise invalid_input("The simulation refused that approval; check the step ids.")
+                raise invalid_input(
+                    f"The {self.refuser} refused that approval; check the step ids."
+                )
             logger.info("approval recorded for %s: %s", incident_id, answer.get("status"))
 
     async def approve_repair(
@@ -237,7 +243,7 @@ class RepairTools:
         return work
 
     async def _execute(self, incident_id: str, progress: ProgressFn) -> JsonObject:
-        progress("Executing the approved repair in the simulation.")
+        progress(f"Executing the approved repair in {self.where}.")
         status, started = await self._call("POST", f"/incidents/{incident_id}/execute", body={})
         if status != 202:
             raise backend_restarting()

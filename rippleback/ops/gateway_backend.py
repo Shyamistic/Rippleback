@@ -178,6 +178,9 @@ class GatewayBackend(RepairTools, OpsBackend):
         "built yet."
     )
     agent_hint = AGENT_HINT
+    where = "the real stack"
+    where_adj = "real-stack"
+    refuser = "gateway"
     ran_on = "real stack: the bundle comes from the gateway's repair service and its ledger"
 
     def __init__(

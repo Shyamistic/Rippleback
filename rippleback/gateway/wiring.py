@@ -31,6 +31,7 @@ from rippleback.llmproxy.gateway_hook import from_env as payload_hook_from_env
 from rippleback.monitor import Monitor, MonitorConfig, SeenRecord, canary_records
 from rippleback.receipt.twin import TwinState
 from rippleback.repair.journal import CallJournal
+from rippleback.repair.reads import RepairReads
 from rippleback.repair.real import RealWorld, release_loop
 from rippleback.repair.service import RepairService
 
@@ -211,7 +212,9 @@ def attach_repair(gateway: Gateway, settings: GatewaySettings, dsn: str, effects
     core = gateway.core
     bank = BankClient(settings.bank_url) if settings.bank_url else None
     world = RealWorld(core, dsn=dsn, effects_url=effects_url, bank=bank, journal=CallJournal(dsn))
-    gateway.control_api.repair = RepairService(world, twin=PgTwin(dsn).load)
+    service = RepairService(world, twin=PgTwin(dsn).load)
+    gateway.control_api.repair = service
+    gateway.control_api.incident_reads = RepairReads(service)
     interval = settings.release_interval
 
     async def release() -> None:
