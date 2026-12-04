@@ -1,0 +1,44 @@
+# The operator console and its API (R6), for the team's own demo and the video. Standalone, it
+# shows the simulation host:
+#
+#   docker compose -p rb-r6 -f deploy/compose.console.yaml up -d --build
+#
+# Layered on the dev stack, with RB_CONSOLE_BACKEND=gateway and the control token the gateway holds,
+# it shows the real stack's control API and ledger (the console joins ops_net, where the gateway's
+# control API is `gateway-control`):
+#
+#   docker compose -p rb-r6 -f deploy/compose.yaml -f deploy/compose.console.yaml up -d
+#
+# The console has operator controls (quarantine, release, approve, execute). It publishes on
+# loopback only, and nothing in deploy/prod mentions it: it is not part of the public endpoint.
+networks:
+  ops_net:
+    internal: true
+services:
+  console:
+    build:
+      context: ..
+      dockerfile: deploy/console.Dockerfile
+    image: ${RB_CONSOLE_IMAGE:-rb-console:local}
+    container_name: ${RB_CONTAINER_PREFIX:-rb}-console
+    networks: [default, ops_net]
+    environment:
+      RB_CONSOLE_BACKEND: ${RB_CONSOLE_BACKEND:-simulation}
+      RB_CONSOLE_CONTROL_URL: ${RB_GATEWAY_CONTROL_URL:-http://gateway-control:8081}
+      # The same value as the gateway's. It stays in this service and never reaches the browser.
+      RB_CONTROL_TOKEN: ${RB_CONTROL_TOKEN:-}
+    ports:
+      - "127.0.0.1:${RB_CONSOLE_PORT:-18630}:8100"
+    read_only: true
+    tmpfs:
+      - /tmp
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen('http://127.0.0.1:8100/health')
+      interval: 10s
+      timeout: 3s
+      retries: 6
+    restart: "no"
