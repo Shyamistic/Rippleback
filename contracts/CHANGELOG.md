@@ -5,6 +5,9 @@ what changed and which work items must change code or tests because of it.
 
 ---
 
+## bundle.md section 7.1: tasks that depend on an external task, R7a, 4 Dec 2026
+Decision D00-65 (owner: Shyam). A task that read a tainted version written by an implicit task (or by another such task) is not redone and does not abort the repair: it is listed in `open_items` with `why` `depends on the output of an external task the owner must re-run`, `approval` `not_required`, and has no `tasks` entry and no `redo_task` step. New check 5 code `E_EXTERNAL_DEPENDENT`. No schema change. Who acts: the repair planner, executor and receipt builder (done in R7a: `repair/planner.py`, `executor.py`, `context.py`, `receipt/builder.py`); `rb-verify` (done in R7a, from this text only). Another implementation must do the same. An explicit-task bundle is unaffected.
+---
 ## tools.md section 1.2: A2A mediation, R7a, 4 Dec 2026
 Decision D00-64 (owner: Shyam). 	ools.md section 1.2 adds the agent endpoint routes `POST /agents/<sender>/a2a/<peer>` (an A2A 0.3 JSON-RPC `message/send` by the sender to the peer) and `GET /agents/<sender>/a2a/<peer>/card` (the peer's agent card with the gateway's URL). The request is mapped onto one `msg.send` call by the sender's identity through the one call path, so its events and the closure are those of a `msg.send` tool call. No schema changes. Who acts: the gateway (done in R7a: `rippleback/a2a`, a route in `agent_api.py`). Unsupported methods and part kinds answer a JSON-RPC error.
 ---

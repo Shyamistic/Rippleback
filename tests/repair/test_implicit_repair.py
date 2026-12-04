@@ -61,6 +61,8 @@ async def scenario(tmp: Path) -> tuple[Path, Built, str]:
         session = AppSession(world, identity, opened.task_id)  # type: ignore[union-attr]
         await pay_invoice("INV1", "V1")(session)  # type: ignore[arg-type]
         world.clock.advance(1)
+        # a task that reads the application's payment: its input is tombstoned by repair
+        await world.run_task("reconciler-2", "reconciler", reconcile_invoice("INV1"))
         # a clean lane the repair must leave alone
         await world.run_task("payments-1", "payments", pay_invoice("INV2", "V2"))
         await world.run_task("reconciler-1", "reconciler", reconcile_invoice("INV2"))
@@ -136,3 +138,49 @@ def test_the_bundle_logs_the_implicit_mode_on_the_task_start(tmp_path: Path) -> 
         events = [json.loads(line) for line in bundle.read("events.jsonl").decode().splitlines()]
     starts = [e for e in events if e["kind"] == "task_start" and e["task_id"] == app_task]
     assert [s["payload"].get("mode") for s in starts] == ["implicit"]
+
+
+WHY = "depends on the output of an external task the owner must re-run"
+
+
+def test_a_task_that_reads_the_external_tasks_output_is_an_open_item_and_repair_finishes(
+    tmp_path: Path,
+) -> None:
+    path, built, app_task = asyncio.run(scenario(tmp_path))
+    receipt = built.bundle.receipt
+    items = [i for i in receipt["open_items"] if i["why"] == WHY]
+    assert len(items) == 1 and items[0]["approval"] == "not_required"
+    ref = items[0]["ref"]
+    assert ref.startswith("task:") and ref != f"task:{app_task}"
+    assert ref not in {t["ref"] for t in receipt["tasks"]}
+    assert f'"target": "{ref}"' not in "".join(
+        line
+        for line in built.bundle.files["events.jsonl"].decode().splitlines()
+        if '"redo_task"' in line
+    )
+    assert [e for e in receipt["effects"] if e["action"] == "cancelled"]
+    _, report = verify(path, built)
+    assert failures(report) == [], report
+    assert report["verdict"] == "pass"
+
+
+def test_rb_verify_rejects_an_external_dependent_that_needs_approval_or_is_not_a_member(
+    tmp_path: Path,
+) -> None:
+    path, built, _ = asyncio.run(scenario(tmp_path))
+
+    def need_approval(receipt: dict[str, Any]) -> None:
+        for item in receipt["open_items"]:
+            if item["why"] == WHY:
+                item["approval"] = "pending"
+
+    _, report = verify(edit_receipt(path, need_approval), built)
+    assert (5, "E_EXTERNAL_DEPENDENT") in [(i, code) for i, code, _ in failures(report)]
+
+    def not_a_member(receipt: dict[str, Any]) -> None:
+        for item in receipt["open_items"]:
+            if item["why"] == WHY:
+                item["ref"] = "task:task-not-in-the-damage-set"
+
+    _, report = verify(edit_receipt(path, not_a_member), built)
+    assert any(code.startswith("E_") for _, code, _ in failures(report))

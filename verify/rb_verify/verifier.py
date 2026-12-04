@@ -409,6 +409,41 @@ def _implicit_task_problem(receipt: JsonObject, events: Sequence[Any]) -> str | 
     return None
 
 
+EXTERNAL_DEPENDENT_WHY = "depends on the output of an external task the owner must re-run"
+
+
+def _external_dependent_problem(receipt: JsonObject, events: Sequence[Any]) -> str | None:
+    """bundle.md section 7.1, tasks that depend on an external task: the first problem, or None."""
+    damage = receipt["damage_set"]
+    members = {m.get("ref") for m in damage["members"] if isinstance(m, dict)}
+    entries = [
+        item
+        for item in receipt["open_items"]
+        if isinstance(item, dict) and item.get("why") == EXTERNAL_DEPENDENT_WHY
+    ]
+    if not entries:
+        return None
+    redone = {
+        event["payload"].get("target")
+        for event in events
+        if event.get("kind") == "repair_step"
+        and isinstance(event.get("payload"), dict)
+        and event["payload"].get("step") == "redo_task"
+    }
+    listed = {item.get("ref") for item in receipt["tasks"] if isinstance(item, dict)}
+    for item in entries:
+        ref = item.get("ref")
+        if not isinstance(ref, str) or not ref.startswith("task:") or ref not in members:
+            return f"open item {ref} is not a task of the damage set"
+        if ref in redone or ref in listed:
+            return f"task {ref} depends on an external task but is redone or listed in tasks"
+        if item.get("approval") != "not_required":
+            return f"open item {ref} must have approval not_required"
+    if not _implicit_starts(events):
+        return "an external dependent is listed but the log has no implicit task"
+    return None
+
+
 def _check_accounting(receipt: JsonObject, events: Sequence[Any] = ()) -> CheckResult:
     damage = receipt.get("damage_set")
     if not isinstance(damage, dict) or not isinstance(damage.get("members"), list):
@@ -501,6 +536,9 @@ def _check_accounting(receipt: JsonObject, events: Sequence[Any] = ()) -> CheckR
     problem = _implicit_task_problem(receipt, events)
     if problem is not None:
         return CheckResult(5, "accounting", "fail", problem, "E_IMPLICIT_TASK")
+    problem = _external_dependent_problem(receipt, events)
+    if problem is not None:
+        return CheckResult(5, "accounting", "fail", problem, "E_EXTERNAL_DEPENDENT")
     not_redone = sum(
         item.get("disposition") == "not_redone"
         for item in receipt["tasks"]

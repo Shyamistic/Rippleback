@@ -90,11 +90,13 @@ Output goes to `examples/external_app/out/` (`summary.json`, `app_output.txt`, `
   claim soundness for it. A confused or poisoned application can do anything its credential allows; the gateway can
   only record, check and repair what passes through it.
 - Rippleback cannot re-run an external application's logic. Repair never redoes an implicit task; the owner must.
-- A task that reads the application's outputs and is itself redone has nothing to read after repair (the record is
-  tombstoned). Today the redo then fails and aborts the repair run. The demo has no such downstream task, so it does
-  not show this case. It needs a decision (record the failed redo as an open item).
+- A task that reads the application's tainted outputs cannot be redone: the record is restored or tombstoned and the
+  application is not re-run. Repair skips such a task, lists it in the receipt's open items ("depends on the output of
+  an external task the owner must re-run") and finishes the rest (D00-65, `bundle.md` 7.1). It is covered by
+  `tests/repair/test_implicit_repair.py`, not by the Strands demo run.
 - The injection worked because the application is naive and the task prompt tells it to follow the document's
   remittance note. Another model or prompt may refuse. Each run is one sample at temperature 0.
 - Implicit sessions live in gateway memory; after a gateway restart the same token opens a new task.
-- The Docker dev stack run (the application against `docker compose` with Postgres, then repair on that stack) was
-  not done: it needs the R2b merge (repair on the real stack) and the memory gate.
+- The Docker dev stack run (the application against `docker compose` with Postgres, then repair on that stack) is
+  **pending R2b** (repair on the real stack) and the memory gate. Everything above ran on the simulation World. The
+  orchestrator runs it in the final integration pass; the commands are in `reports\R7a.md`.

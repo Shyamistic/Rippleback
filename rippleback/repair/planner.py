@@ -140,6 +140,12 @@ NOT_REDONE = "not_redone:"
 """Start of the detail of the `open_item` step that records an implicit task as not redone."""
 
 
+EXTERNAL_DEPENDENT = "depends_on_external:"
+"""Start of the detail of the `open_item` step that records a task as not redone because it read an
+external task's tainted output (D00-65)."""
+EXTERNAL_DEPENDENT_WHY = "depends on the output of an external task the owner must re-run"
+
+
 def implicit_tasks(view: ClosureView) -> frozenset[ObjRef]:
     """The tasks the gateway opened for an external client (`task_start.mode` implicit)."""
     return frozenset(
@@ -149,9 +155,38 @@ def implicit_tasks(view: ClosureView) -> frozenset[ObjRef]:
     )
 
 
+def external_dependents(
+    damage: DamageSet, view: ClosureView, implicit: frozenset[ObjRef]
+) -> frozenset[ObjRef]:
+    """The damage-set tasks that read a tainted version written by an implicit task, or by another
+    such task (repeated to a fixed point). Their input is restored or tombstoned and is not
+    written again, so a redo has nothing to read (D00-65)."""
+    members = {m.ref for m in damage}
+    writer: dict[str, ObjRef] = {}
+    reads: dict[ObjRef, set[str]] = {}
+    for e in view.events_in_seq_order():
+        if e.task_id is None:
+            continue
+        ref = f"task:{e.task_id}"
+        if e.kind == "write" and "version" in e.payload:
+            writer[str(e.payload["version"])] = ref
+        elif e.kind == "read":
+            seen = e.payload.get("versions")
+            if isinstance(seen, tuple):
+                reads.setdefault(ref, set()).update(str(v) for v in seen)
+    skipped = set(implicit)
+    while True:
+        gone = {v for v, task in writer.items() if task in skipped and v in members}
+        more = {t for t, seen in reads.items() if t in members and t not in skipped and seen & gone}
+        if not more:
+            return frozenset(skipped - implicit)
+        skipped |= more
+
+
 def _task_steps(damage: DamageSet, view: ClosureView, cancel_roots: bool) -> list[StepPlan]:
     steps: list[StepPlan] = []
     implicit = implicit_tasks(view)
+    dependents = external_dependents(damage, view, implicit)
     for member in sorted(damage, key=lambda m: (m.via.event_seq if m.via else 0, m.ref)):
         if not member.ref.startswith("task:"):
             continue
@@ -164,6 +199,10 @@ def _task_steps(damage: DamageSet, view: ClosureView, cancel_roots: bool) -> lis
             continue
         if member.fault_only or (cancel_roots and member.ref in damage.roots):
             steps.append(StepPlan("cancel_task", member.ref, "fault-only or rolled-back task"))
+            continue
+        if member.ref in dependents:
+            why = f"{EXTERNAL_DEPENDENT} {EXTERNAL_DEPENDENT_WHY}"
+            steps.append(StepPlan("open_item", member.ref, why))
             continue
         steps.append(StepPlan("redo_task", member.ref, "", from_seq=redo_from(member, view)))
     return steps

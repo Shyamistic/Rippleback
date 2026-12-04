@@ -21,7 +21,7 @@ from rippleback.effects.outbox import EffectConflictError
 
 from .context import RepairContext
 from .model import Incident, RedoOutcome, RedoSpec, RepairError, RepairPlan, StepPlan
-from .planner import NOT_REDONE, plan
+from .planner import EXTERNAL_DEPENDENT, NOT_REDONE, plan
 from .redo import RedoScheduler, differences
 from .sim import World
 
@@ -211,6 +211,8 @@ async def _one(ctx: RepairContext, step: StepPlan, approver: str | None) -> None
         await ctx.compensate_effect(step.target, mode, approver)
     elif kind == "cancel_task":
         await ctx.cancel_task(step.target)
+    elif kind == "open_item" and step.detail.startswith(EXTERNAL_DEPENDENT):
+        await ctx.depends_on_external_task(step.target, step.detail)
     elif kind == "open_item" and step.detail.startswith(NOT_REDONE):
         await ctx.not_redone_task(step.target, step.detail)
     elif kind == "open_item":

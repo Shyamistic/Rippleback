@@ -24,7 +24,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from rippleback.closure import DamageSet, InMemoryLedgerView, closure
 from rippleback.gateway.events import PendingEvent
 from rippleback.repair.model import Incident
-from rippleback.repair.planner import NOT_REDONE
+from rippleback.repair.planner import EXTERNAL_DEPENDENT, EXTERNAL_DEPENDENT_WHY, NOT_REDONE
 from rippleback.repair.sim import World
 
 from .crypto import LocalWitness, jcs, merkle_root, public_key_b64, sha256_jcs, sign_receipt
@@ -692,9 +692,20 @@ def _tasks(
             )
         elif cancelled is not None:
             out.append({**base, "disposition": "cancelled", "redo_task": None, "as_of_seq": None})
+        elif _external_dependent(facts.step("open_item", member.ref)):
+            pending.append((member.ref, member.ref, "external_task", EXTERNAL_DEPENDENT_WHY))
         else:
             pending.append((member.ref, member.ref, "task", "the task has not been redone yet"))
     return out, pending
+
+
+def _external_dependent(step: Event | None) -> bool:
+    """The finished `open_item` step of a task that read an external task's output (D00-65)."""
+    return (
+        step is not None
+        and step["payload"]["result"] == "done"
+        and str(step["payload"]["detail"]).startswith(EXTERNAL_DEPENDENT)
+    )
 
 
 def _open_items(
@@ -716,6 +727,16 @@ def _open_items(
     seen: set[str] = set()
     for ref, _key, kind, why in pending:
         seen.add(ref)
+        if kind == "external_task":
+            out.append(
+                {
+                    "ref": ref,
+                    "why": why,
+                    "proposed_action": "the owner re-runs the external task, then redo this task",
+                    "approval": "not_required",
+                }
+            )
+            continue
         gate = facts.step("compensate_effect", ref) or facts.step("open_item", ref)
         approval = "granted" if plan_granted or ref in granted else "pending"
         out.append(
