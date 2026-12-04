@@ -21,6 +21,7 @@ dependencies = [
     "psycopg[binary]>=3.2",
     "starlette>=0.48",
     "uvicorn>=0.31",
+    "websockets>=13",
 ]
 [project.scripts]
 rb-check = "harness.check:main"
