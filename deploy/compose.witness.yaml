@@ -1,0 +1,39 @@
+# The head-hash witness (W23), as its own container. An overlay on deploy/compose.yaml:
+#
+#   docker compose -p rb-r4 -f deploy/compose.yaml -f deploy/compose.hostports.yaml `
+#       -f deploy/compose.witness.yaml up -d --build postgres witness
+#
+# It needs RB_WITNESS_PG_PASSWORD, and a database role with SELECT on public.events and nothing else
+# (deploy/witness/create_role.sql). The witness generates its Ed25519 key in its own volume on first
+# start; the gateway never sees it. This overlay puts the witness on the same Docker host as the
+# gateway to test and demo it. docs/WITNESS.md says what that does and does not protect against;
+# D00-50 puts the real one on a different cloud account.
+networks:
+  host_net: {}
+volumes:
+  witnessdata:
+services:
+  witness:
+    build:
+      context: ..
+      dockerfile: deploy/witness.Dockerfile
+    image: ${RB_CONTAINER_PREFIX:-rb}-witness:dev
+    container_name: ${RB_CONTAINER_PREFIX:-rb}-witness
+    networks: [data_net, host_net]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      RB_WITNESS_PG_DSN: postgresql://rb_witness:${RB_WITNESS_PG_PASSWORD:?RB_WITNESS_PG_PASSWORD is not set}@postgres:5432/rippleback
+      RB_GATEWAY_ID: ${RB_GATEWAY_ID:-rb-gw-dev-1}
+      RB_WITNESS_INTERVAL: ${RB_WITNESS_INTERVAL:-5}
+    volumes:
+      - witnessdata:/var/lib/witness
+    ports:
+      - "127.0.0.1:${RB_WITNESS_PORT:-18600}:8090"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8090/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
