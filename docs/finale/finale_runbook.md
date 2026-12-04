@@ -11,7 +11,7 @@ follows `Rippleback_design_and_plan.md`, section 7.
 |---|---|---|
 | What answers | The public endpoint, `get_system_health.backend` = `simulation`. 20 of 29 tools. | The same endpoint with `RB_OPS_BACKEND=gateway`. Not deployed. |
 | Faults | One scripted scenario in the repair world (`vendor-master` makes a bad bank-account change). One seeded hidden-instruction invoice in the demo slice. | Judges' sealed prompts through `submit_task`; faults through `upload_document`, `send_inbound_email`, `inject_fault`. Not served today. |
-| Detection | None. The operator names the root. Alerts come from a stand-in scanner. | The monitor in the gateway's policy chain. PENDING (`reports/R2b.md`). |
+| Detection | None. The operator names the root. Alerts come from a stand-in scanner. | The monitor in the gateway's policy chain. PENDING (`reports/R2b.md`); `make cp3` passed all 11 verdicts on R2b's branch on 3 Dec, PENDING MERGE. |
 | Say out loud | "This is a simulation." Every time. | What ran on the real stack, and what did not. |
 
 Decide the mode on 8 Dec at the dress rehearsal, and write it in the box at the end of this file. If a tool

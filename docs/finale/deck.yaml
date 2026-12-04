@@ -19,7 +19,7 @@
 meta:
   title: "Rippleback"
   team: "Team Ship of Theseus"
-  state: "Draft 1, 3 Dec 2026. R2b numbers are PENDING."
+  state: "Draft 2, 3 Dec 2026. R2b, R5b and R4 numbers are PENDING."
 
 links:
   endpoint: "https://rippleback-35-154-156-136.sslip.io/mcp"
@@ -49,7 +49,7 @@ metrics:
   agents_total:
     value: "8"
     kind: fact
-    ran_on: "in process with a fake model (real gateway, store and effect server)"
+    ran_on: "count of agent roles in the design and in deploy/compose.yaml"
     source: "CHECKPOINT.md; reports/R3b.md; tests/agents"
   finale_minutes:
     value: "30"
@@ -273,6 +273,34 @@ metrics:
     ran_on: "real stack in Docker; task time, p95, scripted agents"
     source: "reports/R2a.md, Acceptance results"
 
+  network_tasks:
+    value: "1,410"
+    kind: measured
+    ran_on: "real stack in Docker; eight agent roles on the real gateway, scripted agents, no model call"
+    source: "reports/R3b.md, addendum, 'Real-stack run' (make stack-network-proof); reports/R3b_network_proof_run1.json"
+    in_docs: ["qa.md", "mentor_call.md"]
+  network_failed:
+    value: "0"
+    kind: measured
+    ran_on: "real stack in Docker; eight agent roles on the real gateway, scripted agents, no model call"
+    source: "reports/R3b.md, addendum, 'Real-stack run'; reports/R3b_network_proof_run1.json"
+  heldout_right:
+    value: "14"
+    kind: measured
+    ran_on: "live Amazon Nova 2 Lite; real gateway, store, effect server and proxy in one process (not Docker); one run, no tuning"
+    source: "reports/R3b.md, addendum, 'Held-out live check on Nova'; reports/R3b_heldout_nova_run.txt; tests/agents/heldout_prompts.py"
+    in_docs: ["qa.md", "mentor_call.md"]
+  heldout_total:
+    value: "15"
+    kind: measured
+    ran_on: "live Amazon Nova 2 Lite; prompts written and committed before the run, not tuned on"
+    source: "reports/R3b.md, addendum, 'Held-out live check on Nova'; tests/agents/heldout_prompts.py"
+  ci_run:
+    value: "5"
+    kind: measured
+    ran_on: "GitHub Actions on https://github.com/Shyamistic/Rippleback, both jobs green"
+    source: "task brief of 3 Dec for run R8 (CI result of run 5); reports/R2a.md, CI reproduction"
+
   # ---- Agents, the proxy and the model ----
   prompts_total:
     value: "20"
@@ -374,6 +402,11 @@ metrics:
     kind: measured
     ran_on: "simulation; the wired monitor alerted on every variant and enforcement held the effects; not an adaptive-attack result"
     source: "reports/R7b.md; docs/ATTACKER.md"
+  attack_evaded:
+    value: "0"
+    kind: measured
+    ran_on: "simulation; 0 of 56 variants of one fault family evaded the wired monitor; not an adaptive-attack result"
+    source: "reports/R7b.md; docs/ATTACKER.md"
   attack_evasion_upper:
     value: "6.4%"
     kind: measured
@@ -424,24 +457,46 @@ metrics:
     pending_for: R2b
     ran_on: "not yet run (real stack, containment time)"
     source: "reports/R2b.md (not yet written)"
+  # ---- PENDING MERGE: run on R2b's branch on 3 Dec, not on main, no report yet ----
+  # Replace each with the report's figure and set kind to measured once reports/R2b.md exists.
   cp3_result:
-    value: "PENDING"
-    kind: pending
+    value: "all 11 verdicts passed on 3 Dec (PENDING MERGE)"
+    kind: pending_merge
     pending_for: R2b
-    ran_on: "not yet run (make cp3, one fault from detection to a verified receipt)"
-    source: "reports/R2b.md (not yet written)"
+    ran_on: "real stack in Docker, `make cp3` on the R2b branch, which is not merged"
+    source: "R2b branch, run of 3 Dec 2026, as given in the R8 task brief; reports/R2b.md does not exist yet"
   b1_wrong_real:
-    value: "PENDING"
-    kind: pending
+    value: "7 (PENDING MERGE)"
+    kind: pending_merge
     pending_for: R2b
-    ran_on: "not yet run (agent-only undo, executed on a fork of the real stack)"
-    source: "reports/R2b.md (not yet written)"
+    ran_on: "real stack in Docker, agent-only undo (B1) executed on a fork, R2b branch, not merged"
+    source: "R2b branch, `make cp3` of 3 Dec 2026, as given in the R8 task brief; reports/R2b.md does not exist yet"
   b2_wrong_real:
+    value: "46 (PENDING MERGE)"
+    kind: pending_merge
+    pending_for: R2b
+    ran_on: "real stack in Docker, snapshot restore (B2) executed on a fork, R2b branch, not merged"
+    source: "R2b branch, `make cp3` of 3 Dec 2026, as given in the R8 task brief; reports/R2b.md does not exist yet"
+
+  # ---- PENDING: public endpoint on the real stack (R5b) and baselines and stop probes (R4) ----
+  public_real_stack:
     value: "PENDING"
     kind: pending
-    pending_for: R2b
-    ran_on: "not yet run (snapshot restore, executed on a fork of the real stack)"
-    source: "reports/R2b.md (not yet written)"
+    pending_for: R5b
+    ran_on: "not yet run (public endpoint served by the real stack)"
+    source: "reports/R5b.md (not yet written)"
+  baselines_result:
+    value: "PENDING"
+    kind: pending
+    pending_for: R4
+    ran_on: "not yet reported (baseline comparison)"
+    source: "reports/R4.md (not yet written)"
+  stop_probe_result:
+    value: "PENDING"
+    kind: pending
+    pending_for: R4
+    ran_on: "not yet reported (stop probes)"
+    source: "reports/R4.md (not yet written)"
 
 slides:
   # 1 ---------------------------------------------------------------------------------------------
@@ -535,6 +590,7 @@ slides:
       - "It runs a simulation: scripted agents on a simulated world, with the real closure, fence, repair and receipt code."
       - "rollback_agent, get_damage_graph, approve_repair, execute_repair, get_receipt, verify_receipt."
       - "The loop passed {public_checks} of {public_checks} checks on the public URL, in each of the two MCP protocol eras."
+      - "The same endpoint served by the real stack: {public_real_stack}."
     notes: >-
       Show the loop live on the public endpoint, in MCP Inspector or in a Claude session. The call order is
       in docs/CONNECT.md section 6. Say the word simulation while you do it: the agents are scripted, the
@@ -588,27 +644,32 @@ slides:
       The top two lines are simulation results: the naive undo leaves {agent_only_wrong} wrong records and the
       damage-set repair ends with {sample_twin_diff} differences from the fault-free twin. The twin is exact here because
       the agents are scripted programs, so be careful not to oversell it. The real-stack counts for agent-only
-      undo and for snapshot restore are executed by R2b on forks of one incident and are PENDING. If they have
-      not arrived, say so and do not quote the simulation number as a real-stack result.
+      undo and for snapshot restore were executed by R2b on forks of one incident (make cp3, 3 Dec). That
+      branch is not merged and has no report yet, so both stay marked PENDING MERGE and must not be read out
+      as final. Do not quote the simulation number as a real-stack result.
 
   # 10 --------------------------------------------------------------------------------------------
   - id: stack
     title: "What has run on the real stack"
     bullets:
       - "{stack_invoices} invoices, {stack_tasks} tasks through {stack_agent_containers} agent containers, the real gateway and PostgreSQL: {stack_failed} failed tasks, all {stack_invariants} invariants pass."
-      - "The hash-chained ledger verified over {stack_events} events and kept its head across a gateway restart."
-      - "From an agent container the database, bank and mail servers do not resolve and a direct call fails."
-      - "{stack_alerts_clean} alerts on the clean run. The agents were scripted and no language model was involved."
-      - "{agents_total} agents also ran in one process against a fake model: {prompts_done} of {prompts_total} sealed prompts done, {prompts_cannot} plainly refused."
+      - "The hash-chained ledger of {stack_events} events verifies. {stack_alerts_clean} monitor alerts on the clean run. The agents were scripted and no language model was involved."
+      - "Eight agents on the real gateway: {network_tasks} tasks, {network_failed} failed. From an agent container the database, bank and mail servers do not resolve."
+      - "A live model, Amazon Nova 2 Lite, on a held-out check (one process, not Docker): {heldout_right} of {heldout_total} prompts right on end state. The prompts were written before the run and not tuned on."
+      - "GitHub CI is green on both jobs (run {ci_run})."
     notes: >-
       This is the real stack in Docker from R2a: PostgreSQL, the real gateway, {stack_agent_containers} agent containers, a real
       effect server and a mock bank. It shows the plumbing is real: the log survives a restart, and agents
-      cannot reach anything but the gateway. It does not show detection or repair on that stack; that is R2b.
-      The zero-alert result used a monitor primed with the workload's own reference data, so do not present
-      it as a false-alarm rate. The eight-agent network has run only in one process with a fake model
-      (reports/R3b.md). A live model smoke test, Amazon Nova 2 Lite on {smoke_ok} prompts for about
-      {smoke_cost}, used prompts the plan check had been tuned on; {smoke_before_fix} of {smoke_ok} failed
-      before that adjustment.
+      cannot reach anything but the gateway. This slide does not show detection or repair on that stack; that
+      is R2b. The zero-alert result used a monitor primed with the workload's own reference data, so do not
+      present it as a false-alarm rate. The eight-agent run (reports/R3b.md) put {network_tasks} tasks through
+      the real gateway with scripted agents and no model call. The model check is separate: {heldout_total}
+      prompts written and committed before the run, one run, no tuning, {heldout_right} right on end state.
+      The one miss was a refusal to pay an invoice twice. It ran in one process, not in Docker, and fifteen
+      prompts are a small sample. An earlier smoke test of {smoke_ok} prompts for about {smoke_cost} had been
+      tuned on those prompts, and {smoke_before_fix} of {smoke_ok} failed before the adjustment, so do not
+      count it as a result. The last point: {prompts_done} of {prompts_total} sample prompts were done and
+      {prompts_cannot} plainly refused, against a fake model, in process.
 
   # 11 --------------------------------------------------------------------------------------------
   - id: detection
@@ -620,7 +681,8 @@ slides:
       - ["F06", "{det_rate_f06}", "{ident_time_f06}"]
     bullets:
       - "Containment time: {containment_time}. End to end with make cp3: {cp3_result}."
-      - "In simulation, the monitor flagged all {attack_flagged} of {attack_variants} variants of the bank-detail attack we tried. One fault family, and not an adaptive attacker."
+      - "In simulation the monitor alerted on all {attack_flagged} variants of ONE attack family (a bank-detail change): evasion {attack_evaded} of {attack_variants}, Wilson 95% upper bound {attack_evasion_upper}. Not adaptive, one family."
+      - "Baselines: {baselines_result}. Stop probes: {stop_probe_result}."
       - "Our targets, not results: median identification under {target_identify_s} s, containment within {target_contain_s} s, under {target_false_alarms} false alarm per 100 clean tasks."
     notes: >-
       Every PENDING cell is waiting for R2b's report on the real stack. Do not replace one with a number

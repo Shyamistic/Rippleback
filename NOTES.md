@@ -1180,3 +1180,7 @@ store) and failed on a default Postgres (`max_connections` 100), on main too and
 ot_redone and require the two external_app.* unmediated channels (E_IMPLICIT_TASK).
 **Verified.** In process through the real GatewayCore: 	ests/gateway/test_gateway_implicit.py (ledger attribution, monitor and policy chain applied, refusal without a valid credential) and 	ests/repair/test_implicit_repair.py (repair, receipt, rb-verify accepts and rejects). .\make.ps1 check passes.
 **Known limits.** Sessions live in memory; after a gateway restart the same token opens a new task. Tokens live at most 15 minutes. D00-63 was chosen because D00-61 and D00-62 are taken in the R2b and R6 worktrees; renumber on a collision.
+## R8 - finale package
+**Built.** `docs/finale/`: `deck.yaml` (one source for every number, each with a source and what it ran on), `build_deck.py` (python-pptx, 13 slides, speaker notes on each), `video_script.md`, `qa.md`, `finale_runbook.md`, `rehearsal_checklist.md`, `mentor_call.md`; `tests/finale/test_deck.py`; python-pptx and pyyaml in the dev extras.
+**Verified.** `python docs\finale\build_deck.py` writes `deck.pptx`; `pytest tests\finale` passes; `.\make.ps1 check` passes. No cloud, no Docker.
+**Known limits.** PENDING until a report backs them: detection rate and time to identify (F01, F05, F06) and containment time (R2b), the public endpoint on the real stack (R5b), baselines and stop probes (R4). The `make cp3` figures are marked PENDING MERGE until `reports/R2b.md` exists. `uv.lock` does not list python-pptx; CI installs with pip.

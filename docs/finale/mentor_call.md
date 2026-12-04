@@ -11,6 +11,13 @@ only that work, and issues a receipt that a separate program checks. The public 
 **simulation**: scripted agents, with the real repair code. Detection on the real stack is not measured yet
 (PENDING, `reports/R2b.md`).
 
+What has run on the real stack in Docker: 200 invoices, 800 tasks, 0 failed, a ledger of 19,600 events that
+verifies, 0 monitor alerts (`reports/R2a.md`); eight agents on the real gateway, 1,410 tasks, 0 failed; a
+held-out check of a live model, 14 of 15 prompts right on end state, written before the run and not tuned on
+(`reports/R3b.md`). The end-to-end core proof, `make cp3`, passed all 11 verdicts on 3 Dec on R2b's branch:
+PENDING MERGE. Monitor against an attacker, in simulation: it alerted on all 56 variants of one attack family
+(a bank-detail change), not adaptive (`reports/R7b.md`).
+
 ## What to show in five minutes
 
 | Time | Show | Source |

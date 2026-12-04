@@ -30,7 +30,7 @@ SPEC_PATH = HERE / "deck.yaml"
 DECK_PATH = HERE / "deck.pptx"
 
 PLACEHOLDER = re.compile(r"\{([a-z0-9_]+)\}")
-KINDS = {"measured", "fact", "target", "pending"}
+KINDS = {"measured", "fact", "target", "pending", "pending_merge"}
 BANNED_WORDS = re.compile(r"\b(first|minimal|guaranteed)\b", re.IGNORECASE)
 # Digits that may appear in slide text without being a metric: identifiers such as R2b, F01 and B1,
 # arXiv numbers, years, and a few fixed names.
@@ -42,6 +42,9 @@ ALLOWED_DIGITS = (
     re.compile(r"Nova 2 Lite"),
     re.compile(r"\b(?:section|sections|reference|limit|item) \d+\b"),
     re.compile(r"per 100 clean tasks"),
+    re.compile(r"Wilson 95%"),
+    re.compile(r"\b\d{1,2} Dec\b"),
+    re.compile(r"Theorem \d"),
     re.compile(r"revision \d+(?:\.\d+)?"),
 )
 MIN_SLIDES, MAX_SLIDES = 10, 14
@@ -141,7 +144,11 @@ def validate_metrics(spec: dict[str, Any]) -> list[str]:
         pending = str(metric.get("value")) == "PENDING"
         if (kind == "pending") != pending:
             problems.append(f"metric {name}: kind pending and value PENDING must go together")
-        if kind == "pending" and not metric.get("pending_for"):
+        if (kind == "pending_merge") != ("PENDING MERGE" in str(metric.get("value"))):
+            problems.append(
+                f"metric {name}: kind pending_merge and a PENDING MERGE value go together"
+            )
+        if kind in ("pending", "pending_merge") and not metric.get("pending_for"):
             problems.append(f"metric {name}: a pending metric names the run it waits for")
         if "PLACEHOLDER" in str(metric.get("value")):
             problems.append(f"metric {name}: value is still a placeholder")
@@ -237,15 +244,15 @@ def fit_size(texts: list[str], width_in: float, height_in: float, sizes: tuple[i
 def add_runs(
     paragraph: Paragraph, text: str, size: int, color: RGBColor, bold: bool = False
 ) -> None:
-    """Add text; each PENDING is shown bold and red so nobody reads it as a result."""
-    for part in re.split(r"(PENDING)", text):
+    """Add text; PENDING and PENDING MERGE show bold and red so nobody reads them as results."""
+    for part in re.split(r"(PENDING MERGE|PENDING)", text):
         if not part:
             continue
         run = paragraph.add_run()
         run.text = part
         run.font.size = Pt(size)
         run.font.name = "Calibri"
-        pending = part == "PENDING"
+        pending = part in ("PENDING", "PENDING MERGE")
         run.font.bold = bold or pending
         run.font.color.rgb = RED if pending else color
 
@@ -354,7 +361,9 @@ def main(argv: list[str] | None = None) -> int:
         print(f"deck.yaml ok: {len(spec['slides'])} slides, {len(spec['metrics'])} metrics")
         return 0
     count = build(spec, args.out)
-    pending = sorted(n for n, m in spec["metrics"].items() if m["kind"] == "pending")
+    pending = sorted(
+        n for n, m in spec["metrics"].items() if m["kind"] in ("pending", "pending_merge")
+    )
     print(f"wrote {args.out} ({count} slides); PENDING metrics: {len(pending)}")
     return 0
 

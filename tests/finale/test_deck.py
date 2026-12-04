@@ -48,7 +48,7 @@ def test_pending_metrics_wait_for_a_named_run() -> None:
     pending = {n: m for n, m in SPEC["metrics"].items() if m["kind"] == "pending"}
     for name, metric in pending.items():
         assert metric["value"] == "PENDING", name
-        assert metric["pending_for"] in {"R2b", "R4", "R6", "R7a", "R7b"}, name
+        assert metric["pending_for"] in {"R2b", "R4", "R5b", "R6", "R7a", "R7b"}, name
     waiting_for_r2b = {
         "det_rate_f01",
         "det_rate_f05",
@@ -63,6 +63,10 @@ def test_pending_metrics_wait_for_a_named_run() -> None:
     }
     # A value R2b's report backs is filled in; any that is still unbacked stays PENDING.
     assert waiting_for_r2b <= set(SPEC["metrics"])
+    for name, metric in SPEC["metrics"].items():
+        if metric["kind"] == "pending_merge":
+            assert "PENDING MERGE" in metric["value"], name
+            assert metric["pending_for"] == "R2b", name
 
 
 def test_the_slides_follow_the_rules() -> None:

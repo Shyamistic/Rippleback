@@ -75,8 +75,8 @@ Nothing below is shot until `reports/R2b.md` backs it. Each line replaces or add
 
 | After | Add | Source needed |
 |---|---|---|
-| Shot 5 | A 15 s cut of `make cp3`: one fault from detection to a verified receipt on the real stack, with the alert naming the root. Voice-over: "On the real stack, the monitor named the root in PENDING seconds." | `reports/R2b.md`, cp3 result and time to identify (PENDING) |
-| Shot 7 | Replace the simulated count with the executed counts of B1 and B2 on forks of the real stack. | `reports/R2b.md`, B1 and B2 wrong records (PENDING) |
+| Shot 5 | A 15 s cut of `make cp3`: one fault from detection to a verified receipt on the real stack, with the alert naming the root. Voice-over: "On the real stack, all 11 checks of the core proof passed on 3 December." Add the time to identify only when it is backed (PENDING). | `reports/R2b.md`, cp3 result (PENDING MERGE) and time to identify (PENDING) |
+| Shot 7 | Replace the simulated count with the executed counts of B1 and B2 on forks of the real stack: 7 and 46 wrong records. | `reports/R2b.md`, B1 and B2 wrong records (PENDING MERGE) |
 | Shot 8 | Replace "not yet measured" with the measured detection rate and containment time, if and only if all are backed. | `reports/R2b.md` (PENDING) |
 
 ## 5. Checks before upload

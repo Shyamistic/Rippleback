@@ -103,9 +103,9 @@ code on a simulated world with scripted agents.
 
 ### 15. Is the public endpoint the real system?
 
-**Answer.** No, it runs a simulation: scripted agents on a simulated world, with the real closure, fence, repair and receipt code and the real `rb-verify` [1]. `get_system_health` reports `backend: simulation`, and every tool description says so [2]. The real stack runs in Docker for the plumbing (a PostgreSQL ledger, four agent containers, an effect server), with scripted agents and no model [3]. Detection and repair on that stack are R2b's job, and they are PENDING [4].
+**Answer.** No, it runs a simulation: scripted agents on a simulated world, with the real closure, fence, repair and receipt code and the real `rb-verify` [1]. `get_system_health` reports `backend: simulation`, and every tool description says so [2]. The real stack in Docker has run 200 invoices as 800 tasks with 0 failed, and eight agents on the real gateway for 1,410 tasks with 0 failed, all with scripted agents and no model [3]. Serving the public endpoint from the real stack (R5b) is PENDING, and `make cp3` passed all 11 verdicts on R2b's branch on 3 Dec, which is PENDING MERGE [4].
 
-**Sources.** [1] docs/CONNECT.md, opening section. [2] reports/R5a.md, "What judges can do now". [3] reports/R2a.md, "What was built". [4] docs/LIMITS.md limits 1 and 14.
+**Sources.** [1] docs/CONNECT.md, opening section. [2] reports/R5a.md, "What judges can do now". [3] reports/R2a.md, "Acceptance results"; reports/R3b.md, addendum, "Real-stack run". [4] docs/finale/deck.yaml, metrics cp3_result and public_real_stack (reports/R2b.md and reports/R5b.md do not exist yet).
 
 ### 16. How fast do you detect a fault, and how many false alarms do you raise?
 
@@ -133,9 +133,9 @@ code on a simulated world with scripted agents.
 
 ### 20. Has a language model been tested in the system?
 
-**Answer.** Only briefly: Amazon Nova 2 Lite planned 5 sealed prompts through the LLM proxy and all 5 came out as expected, for about US$0.04 [1]. The plan check had been adjusted on those same prompts, and 4 of 5 failed before the adjustment, so this is a smoke test and not a result [1]. A check on fresh prompts is pending [2]. No model has run in containers or inside a repair [3].
+**Answer.** On a held-out set of 15 prompts, written and committed before the run and not tuned on, Amazon Nova 2 Lite got 14 of 15 right on end state, for about US$0.03, and the one miss refused to pay an invoice twice [1]. An earlier smoke test of 5 prompts passed only after the plan check was adjusted on those same prompts, so it is not a result [2]. Both ran in one process, not in containers, and 15 prompts in one run is a small sample [1]. No model has run inside a repair [3].
 
-**Sources.** [1] reports/R3b.md, "Live L1 smoke". [2] CHECKPOINT.md, "What comes next". [3] docs/LIMITS.md limits 20 and 21.
+**Sources.** [1] reports/R3b.md, addendum, "Held-out live check on Nova"; reports/R3b_heldout_nova_run.txt. [2] reports/R3b.md, "Live L1 smoke". [3] docs/LIMITS.md limits 20 and 21.
 
 ### 21. Isn't the twin comparison a tautology for scripted agents?
 
@@ -187,7 +187,7 @@ code on a simulated world with scripted agents.
 
 ### 29. Have you tested an adaptive attacker?
 
-**Answer.** Not an adaptive one: in simulation the monitor flagged all 56 variants of the bank-detail attack we tried, and enforcement held their effects [1]. All 56 were deterministic variants of one fault family (F05), the model-driven mutation loop returned no usable variants, and other families were not tried [1]. The 95% Wilson upper bound on evasion, 6.4%, applies to that family only [1]. It does not show robustness to an attacker who adapts to feedback [2].
+**Answer.** Not an adaptive one: in simulation the monitor alerted on all 56 variants of one attack family (a bank-detail change): evasion 0 of 56, Wilson 95% upper bound 6.4%, not adaptive, one family [1]. All 56 were deterministic variants, because the model-driven mutation loop returned no usable variants, and other families were not tried [1]. It does not show robustness to an attacker who adapts to feedback [2].
 
 **Sources.** [1] reports/R7b.md; docs/ATTACKER.md. [2] docs/THREAT_MODEL.md section 3, "Adaptive attacker".
 
@@ -197,6 +197,9 @@ code on a simulated world with scripted agents.
 
 - That the public endpoint is the real system. It is a simulation.
 - That we detect every fault, or that detection speed, containment time or false-alarm rate has been measured on the real stack. They are PENDING until `reports/R2b.md` backs them.
+- That the end-to-end core proof is part of the repository. `make cp3` passed all 11 verdicts on R2b's branch on 3 Dec, with 7 wrong records left by agent-only undo and 46 by snapshot restore: PENDING MERGE until `reports/R2b.md` exists.
+- That the public endpoint runs on the real stack (R5b, PENDING), or that our baselines and stop probes are measured (R4, PENDING).
+- That a model check of 15 prompts in one run, 14 right, shows how reliable a model is in the network.
 - That an email already delivered can be unsent or that money which settled can be recalled. We refund, correct and list open items.
 - That a language model's redo is identical byte for byte. Clean records are; redone ones are checked by invariants.
 - That the 16 fault families were written by someone who did not build the monitor. A held-out set is still to come.
