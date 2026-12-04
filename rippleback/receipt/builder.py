@@ -24,6 +24,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from rippleback.closure import DamageSet, InMemoryLedgerView, closure
 from rippleback.gateway.events import PendingEvent
 from rippleback.repair.model import Incident
+from rippleback.repair.planner import NOT_REDONE
 from rippleback.repair.sim import World
 
 from .crypto import LocalWitness, jcs, merkle_root, public_key_b64, sha256_jcs, sign_receipt
@@ -46,6 +47,22 @@ CHANNELS = [
         "note": "Out of scope by construction. Listed so a reader can judge the boundary.",
     }
 ]
+IMPLICIT_CHANNELS = (
+    (
+        "external_app.model_calls",
+        "A1",
+        "The application calls its own model provider; the gateway does not see those calls.",
+    ),
+    (
+        "external_app.internal_state",
+        "A2",
+        "The application keeps state between its own steps that is not a gateway record.",
+    ),
+)
+NOT_REDONE_NOTE = (
+    "not redone: Rippleback cannot re-run an external application's logic; its tainted records "
+    "and effects are restored or compensated, and the owner must re-run this task"
+)
 
 
 def finance_invariants() -> list[dict[str, Any]]:
@@ -279,6 +296,7 @@ async def build_bundle(
     onset = next((e for e in all_events if e["seq"] == incident.onset_seq), all_events[0])
     identified = alert or install
     repaired = [e for e in facts.steps if e["seq"] < verify["seq"]][-1:] or [verify]
+    channels = [*CHANNELS, *_implicit_channels(all_events)]
     receipt: dict[str, Any] = {
         "schema_version": 1,
         "incident_id": incident.incident_id,
@@ -298,7 +316,7 @@ async def build_bundle(
         "roots": _roots(incident, alert, install, extend),
         "damage_set": {"damage_set_hash": damage.damage_set_hash, "members": members},
         "soundness": {
-            "class": "commission",
+            "class": "unclaimed" if any(c["observed"] for c in channels) else "commission",
             "r5_fired": bool(extend),
             "r5_rounds": rounds,
             "r5_added_roots": sorted(extend),
@@ -328,10 +346,15 @@ async def build_bundle(
             "effects_compensated": sum(e["action"] == "compensated" for e in effects),
             "tasks_redone": sum(t["disposition"] == "redone" for t in tasks),
             "tasks_cancelled": sum(t["disposition"] == "cancelled" for t in tasks),
+            **(
+                {"tasks_not_redone": not_redone}
+                if (not_redone := sum(t["disposition"] == "not_redone" for t in tasks))
+                else {}
+            ),
             "open_items": len(open_items),
             "clean_versions_untouched": sets["clean"]["leaf_count"],
         },
-        "unmediated_channels": CHANNELS,
+        "unmediated_channels": channels,
         "twin": _twin_block(twin, facts, sets, restored),
     }
     receipt["signature"] = sign_receipt(receipt, signing_key, "rb-run-key")
@@ -594,6 +617,39 @@ def _effects(
     return out, pending
 
 
+def _not_redone(step: Event | None) -> bool:
+    """The finished `open_item` step that records an implicit task as not redone (D00-63)."""
+    return (
+        step is not None
+        and step["payload"]["result"] == "done"
+        and str(step["payload"]["detail"]).startswith(NOT_REDONE)
+    )
+
+
+def _implicit_channels(events: Sequence[Event]) -> list[dict[str, Any]]:
+    """The channels of every agent that has an implicit task (bundle.md section 7.4)."""
+    agents = sorted(
+        {
+            str(e["agent_id"])
+            for e in events
+            if e["kind"] == "task_start" and e["payload"].get("mode") == "implicit"
+        }
+    )
+    out: list[dict[str, Any]] = []
+    for agent in agents:
+        for channel, assumption, note in IMPLICIT_CHANNELS:
+            out.append(
+                {
+                    "channel": channel,
+                    "component": agent,
+                    "observed": True,
+                    "assumption": assumption,
+                    "note": note,
+                }
+            )
+    return out
+
+
 def _tasks(
     facts: _Facts, damage: DamageSet, view: InMemoryLedgerView, epoch: int
 ) -> tuple[list[dict[str, Any]], list[tuple[str, str, str, str]]]:
@@ -615,7 +671,17 @@ def _tasks(
         }
         redo = facts.step("redo_task", member.ref)
         cancelled = facts.step("cancel_task", member.ref)
-        if redo is not None and redo["payload"]["result"] == "done":
+        if _not_redone(facts.step("open_item", member.ref)):
+            out.append(
+                {
+                    **base,
+                    "disposition": "not_redone",
+                    "redo_task": None,
+                    "as_of_seq": None,
+                    "note": NOT_REDONE_NOTE,
+                }
+            )
+        elif redo is not None and redo["payload"]["result"] == "done":
             out.append(
                 {
                     **base,
@@ -662,7 +728,7 @@ def _open_items(
         )
     for e in facts.steps:
         p = e["payload"]
-        if p["step"] != "open_item" or p["target"] in seen:
+        if p["step"] != "open_item" or p["target"] in seen or _not_redone(e):
             continue
         seen.add(p["target"])
         info = p["target"].startswith(("message:", "document:", "config:", "queue_item:"))

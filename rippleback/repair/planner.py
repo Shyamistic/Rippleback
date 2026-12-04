@@ -136,10 +136,31 @@ def _effect_steps(
     return steps
 
 
+NOT_REDONE = "not_redone:"
+"""Start of the detail of the `open_item` step that records an implicit task as not redone."""
+
+
+def implicit_tasks(view: ClosureView) -> frozenset[ObjRef]:
+    """The tasks the gateway opened for an external client (`task_start.mode` implicit)."""
+    return frozenset(
+        f"task:{e.task_id}"
+        for e in view.events_in_seq_order()
+        if e.kind == "task_start" and e.task_id is not None and e.payload.get("mode") == "implicit"
+    )
+
+
 def _task_steps(damage: DamageSet, view: ClosureView, cancel_roots: bool) -> list[StepPlan]:
     steps: list[StepPlan] = []
+    implicit = implicit_tasks(view)
     for member in sorted(damage, key=lambda m: (m.via.event_seq if m.via else 0, m.ref)):
         if not member.ref.startswith("task:"):
+            continue
+        if member.ref in implicit:
+            why = (
+                f"{NOT_REDONE} an external application's task: its tainted records and effects "
+                "are restored or compensated, the task is not re-run and its owner must re-run it"
+            )
+            steps.append(StepPlan("open_item", member.ref, why))
             continue
         if member.fault_only or (cancel_roots and member.ref in damage.roots):
             steps.append(StepPlan("cancel_task", member.ref, "fault-only or rolled-back task"))

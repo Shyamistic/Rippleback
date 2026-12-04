@@ -297,6 +297,12 @@ class RepairContext:
         await self.log_step("open_item", ref, "open", f"{why}; proposed: {proposed_action}")
         self.open_items[ref] = OpenItem(ref, why, proposed_action, approval, amount_minor)
 
+    async def not_redone_task(self, ref: str, detail: str) -> None:
+        """An implicit task (an external application's) is not re-run: its owner must (D00-63).
+
+        Logged as a finished `open_item` step, so a second pass skips it."""
+        await self.log_step("open_item", ref, "done", detail)
+
     async def cancel_task(self, ref: str) -> None:
         seq = await self.log_step("cancel_task", ref, "done", "fault-only task cancelled")
         self.cancelled_tasks[ref] = seq

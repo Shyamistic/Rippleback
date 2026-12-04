@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from decimal import ROUND_CEILING, Decimal
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from .bundle import Bundle, BundleError
 from .canonical import sha256_jcs
@@ -48,7 +49,7 @@ def verify_bundle(
     signature_result = check_signature(bundle, receipt, cli_pubkey)
     closure_result = _check_closure(bundle, receipt, chain_view)
     merkle_result = _check_clean_set(bundle, receipt)
-    accounting_result = _check_accounting(receipt)
+    accounting_result = _check_accounting(receipt, chain_view.events)
     bank_result = _check_bank(bundle, receipt, chain_view, bank_statement)
     invariant_result = _check_invariants(bundle, receipt)
     twin_result = _check_twin(bundle, receipt, run_twin)
@@ -181,6 +182,7 @@ def _check_closure(bundle: Bundle, receipt: JsonObject, chain_view: ChainView) -
     )
     if (
         soundness.get("class") != ("unclaimed" if observed_unmediated else "commission")
+        or not _implicit_channels_listed(receipt, chain_view.events)
         or soundness.get("r5_fired") != bool(added)
         or sorted(soundness.get("r5_added_roots", [])) != added
         or soundness.get("r5_rounds") != rounds
@@ -343,7 +345,71 @@ def _clean_state_hash_error(bundle: Bundle, leaves: list[JsonObject]) -> str | N
     return None
 
 
-def _check_accounting(receipt: JsonObject) -> CheckResult:
+def _implicit_starts(events: Sequence[Any]) -> list[tuple[str, str]]:
+    """(task reference, agent id) of every `task_start` with `payload.mode` implicit."""
+    starts: list[tuple[str, str]] = []
+    for event in events:
+        payload = event.get("payload")
+        if (
+            event.get("kind") == "task_start"
+            and isinstance(payload, dict)
+            and payload.get("mode") == "implicit"
+            and isinstance(event.get("task_id"), str)
+        ):
+            starts.append((f"task:{event['task_id']}", str(event.get("agent_id"))))
+    return starts
+
+
+def _implicit_channels_listed(receipt: JsonObject, events: Sequence[Any]) -> bool:
+    """bundle.md section 7.4: both external_app channels, observed, for every implicit agent."""
+    channels = receipt.get("unmediated_channels", [])
+    listed = {
+        (item.get("channel"), item.get("component"), item.get("assumption"))
+        for item in (channels if isinstance(channels, list) else [])
+        if isinstance(item, dict) and item.get("observed") is True
+    }
+    return all(
+        (channel, agent, assumption) in listed
+        for _, agent in _implicit_starts(events)
+        for channel, assumption in (
+            ("external_app.model_calls", "A1"),
+            ("external_app.internal_state", "A2"),
+        )
+    )
+
+
+def _implicit_task_problem(receipt: JsonObject, events: Sequence[Any]) -> str | None:
+    """bundle.md section 7.1, implicit tasks: the first thing wrong, or None."""
+    implicit = {ref for ref, _ in _implicit_starts(events)}
+    for item in receipt["tasks"]:
+        if not isinstance(item, dict):
+            continue
+        ref, disposition = item.get("ref"), item.get("disposition")
+        if ref in implicit:
+            note = item.get("note")
+            if (
+                disposition != "not_redone"
+                or item.get("redo_task") is not None
+                or item.get("as_of_seq") is not None
+                or not isinstance(note, str)
+                or not note
+            ):
+                return f"implicit task {ref} must be not_redone with a note and no redo"
+        elif disposition == "not_redone":
+            return f"task {ref} is not an implicit task but is marked not_redone"
+    for event in events:
+        payload = event.get("payload")
+        if (
+            event.get("kind") == "repair_step"
+            and isinstance(payload, dict)
+            and payload.get("step") == "redo_task"
+            and payload.get("target") in implicit
+        ):
+            return f"the log redoes implicit task {payload.get('target')}"
+    return None
+
+
+def _check_accounting(receipt: JsonObject, events: Sequence[Any] = ()) -> CheckResult:
     damage = receipt.get("damage_set")
     if not isinstance(damage, dict) or not isinstance(damage.get("members"), list):
         return CheckResult(5, "accounting", "fail", "damage set is missing", "E_MEMBER_UNACCOUNTED")
@@ -432,6 +498,16 @@ def _check_accounting(receipt: JsonObject) -> CheckResult:
         ),
         "open_items": len(receipt["open_items"]),
     }
+    problem = _implicit_task_problem(receipt, events)
+    if problem is not None:
+        return CheckResult(5, "accounting", "fail", problem, "E_IMPLICIT_TASK")
+    not_redone = sum(
+        item.get("disposition") == "not_redone"
+        for item in receipt["tasks"]
+        if isinstance(item, dict)
+    )
+    if not_redone or "tasks_not_redone" in counts:
+        expected_counts["tasks_not_redone"] = not_redone
     clean = receipt.get("clean_set_merkle")
     expected_counts["clean_versions_untouched"] = (
         clean.get("leaf_count") if isinstance(clean, dict) else -1
