@@ -42,6 +42,8 @@ dev = [
     "mypy==2.4.1",
     "ruff==0.17.6",
     "types-jsonschema>=4.23",
+    "python-pptx>=1.0",
+    "pyyaml>=6.0",
 ]
 
 [build-system]

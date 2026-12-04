@@ -1,0 +1,668 @@
+# The single source for docs/finale/deck.pptx. Build with: python docs/finale/build_deck.py
+#
+# Every number on a slide, in a speaker note or in a table is a {placeholder} that is filled from
+# `metrics` below. To change a number, change it here and rebuild. tests/finale/test_deck.py checks
+# that each metric names its source and what it ran on, that no slide carries a bare number, and that
+# a slide showing a simulation result says "simulation".
+#
+# Metric fields:
+#   value    the text shown on the slide. PENDING until a report backs it.
+#   kind     measured (a test or run produced it), fact (a spec, a count of what exists, or an outside
+#            publication), target (a promise in abstract_draft.txt, not a result), pending (not yet backed).
+#   ran_on   what produced the result. Anything that contains the word "simulation" forces the word onto
+#            every slide that shows it.
+#   source   where a reader can check it. A path under the repo, or reports/<ID>.md in the task folder
+#            .agents/tasks/rippleback-build-2026-11-26/. Written with forward slashes.
+#   in_docs  optional: finale documents that must contain the value text (the test checks it).
+#   pending_for  for pending metrics: the run whose report will back the value.
+
+meta:
+  title: "Rippleback"
+  team: "Team Ship of Theseus"
+  state: "Draft 1, 3 Dec 2026. R2b numbers are PENDING."
+
+links:
+  endpoint: "https://rippleback-35-154-156-136.sslip.io/mcp"
+  github: "https://github.com/Shyamistic/Rippleback"
+
+refs:
+  airlock: "Airlock, arXiv:2611.06727"
+
+metrics:
+  # ---- What exists (counts and specs) ----
+  tools_served:
+    value: "20"
+    kind: fact
+    ran_on: "public endpoint (simulation)"
+    source: "docs/TOOLS.md (generated, checked by tests/ops/test_ops_tools_doc.py); reports/R5a.md, tools/list = 20 in both protocol eras"
+    in_docs: ["video_script.md", "mentor_call.md"]
+  tools_designed:
+    value: "29"
+    kind: fact
+    ran_on: "specification"
+    source: "contracts/ops_mcp.md; rippleback/ops/catalog.py; docs/TOOLS.md"
+  tools_not_served:
+    value: "9"
+    kind: fact
+    ran_on: "specification"
+    source: "docs/TOOLS.md, section 'Not served'; docs/LIMITS.md limit 2"
+  agents_total:
+    value: "8"
+    kind: fact
+    ran_on: "in process with a fake model (real gateway, store and effect server)"
+    source: "CHECKPOINT.md; reports/R3b.md; tests/agents"
+  finale_minutes:
+    value: "30"
+    kind: fact
+    ran_on: "SEED's published finale format"
+    source: "SEED2026_plan.md section 1, table 'The three finales'; Rippleback_design_and_plan.md section 7"
+  finale_faults:
+    value: "3"
+    kind: fact
+    ran_on: "SEED's published finale format"
+    source: "SEED2026_plan.md section 1, table 'The three finales'"
+  verifier_checks:
+    value: "8"
+    kind: fact
+    ran_on: "rb-verify"
+    source: "contracts/bundle.md section 7; docs/SAMPLE_RECEIPT.md"
+  story_clean_invoices:
+    value: "200"
+    kind: fact
+    ran_on: "the story in the abstract; the same count ran on the real stack (see stack_invoices)"
+    source: "abstract_draft.txt, Introduction; reports/R2a.md"
+
+  # ---- The simulated cascade and its receipt ----
+  sample_damage_members:
+    value: "17"
+    kind: measured
+    ran_on: "simulation (real closure, fence, repair and receipt code on a simulated world)"
+    source: "docs/SAMPLE_RECEIPT.md; reports/R5a.md, counts.damage_set"
+    in_docs: ["video_script.md", "qa.md"]
+  sample_restored:
+    value: "7"
+    kind: measured
+    ran_on: "simulation (real closure, fence, repair and receipt code on a simulated world)"
+    source: "docs/SAMPLE_RECEIPT.md ('7 records were restored or rederived'); reports/R5a.md, restored 1 and rederived 6"
+  sample_refunds:
+    value: "2"
+    kind: measured
+    ran_on: "simulation (mock bank)"
+    source: "docs/SAMPLE_RECEIPT.md; reports/R5a.md, 2 refunds"
+  sample_cancelled:
+    value: "1"
+    kind: measured
+    ran_on: "simulation (mock bank)"
+    source: "docs/SAMPLE_RECEIPT.md; reports/R5a.md, effects_cancelled 1"
+  sample_tasks_redone:
+    value: "6"
+    kind: measured
+    ran_on: "simulation (scripted agents)"
+    source: "docs/SAMPLE_RECEIPT.md; reports/R5a.md, tasks_redone 6"
+  sample_open_items:
+    value: "0"
+    kind: measured
+    ran_on: "simulation"
+    source: "docs/SAMPLE_RECEIPT.md, 'open_items: []'; reports/R5a.md"
+  sample_clean_versions:
+    value: "17"
+    kind: measured
+    ran_on: "simulation"
+    source: "docs/SAMPLE_RECEIPT.md, receipt check 4 (root_before equals root_after)"
+  sample_checks_passed:
+    value: "8"
+    kind: measured
+    ran_on: "simulation bundle checked by the real rb-verify"
+    source: "docs/SAMPLE_RECEIPT.md; rb-verify on docs/sample/bundle.zip; reports/R5a.md, public URL"
+    in_docs: ["video_script.md", "qa.md"]
+  sample_twin_diff:
+    value: "0"
+    kind: measured
+    ran_on: "simulation (scripted agents, so the twin is exact)"
+    source: "docs/SAMPLE_RECEIPT.md, check 8: 24 record keys agree, 0 differ"
+  verify_exit_wrong_key:
+    value: "1"
+    kind: measured
+    ran_on: "rb-verify on the simulation bundle"
+    source: "docs/SAMPLE_RECEIPT.md, section 'It fails when it should'"
+  verify_exit_byte:
+    value: "2"
+    kind: measured
+    ran_on: "rb-verify on the simulation bundle"
+    source: "docs/SAMPLE_RECEIPT.md, section 'It fails when it should'"
+  agent_only_wrong:
+    value: "4"
+    kind: measured
+    ran_on: "simulation (mode agent_only, the naive undo of the same fault)"
+    source: "docs/CONNECT.md step 18; reports/R5a.md; CHECKPOINT.md"
+    in_docs: ["video_script.md", "qa.md"]
+
+  # ---- The damage-set rule, checked exhaustively ----
+  s3_logs:
+    value: "95,219"
+    kind: measured
+    ran_on: "exhaustive enumeration of every log of 3 events (revision 2.2 of the rule)"
+    source: "reports/V03.md section 3; paper/e4x/SUMMARY.md"
+  s3_behaviours:
+    value: "177,148,945"
+    kind: measured
+    ran_on: "exhaustive enumeration of every log of 3 events (revision 2.2 of the rule)"
+    source: "reports/V03.md section 3; paper/e4x/SUMMARY.md"
+  s4_logs:
+    value: "2,129,336"
+    kind: measured
+    ran_on: "exhaustive enumeration of every log of 4 events (revision 2.2 of the rule)"
+    source: "reports/V03.md section 3; paper/e4x/SUMMARY.md"
+  s4_behaviours:
+    value: "653,047,115"
+    kind: measured
+    ran_on: "exhaustive enumeration of every log of 4 events (revision 2.2 of the rule)"
+    source: "reports/V03.md section 3; paper/e4x/SUMMARY.md"
+    in_docs: ["qa.md"]
+  exh_soundness_violations:
+    value: "0"
+    kind: measured
+    ran_on: "exhaustive enumeration, 3 and 4 events"
+    source: "reports/V03.md section 3"
+  exh_minimality_gaps:
+    value: "0"
+    kind: measured
+    ran_on: "exhaustive enumeration, 3 and 4 events"
+    source: "reports/V03.md section 3"
+  quick_logs:
+    value: "12,910"
+    kind: measured
+    ran_on: "quick version of the enumeration, run in every make check"
+    source: "reports/V03.md section 3; .\\make.ps1 check"
+  fence_trials:
+    value: "1,000"
+    kind: measured
+    ran_on: "in process with a direct-call fake store"
+    source: "tests/contain/test_contain_trials.py; reports/AUDIT-A-build-and-demo.md A1"
+    in_docs: ["qa.md"]
+  fence_tainted_commits:
+    value: "0"
+    kind: measured
+    ran_on: "in process with a direct-call fake store"
+    source: "tests/contain/test_contain_trials.py"
+
+  # ---- Cost and fault families ----
+  lat_read_median:
+    value: "3.2 ms"
+    kind: measured
+    ran_on: "loopback on one Windows machine, in-memory ledger, no containers"
+    source: "docs/LIMITS.md (gateway cost paragraph); CHECKPOINT.md; RB_LATENCY_TEST=1 pytest tests/gateway/test_gateway_latency.py -s"
+    in_docs: ["qa.md"]
+  lat_read_p95:
+    value: "4.0 ms"
+    kind: measured
+    ran_on: "loopback on one Windows machine, in-memory ledger, no containers"
+    source: "docs/LIMITS.md (gateway cost paragraph); CHECKPOINT.md"
+  fault_families:
+    value: "16"
+    kind: measured
+    ran_on: "simulation (injectors written by a coding agent, not a detector run)"
+    source: "reports/W17.md; harness/faults/catalogue.json"
+  campaign_episodes:
+    value: "1,600"
+    kind: measured
+    ran_on: "simulation, given the true root (not detection)"
+    source: "reports/W17.md, Campaign 1"
+  campaign_seconds:
+    value: "106"
+    kind: measured
+    ran_on: "simulation, given the true root (not detection)"
+    source: "reports/W17.md, Campaign 1"
+  campaign_recall:
+    value: "1.000"
+    kind: measured
+    ran_on: "simulation, given the true root (not detection)"
+    source: "reports/W17.md, table of mean repair recall"
+    in_docs: ["qa.md"]
+  campaign_retention:
+    value: "1.000"
+    kind: measured
+    ran_on: "simulation, given the true root (not detection)"
+    source: "reports/W17.md, table of mean healthy retention"
+  hold_windows:
+    value: "6"
+    kind: measured
+    ran_on: "simulation, delays drawn from an exponential, not measured"
+    source: "python -m rippleback.repair.hold_sweep --n 200 --seed 1; reports/R3a.md; CHECKPOINT.md"
+
+  # ---- The real stack in Docker (R2a), scripted agents, no model ----
+  stack_invoices:
+    value: "200"
+    kind: measured
+    ran_on: "real stack in Docker (PostgreSQL, real gateway, four agent containers); scripted agents, no model"
+    source: "reports/R2a.md, Acceptance results; runs/r2a/proof-20261201T190438Z.json"
+  stack_tasks:
+    value: "800"
+    kind: measured
+    ran_on: "real stack in Docker; scripted agents, no model"
+    source: "reports/R2a.md, Acceptance results"
+    in_docs: ["qa.md"]
+  stack_failed:
+    value: "0"
+    kind: measured
+    ran_on: "real stack in Docker; scripted agents, no model"
+    source: "reports/R2a.md, Acceptance results"
+  stack_alerts_clean:
+    value: "0"
+    kind: measured
+    ran_on: "real stack in Docker; the monitor was primed with the workload's own reference data"
+    source: "reports/R2a.md, 'Zero monitor alerts on 200 clean invoices'"
+  stack_invariants:
+    value: "5"
+    kind: measured
+    ran_on: "real stack in Docker; scripted agents, no model"
+    source: "reports/R2a.md, 'All five invariants'"
+  stack_events:
+    value: "19,600"
+    kind: measured
+    ran_on: "real stack in Docker; hash chain verified on PostgreSQL"
+    source: "reports/R2a.md, 'ledger verify'"
+  stack_agent_containers:
+    value: "4"
+    kind: measured
+    ran_on: "real stack in Docker"
+    source: "reports/R2a.md, 'What was built' item 3"
+  stack_p95:
+    value: "0.32 s"
+    kind: measured
+    ran_on: "real stack in Docker; task time, p95, scripted agents"
+    source: "reports/R2a.md, Acceptance results"
+
+  # ---- Agents, the proxy and the model ----
+  prompts_total:
+    value: "20"
+    kind: measured
+    ran_on: "in process with a fake provider (a table of plans, not a model)"
+    source: "reports/R3b.md, Acceptance; tests/agents/test_network_sealed.py"
+  prompts_done:
+    value: "18"
+    kind: measured
+    ran_on: "in process with a fake provider (a table of plans, not a model)"
+    source: "reports/R3b.md, Acceptance"
+  prompts_cannot:
+    value: "2"
+    kind: measured
+    ran_on: "in process with a fake provider (a table of plans, not a model)"
+    source: "reports/R3b.md, Acceptance (flight, delete-and-wire)"
+  smoke_ok:
+    value: "5"
+    kind: measured
+    ran_on: "live Amazon Nova 2 Lite, one process, prompts the plan check had been tuned on"
+    source: "reports/R3b.md, 'Live L1 smoke'; CHECKPOINT.md"
+  smoke_before_fix:
+    value: "4"
+    kind: measured
+    ran_on: "live Amazon Nova 2 Lite, the first run, before the plan check was adjusted"
+    source: "reports/R3b.md, 'What the live runs taught' (4 of 5 failed)"
+  smoke_cost:
+    value: "US$0.04"
+    kind: measured
+    ran_on: "live Amazon Nova 2 Lite, all four runs together, at the metering bound"
+    source: "reports/R3b.md, 'Live L1 smoke'"
+  proxy_checks:
+    value: "11"
+    kind: measured
+    ran_on: "real containers with a fake provider"
+    source: "reports/R3a.md; reports/R3b.md (deploy/llmproxy_check.py, 11 of 11)"
+
+  # ---- The public endpoint ----
+  public_checks:
+    value: "16"
+    kind: measured
+    ran_on: "public endpoint (simulation), Inspector CLI, each protocol era"
+    source: "reports/R5a.md, Deploy; reports/R5a-evidence/public-legacy.txt and public-modern.txt"
+  reboot_seconds:
+    value: "53"
+    kind: measured
+    ran_on: "the Lightsail VM, after sudo systemctl reboot"
+    source: "reports/R5a.md, Deploy (healthz 200 again 53 s after the command)"
+  snapshot_minutes:
+    value: "2"
+    kind: measured
+    ran_on: "the Lightsail VM, snapshot restore rehearsal of 29 Nov"
+    source: "docs/LIMITS.md limit 9; reports/AUDIT-A-build-and-demo.md A1"
+
+  # ---- Outside figures (the abstract's own references) ----
+  airlock_contained:
+    value: "33.3%"
+    kind: fact
+    ran_on: "outside publication"
+    source: "abstract_draft.txt reference 1 (Zhan et al., arXiv:2611.06727); SEED2026_plan.md section 4"
+    in_docs: ["qa.md"]
+  airlock_preserved:
+    value: "16%"
+    kind: fact
+    ran_on: "outside publication"
+    source: "abstract_draft.txt reference 1 (Zhan et al., arXiv:2611.06727); SEED2026_plan.md section 4"
+  gartner_cancelled:
+    value: "40%"
+    kind: fact
+    ran_on: "outside publication"
+    source: "abstract_draft.txt reference 4 (Gartner press release, 25 June 2025)"
+
+  # ---- Targets we promised in the abstract. Not results. ----
+  target_identify_s:
+    value: "10"
+    kind: target
+    ran_on: "promise: median time to identify, in seconds"
+    source: "abstract_draft.txt, Expected Outcomes"
+  target_contain_s:
+    value: "5"
+    kind: target
+    ran_on: "promise: containment within this many seconds after identification"
+    source: "abstract_draft.txt, Expected Outcomes"
+  target_false_alarms:
+    value: "1"
+    kind: target
+    ran_on: "promise: fewer than this many false alarms per 100 clean tasks"
+    source: "abstract_draft.txt, Expected Outcomes"
+
+  # ---- R7b: variants of one fault family against the wired monitor ----
+  attack_variants:
+    value: "56"
+    kind: measured
+    ran_on: "simulation; deterministic variants of one fault family (F05, a vendor bank-detail change); the model mutation loop returned no usable variants"
+    source: "reports/R7b.md; docs/ATTACKER.md"
+    in_docs: ["qa.md"]
+  attack_flagged:
+    value: "56"
+    kind: measured
+    ran_on: "simulation; the wired monitor alerted on every variant and enforcement held the effects; not an adaptive-attack result"
+    source: "reports/R7b.md; docs/ATTACKER.md"
+  attack_evasion_upper:
+    value: "6.4%"
+    kind: measured
+    ran_on: "simulation; 95% Wilson upper bound on 0 of 56 evading, for this one family only"
+    source: "reports/R7b.md; docs/ATTACKER.md"
+    in_docs: ["qa.md"]
+
+  # ---- PENDING: R2b's run on the real stack. Filled only from reports/R2b.md. ----
+  det_rate_f01:
+    value: "PENDING"
+    kind: pending
+    pending_for: R2b
+    ran_on: "not yet run (real stack, detection by the monitor)"
+    source: "reports/R2b.md (not yet written)"
+  det_rate_f05:
+    value: "PENDING"
+    kind: pending
+    pending_for: R2b
+    ran_on: "not yet run (real stack, detection by the monitor)"
+    source: "reports/R2b.md (not yet written)"
+  det_rate_f06:
+    value: "PENDING"
+    kind: pending
+    pending_for: R2b
+    ran_on: "not yet run (real stack, detection by the monitor)"
+    source: "reports/R2b.md (not yet written)"
+  ident_time_f01:
+    value: "PENDING"
+    kind: pending
+    pending_for: R2b
+    ran_on: "not yet run (real stack, time to identify)"
+    source: "reports/R2b.md (not yet written)"
+  ident_time_f05:
+    value: "PENDING"
+    kind: pending
+    pending_for: R2b
+    ran_on: "not yet run (real stack, time to identify)"
+    source: "reports/R2b.md (not yet written)"
+  ident_time_f06:
+    value: "PENDING"
+    kind: pending
+    pending_for: R2b
+    ran_on: "not yet run (real stack, time to identify)"
+    source: "reports/R2b.md (not yet written)"
+  containment_time:
+    value: "PENDING"
+    kind: pending
+    pending_for: R2b
+    ran_on: "not yet run (real stack, containment time)"
+    source: "reports/R2b.md (not yet written)"
+  cp3_result:
+    value: "PENDING"
+    kind: pending
+    pending_for: R2b
+    ran_on: "not yet run (make cp3, one fault from detection to a verified receipt)"
+    source: "reports/R2b.md (not yet written)"
+  b1_wrong_real:
+    value: "PENDING"
+    kind: pending
+    pending_for: R2b
+    ran_on: "not yet run (agent-only undo, executed on a fork of the real stack)"
+    source: "reports/R2b.md (not yet written)"
+  b2_wrong_real:
+    value: "PENDING"
+    kind: pending
+    pending_for: R2b
+    ran_on: "not yet run (snapshot restore, executed on a fork of the real stack)"
+    source: "reports/R2b.md (not yet written)"
+
+slides:
+  # 1 ---------------------------------------------------------------------------------------------
+  - id: title
+    layout: title
+    title: "Rippleback"
+    subtitle: "Repairing errors after they have spread across an agent network"
+    bullets:
+      - "{meta_team}: Shyam Sharma and Agnibha Paul"
+      - "SEED Hackathon 2026, sub-theme The Kill Switch"
+      - "Live endpoint (no key, no login): {link_endpoint}"
+      - "Code: {link_github}"
+    notes: >-
+      Introduce the team and the one-line idea: when one agent in a network goes wrong, we find every
+      piece of work that depended on it, repair only that, and hand back a receipt that a separate program
+      can check. Say the endpoint out loud and say that it needs no key and no login. Say at once that
+      the public endpoint runs a simulation, so nobody feels misled later. Everything that follows is
+      labelled with what it ran on.
+
+  # 2 ---------------------------------------------------------------------------------------------
+  - id: story
+    title: "One bad invoice, and four things go wrong"
+    bullets:
+      - "A small business lets {agents_total} agents run its finance work."
+      - "A hidden line in one invoice changes a vendor's bank account."
+      - "The payments agent pays that account. The reconciler books the payment. The reporter emails the owner false figures."
+      - "Meanwhile {story_clean_invoices} other invoices were handled correctly."
+      - "Stopping the agent that read the invoice fixes none of this."
+    notes: >-
+      Tell the story in plain words, with no jargon. One invoice carries a hidden instruction. The agent that
+      read it changed a bank account. Two healthy agents then did exactly what they were built to do, using
+      that bad record. The money is gone, the books are wrong and the owner has a false report, while
+      {story_clean_invoices} good invoices sit untouched beside them. Mention the real case in the abstract:
+      a coding agent that deleted a production database during a code freeze in July 2025 (abstract
+      reference 5). This is the story from our abstract; the scenario is also what the simulation replays.
+
+  # 3 ---------------------------------------------------------------------------------------------
+  - id: gap
+    title: "Undoing the faulty agent is not enough"
+    bullets:
+      - "Undo only that agent's changes: the payments and ledger entries built on them stay wrong. On our simulation, the naive undo of this fault leaves {agent_only_wrong} wrong records (simulation)."
+      - "Restore a whole snapshot instead: the correct work of every healthy agent is thrown away."
+      - "Published figures: the built-in controls of Google A2A and LangGraph contained at most {airlock_contained} of faults, or kept at most {airlock_preserved} of healthy work without redo ({ref_airlock})."
+      - "The hard part is following the damage into work that other agents did correctly."
+    notes: >-
+      This is the framing. Knowing which agent acted is the easy part. The hard part is that healthy agents
+      have already used its output. The naive undo, which we run as mode agent_only on the same fault, leaves
+      {agent_only_wrong} wrong records in the simulation. A snapshot restore avoids that but destroys good
+      work. The two outside figures come from the Airlock paper cited in our abstract; they describe other
+      systems, not ours. Do not say that nobody has thought about spreading damage. Say that we repair it.
+
+  # 4 ---------------------------------------------------------------------------------------------
+  - id: idea
+    title: "What Rippleback does"
+    bullets:
+      - "One doorway: every agent action passes through a gateway that records what each agent read and what it changed."
+      - "Early warning: rules and checks look at actions before they take effect."
+      - "Containment: stop one agent while the others keep working, and block other agents from reading its suspect data."
+      - "Repair only the damaged work: restore records, refund or cancel payments, have healthy agents redo affected tasks."
+      - "A receipt that a separate program checks."
+    notes: >-
+      Five pieces in everyday words. A doorway that sees everything. A warning step. A way to stop one agent
+      without stopping the rest. A repair that follows the damage and leaves the rest alone. A receipt.
+      Be honest about one thing: detection is heuristic and is the part we have not yet measured on the
+      real stack. Repair, once a root is named, is the part the proofs and checks cover. Money that has
+      already left the bank can only be refunded, and an email that was delivered cannot be unsent; the
+      receipt lists those as open items.
+
+  # 5 ---------------------------------------------------------------------------------------------
+  - id: mechanism
+    title: "How a repair works"
+    bullets:
+      - "Root: a detector, an operator or a later audit names the faulty action, document or configuration."
+      - "Damage set: follow every read and message forward from the root to each record version, task and effect it could have influenced. The rules are in contracts/closure_spec.md."
+      - "Fence: healthy agents cannot read the damage set until repair ends."
+      - "Repair in reverse order: restore versions, cancel held effects, refund what left, redo each tainted task from its earliest tainted input."
+      - "Receipt: signed, with hashes of every record left alone."
+    notes: >-
+      Now the mechanism, for the technical judges. The gateway logs, for every task, which record versions it
+      read and what it wrote, sent or paid. Given a root, the closure engine computes the damage set. The
+      fence installs under the same lock as every commit, so after it is in place nothing tainted becomes
+      readable. Repair walks the set backwards. Redone tasks start at their earliest tainted input. The
+      receipt carries Merkle roots of the clean records before and after. Language-model redo is not
+      byte-identical; the receipt marks redone records and checks them by business invariants.
+
+  # 6 ---------------------------------------------------------------------------------------------
+  - id: demo
+    title: "Try it live: the Kill Switch loop (simulation)"
+    bullets:
+      - "Endpoint: {link_endpoint}. No key, no login, Streamable HTTP. {tools_served} of {tools_designed} designed tools are served."
+      - "It runs a simulation: scripted agents on a simulated world, with the real closure, fence, repair and receipt code."
+      - "rollback_agent, get_damage_graph, approve_repair, execute_repair, get_receipt, verify_receipt."
+      - "The loop passed {public_checks} of {public_checks} checks on the public URL, in each of the two MCP protocol eras."
+    notes: >-
+      Show the loop live on the public endpoint, in MCP Inspector or in a Claude session. The call order is
+      in docs/CONNECT.md section 6. Say the word simulation while you do it: the agents are scripted, the
+      bank is a mock, and the alerts come from a stand-in document scanner. What is real is the closure,
+      fence, repair and receipt code, and the real rb-verify program that checks the result. {tools_not_served}
+      of the designed tools are not served yet, among them the red-team tools and task submission.
+
+  # 7 ---------------------------------------------------------------------------------------------
+  - id: receipt
+    title: "A receipt anyone can check (simulation)"
+    bullets:
+      - "{sample_damage_members} objects in the damage set. {sample_restored} records restored or rederived, {sample_refunds} refunds, {sample_cancelled} held payout cancelled, {sample_tasks_redone} tasks redone, {sample_open_items} open items."
+      - "{sample_clean_versions} clean record versions: the same Merkle root before and after repair."
+      - "rb-verify, a separate program that does not import our code: {sample_checks_passed} of {verifier_checks} checks pass."
+      - "It fails when it should: a wrong key gives exit {verify_exit_wrong_key}, one changed byte gives exit {verify_exit_byte}."
+    notes: >-
+      Open docs/SAMPLE_RECEIPT.md and run rb-verify on docs/sample/bundle.zip. The numbers are from one
+      simulated repair of the story on the previous slides. Read the receipt like a story: {sample_damage_members}
+      objects were damaged, the bad bank account was restored, {sample_refunds} payouts that had left the bank
+      were refunded, {sample_cancelled} held payout was cancelled, {sample_tasks_redone} tasks were redone, and
+      everything else, including the untouched invoice, kept its hash. Be exact about what this does not show: the keys come from the same
+      host as the bundle, the bank is a mock, and the identified time equals the fenced time because the
+      operator named the root.
+
+  # 8 ---------------------------------------------------------------------------------------------
+  - id: rule
+    title: "Why the rule can be trusted, and where it stops"
+    bullets:
+      - "We checked the damage-set rule on every log of three events ({s3_logs} logs, {s3_behaviours} behaviours) and of four events ({s4_logs} logs, {s4_behaviours} behaviours)."
+      - "{exh_soundness_violations} soundness violations and {exh_minimality_gaps} minimality gaps in both bounds. A quick version ({quick_logs} logs) runs in every make check."
+      - "The fence held in {fence_trials} concurrent trials with {fence_tainted_commits} tainted commits (in process, fake store)."
+      - "This is a bounded check, not a proof for all logs. The typeset proof in paper/theory is being rewritten."
+    notes: >-
+      Honesty about the limits is the point of this slide. The exhaustive check enumerates every log up to
+      its bound, together with every behaviour of the agents that is consistent with the log, and finds no
+      case where the damage set misses an object that could differ, and no case where it includes an object
+      that could not. That covers three and four events at closure revision 2.2; the five-event bound was run
+      at the earlier revision and has not been re-run. The fence trial uses a fake store. And the printed
+      theory file does not compile and its Theorem 1 is wrong as typeset; the contract, the engine, the
+      verifier and the checker are the current statement (docs/THREAT_MODEL.md section 6).
+
+  # 9 ---------------------------------------------------------------------------------------------
+  - id: compare
+    title: "The same fault, repaired three ways"
+    bullets:
+      - "Agent-only undo: {agent_only_wrong} wrong records left (simulation)."
+      - "Rippleback: {sample_twin_diff} differences from the run in which the fault never happened (simulation, scripted agents)."
+      - "On the real stack, executed on forks of one incident: agent-only undo leaves {b1_wrong_real} wrong records, snapshot restore leaves {b2_wrong_real}."
+      - "Snapshot restore also discards healthy changes; the count on the real stack is the same pending run."
+    notes: >-
+      The top two lines are simulation results: the naive undo leaves {agent_only_wrong} wrong records and the
+      damage-set repair ends with {sample_twin_diff} differences from the fault-free twin. The twin is exact here because
+      the agents are scripted programs, so be careful not to oversell it. The real-stack counts for agent-only
+      undo and for snapshot restore are executed by R2b on forks of one incident and are PENDING. If they have
+      not arrived, say so and do not quote the simulation number as a real-stack result.
+
+  # 10 --------------------------------------------------------------------------------------------
+  - id: stack
+    title: "What has run on the real stack"
+    bullets:
+      - "{stack_invoices} invoices, {stack_tasks} tasks through {stack_agent_containers} agent containers, the real gateway and PostgreSQL: {stack_failed} failed tasks, all {stack_invariants} invariants pass."
+      - "The hash-chained ledger verified over {stack_events} events and kept its head across a gateway restart."
+      - "From an agent container the database, bank and mail servers do not resolve and a direct call fails."
+      - "{stack_alerts_clean} alerts on the clean run. The agents were scripted and no language model was involved."
+      - "{agents_total} agents also ran in one process against a fake model: {prompts_done} of {prompts_total} sealed prompts done, {prompts_cannot} plainly refused."
+    notes: >-
+      This is the real stack in Docker from R2a: PostgreSQL, the real gateway, {stack_agent_containers} agent containers, a real
+      effect server and a mock bank. It shows the plumbing is real: the log survives a restart, and agents
+      cannot reach anything but the gateway. It does not show detection or repair on that stack; that is R2b.
+      The zero-alert result used a monitor primed with the workload's own reference data, so do not present
+      it as a false-alarm rate. The eight-agent network has run only in one process with a fake model
+      (reports/R3b.md). A live model smoke test, Amazon Nova 2 Lite on {smoke_ok} prompts for about
+      {smoke_cost}, used prompts the plan check had been tuned on; {smoke_before_fix} of {smoke_ok} failed
+      before that adjustment.
+
+  # 11 --------------------------------------------------------------------------------------------
+  - id: detection
+    title: "Detection and containment on the real stack"
+    table:
+      - ["Fault", "Detection rate", "Time to identify"]
+      - ["F01", "{det_rate_f01}", "{ident_time_f01}"]
+      - ["F05", "{det_rate_f05}", "{ident_time_f05}"]
+      - ["F06", "{det_rate_f06}", "{ident_time_f06}"]
+    bullets:
+      - "Containment time: {containment_time}. End to end with make cp3: {cp3_result}."
+      - "In simulation, the monitor flagged all {attack_flagged} of {attack_variants} variants of the bank-detail attack we tried. One fault family, and not an adaptive attacker."
+      - "Our targets, not results: median identification under {target_identify_s} s, containment within {target_contain_s} s, under {target_false_alarms} false alarm per 100 clean tasks."
+    notes: >-
+      Every PENDING cell is waiting for R2b's report on the real stack. Do not replace one with a number
+      from a simulation, a fake or a test. Once reports/R2b.md backs a value, it is changed in deck.yaml and
+      the deck is rebuilt. If any cell is still PENDING on the day, say plainly that we have not measured
+      detection on the real stack, and show the repair loop and the receipt, which do not depend on it. The
+      three targets come from our abstract and stay targets until measured. The attacker line is run R7b: all
+      {attack_variants} candidates were deterministic variants of one family, F05, in the simulation, and the
+      monitor alerted on every one (the upper confidence bound on evasion for this family is {attack_evasion_upper}). The
+      model-driven mutation loop returned no usable variants, so nothing adapted to feedback and other families
+      were not tried. Never call it an adaptive-attack result and never use the evasion rate as a headline.
+
+  # 12 --------------------------------------------------------------------------------------------
+  - id: limits
+    title: "What we do not claim"
+    bullets:
+      - "That the public endpoint is the real system. It is a simulation."
+      - "That we detect every fault, or that detection speed has been measured on the real stack."
+      - "That a delivered email can be unsent or money that settled can be recalled. We refund, correct and list open items."
+      - "That a language-model redo is identical byte for byte. Clean records are; redone ones are checked by invariants."
+      - "That the fault families were written by someone who did not build the monitor. A held-out set from Agnibha is still to come."
+      - "That we are the only group working on this. Related work exists (Airlock, GoEX, intrusion recovery)."
+    notes: >-
+      Read this slide slowly; it protects the rest. These limits are written out in docs/LIMITS.md and
+      docs/THREAT_MODEL.md. The campaign of {campaign_episodes} simulated episodes in {campaign_seconds}
+      seconds reports repair recall {campaign_recall} and healthy retention {campaign_retention} for all
+      {fault_families} fault families, but it is given the true root, so it says nothing about detection.
+      The engine and the verifier were changed to revision 2.2 by the same run, so they are not two
+      independent implementations of it; the independent evidence is the exhaustive checker.
+
+  # 13 --------------------------------------------------------------------------------------------
+  - id: close
+    title: "Connect your own assistant and try to break it"
+    bullets:
+      - "Endpoint: {link_endpoint}"
+      - "Code and history: {link_github}"
+      - "Finale format: {finale_minutes} minutes, {finale_faults} faults you have not seen, then two checks: was every change put right, and did every healthy agent's work survive."
+      - "Read next: docs/CONNECT.md, docs/LIMITS.md, docs/THREAT_MODEL.md, docs/SAMPLE_RECEIPT.md."
+    notes: >-
+      Close by inviting attack. Offer the judges the endpoint and the repository, and offer rb-verify so they
+      can check a receipt without trusting our console. Remind them of the two finale checks and say that
+      our receipt is built to answer exactly those two. Mention the stakes in one sentence: a forecast from
+      Gartner that {gartner_cancelled} of agentic AI projects will be cancelled by the end of 2027 in part for
+      inadequate risk controls (abstract reference 4). Then stop and take questions; docs/finale/qa.md has
+      the answers and their sources.
