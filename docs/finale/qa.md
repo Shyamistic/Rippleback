@@ -127,9 +127,9 @@ code on a simulated world with scripted agents.
 
 ### 19. Can you protect an unmodified open-source app by changing only its MCP endpoint?
 
-**Answer.** Not yet, because the gateway refuses calls that carry no task token, and an unmodified app cannot obtain one [1]. An implicit-task mode (for example one task per MCP session) is run R7a's job, and only its work in progress has reached main, with no example app and no report [2]. Until R7a reports, we make no claim about third-party apps [3].
+**Answer.** Not yet, because the gateway refuses calls that carry no task token, and an unmodified app cannot obtain one [1]. R7a's implicit-task mode, an example external app and A2A mediation are now on main and described in docs/EXTERNAL_APP.md, but R7a has written no report [2]. Until R7a reports, we make no claim about third-party apps [3].
 
-**Sources.** [1] reports/AUDIT-A-build-and-demo.md, R7; docs/LIMITS.md limit 29. [2] BUILD_RULES_S2.md, ownership table. [3] reports/R7a.md (not yet written).
+**Sources.** [1] reports/AUDIT-A-build-and-demo.md, R7; docs/LIMITS.md limit 29. [2] docs/EXTERNAL_APP.md; BUILD_RULES_S2.md, ownership table. [3] reports/R7a.md (not yet written).
 
 ### 20. Has a language model been tested in the system?
 
