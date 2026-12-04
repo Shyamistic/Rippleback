@@ -176,7 +176,7 @@ that warning fails the run.
 | 2 | The receipt signature verifies under `pubkey.ed25519.b64` and the key given on the command line, over the JCS encoding of the receipt without `signature`. | `receipt.json`, `pubkey.ed25519.b64`, `--pubkey` | `E_SIGNATURE_INVALID`, `E_PUBKEY_MISMATCH` |
 | 3 | Recomputing the closure from `receipt.roots` over the events in `log_range` whose epoch is below `receipt.repair_epoch`, with the version table of `state/versions.jsonl`, using `contracts/closure_spec.md` revision 2, gives exactly `receipt.damage_set.members` — the same references, the same rule and edge attribution, the same `fault_only` flags, and the same `damage_set_hash`; and `receipt.soundness` agrees with the roots and the log (section 7.4). | `events.jsonl`, `state/versions.jsonl`, `receipt.roots`, `receipt.soundness` | `E_DAMAGE_SET_MISMATCH` (report `missing` and `extra` reference lists), `E_ROOT_UNRESOLVED`, `E_SOUNDNESS_MISMATCH` |
 | 4 | The `clean_before` and `clean_after` leaf sets are identical and both recompute to `receipt.clean_set_merkle.root_before` and `root_after`; no clean leaf's version or record key belongs to the damage set, and no clean leaf is of a repair-created key (section 4). | `state/clean_*.jsonl`, `state/versions.jsonl`, `receipt.clean_set_merkle` | `E_CLEAN_SET_CHANGED`, `E_MERKLE_MISMATCH`, `E_CLEAN_SET_CONTAMINATED` |
-| 5 | Every member of the damage set is accounted for exactly once, the `counts` block agrees with the arrays, every redone task starts at its first tainted input, and every effect's covering point agrees with the log (section 7.1). | `receipt.*`, `events.jsonl` | `E_MEMBER_UNACCOUNTED`, `E_MEMBER_DOUBLE_CLAIMED`, `E_COUNT_MISMATCH`, `E_REDO_POSITION`, `E_COVERING_MISMATCH` |
+| 5 | Every member of the damage set is accounted for exactly once, the `counts` block agrees with the arrays, every redone task starts at its first tainted input, and every effect's covering point agrees with the log (section 7.1). | `receipt.*`, `events.jsonl` | `E_MEMBER_UNACCOUNTED`, `E_MEMBER_DOUBLE_CLAIMED`, `E_COUNT_MISMATCH`, `E_REDO_POSITION`, `E_COVERING_MISMATCH`, `E_IMPLICIT_TASK` |
 | 6 | Every receipt effect with an `external_ref` appears in the bank statement with the same amount, currency and idempotency key; every compensation has a matching statement entry whose `refund_of` points at the original and whose idempotency key is `rb-comp:<incident_id>:<repair_epoch>:<effect id>`; the statement holds no payout or transfer with an idempotency key that the log never submitted; no two `effect_submit` events share an idempotency key; and every `effect_submit` of a redo task carries `rb-repair:<incident_id>:<repair_epoch>:<original task id>:<k>`, with k = 1, 2, … in the order that redo task submitted them (the redo task and its original are named by the `repair_step` `redo_task` event). | `receipt.effects`, `bank/statement.json`, `events.jsonl` | `E_BANK_MISMATCH`, `E_BANK_EXTRA_ENTRY`, `E_COMPENSATION_MISSING`, `E_IDEMPOTENCY_KEY` |
 | 7 | Every invariant in `state/invariants.json` evaluates to `pass` on the post-repair state built from `state/versions.jsonl` (section 7.2), and agrees with `receipt.invariants`. | `state/*`, `receipt.invariants` | `E_INVARIANT_FAILED`, `E_INVARIANT_DISAGREES` |
 | 8 | Optional. The post-repair state matches the twin under section 7.3: every compared record identical for scripted or deterministic agents; for LLM agents, clean and restored records identical and rederived records within the stated tolerance. Skipped when `--twin` is not given, `twin/` is absent, or an LLM twin did not replay the clean tasks' recorded responses; reported as `skipped`, never as `pass`. | `twin/`, `state/*`, `receipt.restored_versions`, `receipt.twin` | `E_TWIN_MISMATCH` |
@@ -203,6 +203,7 @@ A member named by two of them is `E_MEMBER_DOUBLE_CLAIMED`; a member named by no
 | `effects_compensated` | entries of `effects` with `action` = `compensated` |
 | `tasks_redone` | entries of `tasks` with `disposition` = `redone` |
 | `tasks_cancelled` | entries of `tasks` with `disposition` = `cancelled` |
+| `tasks_not_redone` | entries of `tasks` with `disposition` = `not_redone`; the field may be absent when that number is 0 |
 | `open_items` | number of `open_items` |
 | `clean_versions_untouched` | `clean_set_merkle.leaf_count` |
 
@@ -213,6 +214,12 @@ Two more rules, both recomputed from `events.jsonl`:
   `seq` of its first event in `log_range`. The log holds a `repair_step` with `step: "redo_task"`,
   `target` the task, `from_seq` equal to `as_of_seq` and `redo_task` equal to the entry's
   `redo_task`. A cancelled task has `as_of_seq: null` and is fault-only.
+- **Implicit tasks** (`E_IMPLICIT_TASK`, `tools.md` section 1.1). A task whose `task_start` in
+  `events.jsonl` has `payload.mode: "implicit"` is never redone and never cancelled by repair: when
+  it is in the damage set, its `tasks` entry has `disposition: "not_redone"`, `redo_task: null`,
+  `as_of_seq: null` and a non-empty `note`, and the log has no `repair_step` with `step:
+  "redo_task"` for it. A `tasks` entry with `disposition: "not_redone"` for any other task, or any
+  other disposition for an implicit task, is `E_IMPLICIT_TASK`.
 - **Covering point** (`E_COVERING_MISMATCH`). An effect's `covered_at` is the first `fence` event
   with `operation` `install` or `extend` whose `members_added` contains the effect, and its
   `covering_latency_seconds` is that event's `ts` minus the `ts` of the effect's `effect_submit`.
@@ -359,6 +366,14 @@ analysis, not this check's.
   there are none);
 - `class` is `unclaimed` exactly when some `unmediated_channels` entry has `observed: true`, and
   `commission` otherwise.
+
+An external application behind an implicit credential has channels the gateway cannot see. For
+every agent that has a `task_start` with `payload.mode: "implicit"` in `events.jsonl`, the
+receipt's `unmediated_channels` must hold two entries with `component` equal to the agent id and
+`observed: true`: channel `external_app.model_calls` (assumption `A1`: the application's own calls
+to a model provider) and channel `external_app.internal_state` (assumption `A2`: state the
+application keeps between its own steps). Their presence makes the class `unclaimed` by the rule
+above. A missing entry is `E_SOUNDNESS_MISMATCH`.
 
 A disagreement is `E_SOUNDNESS_MISMATCH`. The report and the human table state the claim as the
 receipt does: "sound over the commission-fault class" and whether R5 fired, or "no soundness claim"

@@ -5,6 +5,23 @@ what changed and which work items must change code or tests because of it.
 
 ---
 
+## tools.md section 1.1, events, receipt, bundle: implicit tasks for an unmodified external app, R7a, 4 Dec 2026
+Decision D00-63 (owner: Shyam). `tools.md` section 1.1 defines an implicit credential (token claim
+`mode: "implicit"`, issued by the control plane, sent as a bearer header, never in the URL) and one
+task per session: the gateway starts it at the first `tools/list` or `tools/call` and ends it when
+the token expires, after 120 s idle (`RB_IMPLICIT_IDLE_SECONDS`) or at shutdown. `events.schema.json`:
+`task_start.mode` (`"implicit"`, absent otherwise); `tools/list` is logged as a `tool_call` and
+`tool_result` pair. `receipt.schema.json`: task `disposition` gains `not_redone` (with an optional
+`note`), `counts.tasks_not_redone` is optional. `bundle.md` section 7.1 adds `E_IMPLICIT_TASK` (an
+implicit task in the damage set is `not_redone`, no other task is) and section 7.4 requires the
+channels `external_app.model_calls` (A1) and `external_app.internal_state` (A2), observed, for every
+agent with an implicit task, which makes the soundness class `unclaimed`.
+Who acts: the gateway (done in R7a: `gateway/implicit.py`, hooks in `core.py`, `tokens.py`,
+`mcp_server.py`, `control_api.py`, `agent_api.py`); the repair planner and the receipt builder
+(done in R7a: `repair/planner.py`, `receipt/builder.py`); `rb-verify` (done in R7a, from this text
+only). Another gateway or verifier implementation must do the same. No existing receipt changes: an
+explicit-task bundle has no implicit task, so none of the new rules applies.
+---
 ## tools.md addendum: a held queue item is not handed out, R2s, 1 Dec 2026
 
 Decision D00-60 (owner: Shyam). `tools.md` section 4.7 gains a paragraph and section 3 notes that the

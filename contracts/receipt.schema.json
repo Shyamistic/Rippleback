@@ -251,14 +251,18 @@
       }
     },
     "tasks": {
-      "description": "Check 5, tasks. Every task in the damage set appears here. disposition redone means the task was redone from its first tainted input with a fresh context and as-of reads (strategy.md); cancelled means a tainted spawn produced it (fault_only in the damage set).",
+      "description": "Check 5, tasks. Every task in the damage set appears here. disposition redone means the task was redone from its first tainted input with a fresh context and as-of reads (strategy.md); cancelled means a tainted spawn produced it (fault_only in the damage set). not_redone is the disposition of every implicit task (task_start mode implicit): its tainted records and effects are restored or compensated, but the task is not re-run and its owner must re-run it (bundle.md section 7.1).",
       "type": "array",
       "items": {
         "type": "object",
         "properties": {
           "ref": { "$ref": "#/$defs/task_ref" },
           "role": { "type": "string" },
-          "disposition": { "enum": ["redone", "cancelled", "open_item"] },
+          "disposition": { "enum": ["redone", "cancelled", "open_item", "not_redone"] },
+          "note": {
+            "description": "For not_redone: the owner must re-run the task, because Rippleback cannot re-run an external application's logic (tools.md section 1.1).",
+            "type": "string"
+          },
           "redo_task": { "oneOf": [{ "$ref": "#/$defs/task_ref" }, { "type": "null" }] },
           "config_version": { "type": "string" },
           "model_id": { "oneOf": [{ "type": "string" }, { "type": "null" }] },
@@ -341,6 +345,11 @@
         "effects_compensated": { "type": "integer", "minimum": 0 },
         "tasks_redone": { "type": "integer", "minimum": 0 },
         "tasks_cancelled": { "type": "integer", "minimum": 0 },
+        "tasks_not_redone": {
+          "description": "Optional; absent means 0. When present it equals the entries of tasks with disposition not_redone.",
+          "type": "integer",
+          "minimum": 0
+        },
         "open_items": { "type": "integer", "minimum": 0 },
         "clean_versions_untouched": { "type": "integer", "minimum": 0 }
       },

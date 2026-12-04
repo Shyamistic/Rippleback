@@ -202,7 +202,11 @@
           "oneOf": [{ "$ref": "#/$defs/message_ref" }, { "type": "null" }]
         },
         "redo_of": { "oneOf": [{ "$ref": "#/$defs/task_ref" }, { "type": "null" }] },
-        "spec_hash": { "$ref": "#/$defs/sha256_hex" }
+        "spec_hash": { "$ref": "#/$defs/sha256_hex" },
+        "mode": {
+          "description": "Absent for an explicit task. implicit: the gateway opened this task for an external client that holds only an agent credential, one task per session (tools.md section 1.1). Repair does not redo such a task (bundle.md section 7.1).",
+          "const": "implicit"
+        }
       },
       "required": ["task", "role", "config_version", "context_id"],
       "additionalProperties": false

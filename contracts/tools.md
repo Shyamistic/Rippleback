@@ -28,6 +28,36 @@ SHA-256. Object references use the `obj_ref` grammar in `events.schema.json` (`v
 - Tokens are never forwarded upstream. The gateway authenticates to tool servers with its own
   credentials.
 
+### 1.1 Implicit tasks (an unmodified external client)
+
+A client that cannot call the task endpoints, such as a third-party agent application whose only
+setting is its MCP server, uses an **implicit credential**: an agent token issued by the control
+plane with the claim `mode: "implicit"` (control API `POST /tokens` with `implicit: true`; it is
+never task-scoped, and the agent endpoint never issues one). The client sends it as
+`Authorization: Bearer <token>` to `/agents/<agent_id>/mcp`. A token in the URL is never read. The
+same checks as for any token apply (signature, `aud`, expiry of at most 15 minutes, declared agent,
+suspension), so a client without a valid credential is refused and logged as in section 1.
+
+- **Start.** One session is one credential, identified by the token's `jti`. The first `tools/list`
+  or `tools/call` of a session makes the gateway open a task, exactly as the task endpoint does
+  (the policy hook's `start` runs under the commit lock, so a fence or a quarantine can refuse it
+  with the usual code), as the credential's agent and role, in epoch 0. Its `task_start` payload
+  has `mode: "implicit"`; no explicit task has that field.
+- **Calls.** Every `tools/call` of the session goes through the one call path of section 8, so
+  capture, the policy chain (including the monitor) and the events are the same as for an explicit
+  task. A `tools/list` is logged as a `tool_call` and a `tool_result` whose `tool` is `tools/list`
+  (`read_only: true`, `decision: "allow"`, `derived_from: []`), under the session's task.
+- **End.** The gateway appends `task_end` (status `ok`, a `detail` saying why) when the token
+  expires, when no request of the session arrived for `RB_IMPLICIT_IDLE_SECONDS` (default 120), or
+  when the gateway shuts down. A later request with the same token opens a new task. An agent
+  endpoint that receives `POST /agents/<id>/tasks` with an implicit credential answers 403.
+- **What Rippleback cannot see.** The application's own model calls and its internal state are not
+  mediated. The receipt lists them (`bundle.md` section 7.4) and does not claim soundness.
+- **Repair.** Rippleback cannot re-run an external application's logic, so repair never redoes an
+  implicit task (`bundle.md` section 7.1). It restores or tombstones the task's tainted records,
+  cancels or compensates its tainted effects, and reports the task as `not_redone`: the owner must
+  re-run it.
+
 ## 2. Request and response envelope
 
 Every tool result the gateway returns to an agent is the tool's own payload with Rippleback
