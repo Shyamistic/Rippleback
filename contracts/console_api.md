@@ -244,3 +244,54 @@ rb verify inc_0007
 Each command calls the matching REST resource. `rb verify` fetches the receipt and prints its
 ledger head; cryptographic verification remains the separate `rb-verify` command described in
 `contracts/bundle.md`.
+
+## 5. The live console API (v1, `rippleback/console_api`, decision D00-61)
+
+`python -m rippleback.console_api` serves sections 2 and 3 from a live backend, with and without the
+`/api` prefix, and the built console on the same port. `RB_CONSOLE_BACKEND` chooses the backend:
+`gateway` reads the real stack's control API (`RB_CONSOLE_CONTROL_URL`, bearer `RB_CONTROL_TOKEN`,
+which never reaches the browser); `simulation` runs the host of `rippleback.repair.host` in the same
+process, raises a stand-in alert, and is the fallback. `GET /health` says which one answers
+(`backend`, and a `note` that says "SIMULATION" when it is one).
+
+The service has operator controls, so it listens on loopback only (`RB_CONSOLE_HOST`; the demo
+container sets `RB_CONSOLE_ALLOW_ALL_INTERFACES=1` and publishes on `127.0.0.1`) and it is not part of
+the public endpoint. POST bodies must be `application/json`, and the service sends no CORS header.
+
+Changes to the v0 resources:
+
+- `status` is one of `open` (alert, nothing fenced), `contained`, `awaiting_approval`, `approved`,
+  `repairing`, `repaired`, `verified`. A summary adds `alert` (`seq`, `ts`, `summary`, and for the
+  simulation `detector`, `detail`, `root_candidates`), `approval`, `job`, `agent_id`,
+  `pending_approval`, `counts_source` (`plan` before the repair, `receipt` after) and `backend`.
+  `stopwatch` is `null` until the repair has finished, because it comes from the receipt.
+- `GET /preview` also carries `steps` (the planner's), `damage_set_hash` and `pending_approval`; its
+  counts come from the plan until a receipt exists.
+- `POST /approve` binds to the plan's `damage_set_hash`; `approved_at` and `approval_event` are those of
+  the `approval` event the control API appended. The browser never supplies a time.
+- Stream events from the simulation are sealed events with a `summary`; from the real gateway they are
+  action-log items (`seq`, `ts`, `agent_id`, `task_id`, `kind`, `summary`) without `payload` or chain
+  fields. `GET /stream` also sends `{"type": "state", "incident_id", "revision"}` whenever a job, an
+  approval, a verification or the comparison changes; the client then reads the REST views again.
+- `GET /baselines/{incident_id}` returns `state` (`waiting`, `running`, `done`, `error`, `unavailable`)
+  and, when `done`, one entry per executed strategy: `id` (`rippleback`, `agent-only-undo`,
+  `snapshot-restore`), `strategy` (`rippleback`, `B1`, `B2`), `executed`, `steps_applied`,
+  `ledger_events_appended`, `wrong_records` and `healthy_records_lost` (record keys, not `obj_ref`s,
+  because a wrong state can be an absent record), their counts, `damage_total`, `healthy_total`,
+  `damage_recall`, `healthy_retention`, `ran_on` and `note`. The simulation executes each strategy on
+  its own fresh World that replays the same scenario and compares the records it leaves with the
+  fault-free twin. It starts when the repair finishes. The real stack cannot fork its ledger, so there
+  the state is `unavailable`. `wrong_refs` and `healthy_refs_lost` of v0 are not filled.
+
+New resources (errors as in section 1, plus 501 `NO_VERIFIER` and 502 for a control API failure):
+
+| Method and path | Body | Answer |
+|---|---|---|
+| `GET /health` | | `{backend, note, gateway_id, status, ledger, comparison_available, revision}` |
+| `GET /containment` | | `{backend, agents: [{agent_id, state, fenced_by}], containment}` from the control API |
+| `GET /events?since_seq&limit` | | `{events: [...]}` (at most 100) |
+| `POST /agents/{id}/quarantine` | `{reason?}` | the control API's answer; `POST /agents/{id}/release` is refused with 409 while a fence covers the agent |
+| `POST /contain` | `{incident_id, agent_id?}` | 202-style `{incident_id, agent_id, job_id, status}`: the control API's rollback of the agent the incident's roots name, which installs the fence and plans the repair up to the steps that need approval |
+| `POST /execute` | `{incident_id}` | `{incident_id, job_id, status}`; the repair finishes the gated steps once approved |
+| `POST /verify` | `{incident_id}` | runs `rb-verify` on the exported bundle: `{verdict, checks: [{id, name, result, detail}], verified_at}` where `verified_at` is the receipt's `stopwatch.verified`; 409 `NOT_REPAIRED` before the repair finishes |
+| `GET /verify?incident_id` | | the last passing result, or `{verdict: null}` |

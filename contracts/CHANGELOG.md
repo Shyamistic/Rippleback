@@ -22,6 +22,20 @@ Who acts: the gateway (done in R7a: `gateway/implicit.py`, hooks in `core.py`, `
 only). Another gateway or verifier implementation must do the same. No existing receipt changes: an
 explicit-task bundle has no implicit task, so none of the new rules applies.
 ---
+## console_api.md section 5: the live console API, R6, 3 Dec 2026
+
+Decision D00-61 (owner: Agnibha). The console API is served by `rippleback/console_api` from the real
+stack's control API or the simulation host. Incident `status` gains `open`, `contained`, `repairing`,
+`repaired`; `stopwatch` may be null; `/baselines/{id}` returns executed B1 and B2 results with record keys;
+new resources `/health`, `/containment`, `/events`, `/contain`, `/execute`, `/verify`, agent
+`quarantine` and `release`; the stream sends `state` messages and, from the real gateway, events
+without payload. Who acts: R2b and R5b, to serve `/control/v1/incidents`, `.../graph`, `.../receipt`,
+`.../bundle` and `POST /agents/{id}/rollback` on the real gateway with the shapes of
+`rippleback/repair/host.py`, so that `RB_CONSOLE_BACKEND=gateway` works; the ops server's
+`RB_CONSOLE_API_URL` may point at this service for its read routes only.
+
+---
+
 ## tools.md addendum: a held queue item is not handed out, R2s, 1 Dec 2026
 
 Decision D00-60 (owner: Shyam). `tools.md` section 4.7 gains a paragraph and section 3 notes that the

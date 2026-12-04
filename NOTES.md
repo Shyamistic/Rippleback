@@ -1184,3 +1184,24 @@ ot_redone and require the two external_app.* unmediated channels (E_IMPLICIT_TAS
 **Built.** `docs/finale/`: `deck.yaml` (one source for every number, each with a source and what it ran on), `build_deck.py` (python-pptx, 13 slides, speaker notes on each), `video_script.md`, `qa.md`, `finale_runbook.md`, `rehearsal_checklist.md`, `mentor_call.md`; `tests/finale/test_deck.py`; python-pptx and pyyaml in the dev extras.
 **Verified.** `python docs\finale\build_deck.py` writes `deck.pptx`; `pytest tests\finale` passes; `.\make.ps1 check` passes. No cloud, no Docker.
 **Known limits.** PENDING until a report backs them: detection rate and time to identify (F01, F05, F06) and containment time (R2b), the public endpoint on the real stack (R5b), baselines and stop probes (R4). The `make cp3` figures are marked PENDING MERGE until `reports/R2b.md` exists. `uv.lock` does not list python-pptx; CI installs with pip.
+## R6 - console v1 and the live console API (W21)
+
+- **Service.** `rippleback/console_api` serves `contracts/console_api.md` (section 5 is new, D00-61) from
+  `RB_CONSOLE_BACKEND=simulation` (the host of `repair/host.py` in the same process, plus a stand-in alert
+  that opens incident `rollback-vendor-master`) or `gateway` (the control API over HTTP, bearer
+  `RB_CONTROL_TOKEN`). Times come from ledger events and receipt points; `approved_at` is the `approval`
+  event's `ts`, checked in `tests/console_api`. It listens on loopback only (config refuses otherwise).
+- **Comparison.** `console_api/compare.py` executes Rippleback, B1 (`AgentOnlyUndo`) and B2
+  (`SnapshotRestore`) each on a fresh simulation World that replays the scenario, then scores the records
+  against the fault-free twin. It starts when the repair job is done and takes about 3 s. B2 restores
+  every write since the onset and reruns nothing (`baselines.strategies.B2` has no rerun; rerunning the
+  fault agent's task would repeat the fault). It imports `_View`, `_Recorder` and `_apply` from
+  `repair/service.py`: if R2b renames them, `compare._run_b2` follows. Payouts at the bank are not part of
+  the count; records are.
+- **Real stack.** The gateway backend reads `/control/v1/incidents`, `.../graph`, `.../preview`,
+  `.../receipt`, `.../bundle`, `/jobs/{id}`, `/events` and does `POST /agents/{id}/rollback`; the tests run
+  it against the simulation host's routes only. It has not run on the real stack: R2b has not merged and the
+  gateway does not serve the incident routes yet. The comparison is `unavailable` there (no ledger fork).
+- **Console.** `views.ts` holds the v1 views; `app.ts` keeps the v0 ids and test ids. `websockets` is a new
+  dependency (uvicorn has no WebSocket library without it); `uv.lock` gains it. `console/scripts/screens.mjs`
+  drives headless Edge through the loop for `docs/finale/screens/`.
