@@ -1,0 +1,2 @@
+# Installed into examples/external_app/.venv, never into the Rippleback environment.
+strands-agents==1.69.0

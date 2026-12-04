@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "finance": {
+      "url": "${RB_MCP_URL}",
+      "headers": { "Authorization": "Bearer ${RB_AGENT_TOKEN}" }
+    }
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "mcpServers": {
+    "finance": {
+      "url": "${RB_MCP_URL}"
+    }
+  }
+}
