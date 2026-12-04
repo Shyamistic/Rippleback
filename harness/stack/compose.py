@@ -283,6 +283,7 @@ class Worker:
                 return message
             asked = message["dispatch"]
             self._send({"dispatched": dispatch(asked["role"], asked["step_key"])})
+
     def redo(self, wait: float = 90.0, linger: float = 4.0) -> dict[str, Any]:
         """Serve the redo tasks the repair service queues for this agent (blocks until idle)."""
         self._send({"op": "redo", "wait": wait, "linger": linger})

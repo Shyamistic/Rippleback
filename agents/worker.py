@@ -36,7 +36,8 @@ from .network.tasks import AgentTasks
 from .orchestrator import Dispatched, OrchestratorAgent
 
 # The runner re-exports the agents; importing an agent module first is a circular import.
-from .runtime.runner import ReconcilerReporterAgent
+from .runtime.gateway_tasks import TaskRuntime
+from .runtime.runner import ReconcilerReporterAgent, ScriptedAgent
 
 # The four-agent slice (harness.stack.local runs these in order, one task each per invoice).
 AGENTS: dict[str, type[Any]] = {
@@ -100,6 +101,8 @@ async def run() -> int:
         if request.get("op") == "stop":
             break
         if request.get("op") == "redo":
+            token = await renewing(agent_id, role)
+            runtime = TaskRuntime(os.environ["RB_GATEWAY_URL"], agent_id, role, token)
             _say(await redo(runtime, role, request))
             continue
         try:
@@ -141,7 +144,7 @@ async def redo(runtime: TaskRuntime, role: str, request: dict[str, Any]) -> dict
         if grant is None:
             await asyncio.sleep(0.2)
             continue
-        agent: ScriptedAgent = AGENTS[role]()
+        agent: ScriptedAgent = ROLE_AGENTS[role]()
         running.append(asyncio.create_task(runtime.run_granted(agent, grant)))
         deadline = time.monotonic() + linger  # idle for `linger` after the latest redo task
     for task in running:

@@ -167,7 +167,8 @@ def build_from_settings(settings: GatewaySettings) -> Gateway:
         hooks.append(reporter)
     policy = hooks[0] if len(hooks) == 1 else PolicyChain(hooks) if hooks else None
     gateway = build_gateway(settings, ledger=ledger, policy=policy)
-    gateway.agent_api.honeypot_key = settings.honeypot_key    if settings.pg_dsn:
+    gateway.agent_api.honeypot_key = settings.honeypot_key
+    if settings.pg_dsn:
         core = gateway.core
         core.containment.fences.set_version_table(version_table(settings.pg_dsn))
         # What the ledger and the database keep survives a restart: the fences are rebuilt from
