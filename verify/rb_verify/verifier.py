@@ -42,7 +42,9 @@ def verify_bundle(
         if witness is not None
         else _json_lines_optional(bundle, "witness/checkpoints.jsonl")
     )
-    chain_result, chain_view = check_chain(bundle, receipt, checkpoints, witness_pubkey)
+    chain_result, chain_view = check_chain(
+        bundle, receipt, checkpoints, witness_pubkey, from_host=witness is not None
+    )
     if checkpoints and witness_pubkey is None:
         warnings.append("witness key not pinned")
 

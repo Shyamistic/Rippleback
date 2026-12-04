@@ -398,6 +398,12 @@ rb-verify BUNDLE.zip --pubkey KEY [--witness URL] [--witness-pubkey KEY]
   must not trust the key inside the bundle, it must compare the two.
 - `--witness URL` fetches checkpoints from the witness host instead of trusting
   `witness/checkpoints.jsonl`. Without it, the bundled checkpoints are used and the report says so.
+  The URL answers with JSON lines, one section 6 object per line. A host serves every checkpoint it
+  has signed, so `rb-verify` keeps those whose `gateway_id` is the bundle's and whose `seq` lies in
+  the bundle's `log_range`, and ignores the rest. Check 1 then fails with `E_WITNESS_MISMATCH` when
+  none are left, or when the host lacks a checkpoint that `receipt.witness_checkpoints` cites. A
+  host that answers with nothing is a failure, not a downgrade to the bundled file. A host that
+  cannot be reached is exit code `2`.
 - `--witness-pubkey` takes the witness's base64 raw Ed25519 key, or a path to a file containing one,
   pinned out of band (section 6). Without it, checkpoint signatures are not verified and the report
   warns.

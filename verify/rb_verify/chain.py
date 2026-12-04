@@ -26,6 +26,8 @@ def check_chain(
     receipt: JsonObject,
     checkpoints: list[JsonObject],
     witness_pubkey: str | None = None,
+    *,
+    from_host: bool = False,
 ) -> tuple[CheckResult, ChainView]:
     """Validate event order, payload hashes, chain hashes and witness observations."""
     try:
@@ -42,6 +44,8 @@ def check_chain(
     if from_seq is None or to_seq is None or from_seq > to_seq:
         return _failure("E_SEQ_GAP", "receipt log range is invalid"), ChainView([], {})
 
+    if from_host:
+        checkpoints = _host_checkpoints(bundle, checkpoints, from_seq, to_seq)
     expected = list(range(from_seq, to_seq + 1))
     observed: list[int] = []
     for event in events:
@@ -134,7 +138,7 @@ def check_chain(
     if forward_error is not None:
         return _failure("E_FORWARD_REF", forward_error), ChainView(events, hashes)
     witness_error = _witness_error(
-        bundle, receipt, checkpoints, hashes, from_seq, to_seq, witness_pubkey
+        bundle, receipt, checkpoints, hashes, from_seq, to_seq, witness_pubkey, from_host=from_host
     )
     if witness_error is not None:
         witness_code = (
@@ -199,14 +203,20 @@ def _witness_error(
     from_seq: int,
     to_seq: int,
     witness_pubkey: str | None = None,
+    *,
+    from_host: bool = False,
 ) -> str | None:
+    if from_host and not checkpoints:
+        return "the witness holds no checkpoint for this gateway inside the exported chain"
     receipt_checkpoints = receipt.get("witness_checkpoints")
     if isinstance(receipt_checkpoints, list) and checkpoints:
         receipt_ids = {
             item.get("checkpoint_id") for item in receipt_checkpoints if isinstance(item, dict)
         }
         witness_ids = {item.get("checkpoint_id") for item in checkpoints}
-        if receipt_ids != witness_ids:
+        if from_host and not receipt_ids <= witness_ids:
+            return "the witness does not hold every checkpoint the receipt cites"
+        if not from_host and receipt_ids != witness_ids:
             return "witness checkpoint ids differ from the receipt"
     gateway_id = bundle.metadata.get("gateway_id")
     for checkpoint in checkpoints:
@@ -236,6 +246,26 @@ def _witness_error(
             except (ValueError, TypeError, InvalidSignature, UnicodeError):
                 return f"witness signature invalid at seq {seq}"
     return None
+
+
+def _host_checkpoints(
+    bundle: Bundle, checkpoints: list[JsonObject], from_seq: int, to_seq: int
+) -> list[JsonObject]:
+    """Keep what a live witness host holds for this gateway inside the exported range.
+
+    A host serves every checkpoint it has signed, including those after the bundle's head and
+    those of other gateways; neither can be compared with this bundle's chain."""
+    gateway_id = bundle.metadata.get("gateway_id")
+    kept: list[JsonObject] = []
+    for checkpoint in checkpoints:
+        seq = _integer(checkpoint.get("seq"))
+        if (
+            checkpoint.get("gateway_id") == gateway_id
+            and seq is not None
+            and from_seq <= seq <= to_seq
+        ):
+            kept.append(checkpoint)
+    return kept
 
 
 def _read_witness_key(argument: str) -> bytes:

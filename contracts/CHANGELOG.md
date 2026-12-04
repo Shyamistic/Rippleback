@@ -11,6 +11,13 @@ Decision D00-65 (owner: Shyam). A task that read a tainted version written by an
 ## tools.md section 1.2: A2A mediation, R7a, 4 Dec 2026
 Decision D00-64 (owner: Shyam). 	ools.md section 1.2 adds the agent endpoint routes `POST /agents/<sender>/a2a/<peer>` (an A2A 0.3 JSON-RPC `message/send` by the sender to the peer) and `GET /agents/<sender>/a2a/<peer>/card` (the peer's agent card with the gateway's URL). The request is mapped onto one `msg.send` call by the sender's identity through the one call path, so its events and the closure are those of a `msg.send` tool call. No schema changes. Who acts: the gateway (done in R7a: `rippleback/a2a`, a route in `agent_api.py`). Unsupported methods and part kinds answer a JSON-RPC error.
 ---
+## bundle.md section 8: what `--witness URL` keeps and when it fails, R4, 4 Dec 2026
+Decision D00-66 (owner: Shyam). The checkpoints a live witness host serves are filtered to the
+bundle's gateway and `log_range`; an empty result, or a host that lacks a checkpoint the receipt
+cites, fails check 1 with `E_WITNESS_MISMATCH`. Before this, a host answering with nothing turned
+check 1 into "no witness checkpoints" with a warning, and a host that had signed past the bundle's
+head failed an honest bundle. Act: `verify/` (done in R4); `rippleback/witness/` serves the format.
+---
 ## tools.md section 1.1, events, receipt, bundle: implicit tasks for an unmodified external app, R7a, 4 Dec 2026
 Decision D00-63 (owner: Shyam). `tools.md` section 1.1 defines an implicit credential (token claim
 `mode: "implicit"`, issued by the control plane, sent as a bearer header, never in the URL) and one
