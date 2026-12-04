@@ -1,0 +1,393 @@
+/* Console v1: the live views (alert, timeline, containment, repair, verifier, comparison). */
+
+.backend-note {
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-left: 6px solid var(--amber);
+  border-radius: 8px;
+  background: var(--amber-soft);
+  color: var(--ink);
+  font-size: 0.92rem;
+}
+
+.backend-gateway {
+  border-left-color: var(--green);
+  background: var(--green-soft);
+}
+
+.phases {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0 0 20px;
+  padding: 0;
+  list-style: none;
+}
+
+.phase {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px 8px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.phase-dot {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #e1e8ed;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.phase-done {
+  color: var(--green);
+}
+
+.phase-done .phase-dot {
+  background: var(--green);
+  color: #fff;
+}
+
+.phase-current {
+  border-color: var(--blue);
+  background: var(--blue-soft);
+  color: var(--navy);
+}
+
+.phase-current .phase-dot {
+  background: var(--blue);
+  color: #fff;
+}
+
+.status-open {
+  background: var(--red-soft);
+  color: var(--red);
+}
+
+.status-contained,
+.status-repairing {
+  background: var(--amber-soft);
+  color: var(--amber);
+}
+
+.status-repaired {
+  background: var(--green-soft);
+  color: var(--green);
+}
+
+.status-agent-running,
+.status-check-pass,
+.status-executed {
+  background: var(--green-soft);
+  color: var(--green);
+}
+
+.status-agent-quarantined,
+.status-agent-frozen,
+.status-check-fail {
+  background: var(--red-soft);
+  color: var(--red);
+}
+
+.timeline,
+.checks,
+.repair-steps,
+.agent-list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.timeline-row {
+  display: grid;
+  grid-template-columns: 18px 1fr;
+  gap: 12px;
+}
+
+.timeline-dot {
+  width: 14px;
+  height: 14px;
+  margin-top: 4px;
+  border-radius: 50%;
+  background: var(--blue);
+}
+
+.tone-alert .timeline-dot {
+  background: var(--red);
+}
+
+.tone-approve .timeline-dot {
+  background: var(--amber);
+}
+
+.tone-repair .timeline-dot,
+.tone-verify .timeline-dot {
+  background: var(--green);
+}
+
+.timeline-row div,
+.alert-card {
+  display: grid;
+  gap: 3px;
+}
+
+.timeline-row time,
+.alert-card time {
+  font-family: "Cascadia Code", Consolas, monospace;
+  font-size: 0.9rem;
+}
+
+.alert-card {
+  padding: 14px;
+  border-radius: 10px;
+  background: var(--red-soft);
+}
+
+.root-ref {
+  overflow-wrap: anywhere;
+  color: var(--red);
+  font-weight: 700;
+}
+
+.agent-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.agent-selected {
+  border-color: var(--blue);
+  background: var(--blue-soft);
+}
+
+.control-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.control-row button:disabled,
+.button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.progress {
+  height: 12px;
+  margin: 8px 0;
+  border-radius: 999px;
+  background: #dde5ea;
+  overflow: hidden;
+}
+
+.progress span {
+  display: block;
+  height: 100%;
+  background: var(--green);
+  transition: width 0.3s;
+}
+
+.repair-steps li {
+  font-size: 0.88rem;
+}
+
+.graph-scroll {
+  overflow-x: auto;
+  padding-bottom: 8px;
+}
+
+.damage-svg {
+  display: block;
+  max-width: none;
+}
+
+.g-edge {
+  stroke: var(--red);
+  stroke-width: 1.6;
+  opacity: 0.7;
+}
+
+.g-arrow {
+  fill: var(--red);
+}
+
+.g-node rect {
+  fill: var(--panel);
+  stroke: var(--line);
+  stroke-width: 1.5;
+}
+
+.g-tainted rect {
+  fill: var(--red-soft);
+  stroke: var(--red);
+}
+
+.g-root rect {
+  stroke-width: 3;
+}
+
+.g-kind {
+  fill: var(--muted);
+  font-size: 10px;
+  text-transform: uppercase;
+}
+
+.g-label {
+  fill: var(--ink);
+  font-family: "Cascadia Code", Consolas, monospace;
+  font-size: 12px;
+}
+
+.graph-details {
+  margin-top: 10px;
+}
+
+.checks {
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  margin-top: 10px;
+}
+
+.check {
+  display: grid;
+  grid-template-columns: 28px 1fr auto;
+  gap: 4px 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-left: 6px solid var(--green);
+  border-radius: 8px;
+}
+
+.check-fail {
+  border-left-color: var(--red);
+}
+
+.check .step-meta {
+  grid-column: 2 / 4;
+}
+
+.check-id {
+  color: var(--muted);
+  font-weight: 800;
+}
+
+.verdict {
+  margin: 10px 0 0;
+  font-size: 1.05rem;
+}
+
+.verdict-pass strong {
+  color: var(--green);
+}
+
+.verdict-fail strong {
+  color: var(--red);
+}
+
+.strategies {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 18px;
+}
+
+.strategy {
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-top: 8px solid var(--green);
+  border-radius: 12px;
+  background: var(--panel);
+}
+
+.strategy header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.strategy h3 {
+  margin: 0;
+  color: var(--navy);
+}
+
+.strategy-red {
+  border-top-color: var(--red);
+}
+
+.strategy-amber {
+  border-top-color: var(--amber);
+}
+
+.strategy-numbers {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  margin: 16px 0 8px;
+}
+
+.strategy-numbers div {
+  display: grid;
+  gap: 2px;
+}
+
+.big-number {
+  font-size: 2.6rem;
+  line-height: 1;
+}
+
+.strategy-red .big-number:first-of-type,
+.strategy-red .strategy-numbers div:first-child .big-number {
+  color: var(--red);
+}
+
+.strategy-amber .strategy-numbers div:last-child .big-number {
+  color: var(--amber);
+}
+
+.strategy-green .big-number {
+  color: var(--green);
+}
+
+.records {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.record {
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 0.78rem;
+}
+
+.record-red {
+  background: var(--red-soft);
+  color: var(--red);
+}
+
+.record-amber {
+  background: var(--amber-soft);
+  color: var(--amber);
+}
+
+.record-label,
+.record-none {
+  margin: 10px 0 4px;
+  color: var(--muted);
+  font-size: 0.82rem;
+}

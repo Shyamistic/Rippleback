@@ -28,7 +28,9 @@ export interface LedgerEvent {
   task_id?: string | null;
   kind: EventKind;
   epoch?: number;
-  payload: Record<string, unknown>;
+  /** Present on sealed events; the real gateway's action log carries `summary` instead. */
+  payload?: Record<string, unknown>;
+  summary?: string;
   payload_hash?: string;
   payload_ref?: string | null;
   prev_hash?: string;
@@ -193,7 +195,33 @@ export interface Receipt {
   signature: Signature;
 }
 
-export type IncidentStatus = "awaiting_approval" | "approved" | "verified";
+export type IncidentStatus =
+  | "open"
+  | "contained"
+  | "awaiting_approval"
+  | "approved"
+  | "repairing"
+  | "repaired"
+  | "verified";
+
+export interface AlertInfo {
+  seq: number;
+  ts: string;
+  summary: string;
+  incident_id?: string | null;
+  detector?: string | null;
+  strength?: string | null;
+  detail?: string | null;
+  root_candidates: ObjRef[];
+}
+
+export interface JobState {
+  kind: "contain" | "execute";
+  job_id: string;
+  status: "queued" | "running" | "awaiting_approval" | "done" | "error";
+  progress?: string;
+  error?: { code?: string; message?: string } | null;
+}
 
 export interface IncidentSummary {
   incident_id: string;
@@ -204,8 +232,74 @@ export interface IncidentSummary {
   log_range: { from_seq: number; to_seq: number };
   chain: Chain;
   roots: Root[];
-  stopwatch: Stopwatch;
+  /** From the receipt, so it is null until the repair has finished. */
+  stopwatch: Stopwatch | null;
   counts: Counts;
+  counts_source?: "plan" | "receipt";
+  pending_approval?: string[];
+  alert?: AlertInfo | null;
+  approval?: ApprovalResponse | null;
+  job?: JobState | null;
+  agent_id?: string | null;
+  receipt_available?: boolean;
+  backend?: "simulation" | "gateway";
+}
+
+export interface PlanStep {
+  kind: string;
+  target: string;
+  detail: string;
+  needs_approval: boolean;
+  from_seq: number | null;
+  amount_minor: number | null;
+}
+
+export interface HealthResponse {
+  backend: "simulation" | "gateway";
+  note: string;
+  gateway_id?: string;
+  status?: string;
+  ledger?: { healthy?: boolean; head_seq?: number; head_hash?: string };
+  comparison_available: boolean;
+  revision: number;
+}
+
+export interface AgentState {
+  agent_id: string;
+  ref?: string;
+  role?: string;
+  state: "running" | "quarantined" | "frozen";
+  in_flight_tasks?: number;
+  fenced_by?: string[];
+}
+
+export interface ContainmentResponse {
+  backend: "simulation" | "gateway";
+  agents: AgentState[];
+  containment: Record<string, unknown>;
+}
+
+export interface VerifyCheck {
+  id: number | string | null;
+  name: string | null;
+  result: "pass" | "fail" | "skipped" | "not_applicable" | string;
+  detail: string;
+}
+
+export interface VerifyResult {
+  incident_id: string;
+  verdict: "pass" | "fail" | null;
+  checks: VerifyCheck[];
+  verifier?: string;
+  ran_on?: string;
+  verified_at?: StopwatchPoint;
+}
+
+export interface JobStarted {
+  incident_id: string;
+  job_id: string;
+  status: string;
+  agent_id?: string;
 }
 
 export interface GraphNode {
@@ -239,6 +333,10 @@ export interface PreviewResponse {
   status: "ready" | "approved" | "executed";
   requires_approval: boolean;
   counts: Counts;
+  counts_source?: "plan" | "receipt";
+  steps?: PlanStep[];
+  pending_approval?: string[];
+  damage_set_hash?: string;
   restored_versions: RestoredVersion[];
   effects: ReceiptEffect[];
   tasks: ReceiptTask[];
@@ -258,15 +356,30 @@ export interface ApprovalResponse {
 export interface BaselineResult {
   id: string;
   label: string;
-  wrong_refs: ObjRef[];
-  healthy_refs_lost: ObjRef[];
+  /** v0 fields (object references); v1 comparisons fill the record fields below instead. */
+  wrong_refs?: ObjRef[];
+  healthy_refs_lost?: ObjRef[];
   damage_recall?: number;
   healthy_retention?: number;
+  strategy?: "rippleback" | "B1" | "B2";
+  executed?: boolean;
+  steps_applied?: number;
+  ledger_events_appended?: number;
+  wrong_records?: string[];
+  healthy_records_lost?: string[];
+  wrong_count?: number;
+  healthy_lost_count?: number;
+  damage_total?: number;
+  healthy_total?: number;
+  ran_on?: string;
+  note?: string;
 }
 
 export interface BaselinesResponse {
   incident_id: string;
   baselines: BaselineResult[];
+  state?: "waiting" | "running" | "done" | "error" | "unavailable";
+  note?: string;
 }
 
 export interface ReplayStarted {
@@ -306,7 +419,14 @@ export interface StreamApproval {
   ledger_hash: string;
 }
 
-export type StreamMessage = ReplayStarted | ReplayEvent | ReplayComplete | StreamApproval;
+/** Something the console shows changed (a job, an approval, the comparison): read the REST views again. */
+export interface StreamState {
+  type: "state";
+  incident_id: string;
+  revision: number;
+}
+
+export type StreamMessage = ReplayStarted | ReplayEvent | ReplayComplete | StreamApproval | StreamState;
 
 export interface StreamConnection {
   close(): void;
@@ -319,6 +439,14 @@ export interface ConsoleApiLike {
   approve(incidentId: string, approvedBy: string): Promise<ApprovalResponse>;
   getReceipt(incidentId: string): Promise<Receipt>;
   getBaselines(incidentId: string): Promise<BaselinesResponse>;
+  /** The v1 live views and controls. A recorded run (v0) has none of them. */
+  getHealth?(): Promise<HealthResponse>;
+  getContainment?(): Promise<ContainmentResponse>;
+  quarantine?(agentId: string): Promise<unknown>;
+  release?(agentId: string): Promise<unknown>;
+  contain?(incidentId: string): Promise<JobStarted>;
+  execute?(incidentId: string): Promise<JobStarted>;
+  verify?(incidentId: string): Promise<VerifyResult>;
   connectStream(incidentId: string, onMessage: (message: StreamMessage) => void, onError: (error: Error) => void): StreamConnection;
 }
 
@@ -355,6 +483,42 @@ export class ConsoleApi implements ConsoleApiLike {
 
   public getBaselines(incidentId: string): Promise<BaselinesResponse> {
     return this.request<BaselinesResponse>(`/baselines/${encodeURIComponent(incidentId)}`);
+  }
+
+  public getHealth(): Promise<HealthResponse> {
+    return this.request<HealthResponse>("/health");
+  }
+
+  public getContainment(): Promise<ContainmentResponse> {
+    return this.request<ContainmentResponse>("/containment");
+  }
+
+  public quarantine(agentId: string): Promise<unknown> {
+    return this.send(`/agents/${encodeURIComponent(agentId)}/quarantine`, { reason: "console" });
+  }
+
+  public release(agentId: string): Promise<unknown> {
+    return this.send(`/agents/${encodeURIComponent(agentId)}/release`, {});
+  }
+
+  public contain(incidentId: string): Promise<JobStarted> {
+    return this.send<JobStarted>("/contain", { incident_id: incidentId });
+  }
+
+  public execute(incidentId: string): Promise<JobStarted> {
+    return this.send<JobStarted>("/execute", { incident_id: incidentId });
+  }
+
+  public verify(incidentId: string): Promise<VerifyResult> {
+    return this.send<VerifyResult>("/verify", { incident_id: incidentId });
+  }
+
+  private send<T>(path: string, body: Record<string, unknown>): Promise<T> {
+    return this.request<T>(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
   }
 
   public connectStream(

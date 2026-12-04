@@ -264,9 +264,9 @@ function recordedApproval(events: LedgerEvent[], incidentId: string): LedgerEven
   const event = events.find(
     (candidate) =>
       candidate.kind === "approval" &&
-      candidate.payload.incident_id === incidentId &&
-      candidate.payload.decision === "granted" &&
-      candidate.payload.scope === "plan",
+      candidate.payload?.incident_id === incidentId &&
+      candidate.payload?.decision === "granted" &&
+      candidate.payload?.scope === "plan",
   );
   if (event === undefined) throw new NoApprovalEventError(`the recording of ${incidentId} has no approval event`);
   return event;
