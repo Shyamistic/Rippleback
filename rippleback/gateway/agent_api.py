@@ -20,15 +20,27 @@ from typing import Any, Final
 from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
 from starlette.types import Receive, Scope, Send
 
+from rippleback.a2a.proxy import A2AProxy, agent_card
+
 from .core import GatewayCore, TaskRefused
 from .mcp_server import IDENTITY_KEY
-from .net import BadRequest, NetPolicy, SourceResolver, bearer, origin_allowed, read_json, send_json
+from .net import (
+    BadRequest,
+    NetPolicy,
+    SourceResolver,
+    bearer,
+    header,
+    origin_allowed,
+    read_json,
+    send_json,
+)
 from .tasks import MESSAGE_REF, SHA256, TASK_REF
 from .tokens import IDENTIFIER, AgentIdentity, RejectReason, TokenRejected
 
 ROUTE: Final = re.compile(
     r"^/agents/(?P<agent>[A-Za-z0-9._-]{1,128})/"
-    r"(?P<rest>mcp|tasks|token|tasks/(?P<task>[A-Za-z0-9._-]{1,128})/end)/?$"
+    r"(?P<rest>mcp|tasks|token|a2a/(?P<peer>[A-Za-z0-9._-]{1,128})(?P<card>/card)?"
+    r"|tasks/(?P<task>[A-Za-z0-9._-]{1,128})/end)/?$"
 )
 CONTROL_PATHS: Final = ("/control", "/admin")
 AUTH_ERROR: Final = -32010
@@ -50,6 +62,7 @@ class AgentAPI:
     ) -> None:
         self.core, self.manager, self.policy = core, manager, policy
         self.sources = SourceResolver(policy)
+        self.a2a = A2AProxy(core)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
@@ -84,6 +97,8 @@ class AgentAPI:
                 await self._start_task(receive, send, identity)
             elif rest == "token":
                 await self._refresh(send, identity)
+            elif match["peer"] is not None:
+                await self._a2a(scope, receive, send, identity, match)
             else:
                 await self._end_task(receive, send, identity, match["task"])
         except BadRequest as exc:
@@ -134,6 +149,28 @@ class AgentAPI:
             )
             return
         await self.manager.handle_request({**scope, IDENTITY_KEY: identity}, receive, send)
+
+    async def _a2a(
+        self,
+        scope: Scope,
+        receive: Receive,
+        send: Send,
+        identity: AgentIdentity,
+        match: re.Match[str],
+    ) -> None:
+        """A2A mediation (rippleback/a2a): the peer's card, and `message/send` as `msg.send`."""
+        peer, base = match["peer"], f"/agents/{match['agent']}/a2a/{match['peer']}"
+        if match["card"]:
+            host = header(scope, "host") or "gateway"
+            url = f"{scope.get('scheme', 'http')}://{host}{base}"
+            await send_json(send, 200, agent_card(peer, url))
+        elif scope["method"] != "POST":
+            await send_json(
+                send, 405, {"error": "RB_INVALID", "message": "use POST"}, [("allow", "POST")]
+            )
+        else:
+            answer = await self.a2a.handle(identity, peer, await read_json(receive))
+            await send_json(send, 200, answer)
 
     async def _start_task(self, receive: Receive, send: Send, identity: AgentIdentity) -> None:
         if identity.task_id is not None:
