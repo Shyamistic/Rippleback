@@ -3,7 +3,7 @@
 An external application holds one agent credential, issued by the control plane with
 `implicit: true` (a `mode: "implicit"` claim), and sends it as a bearer header on its MCP endpoint
 `/agents/<agent_id>/mcp`. It never starts or ends a task. The gateway does both (contracts/tools.md
-section 1.1, D00-61):
+section 1.1, D00-63):
 
 - A session is one credential: the token's `jti`. The first `tools/list` or `tools/call` with that
   token opens a task through `GatewayCore.start_task`, so the policy chain's `start` hook, the

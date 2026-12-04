@@ -1,4 +1,4 @@
-"""R7a: implicit-task mode (contracts/tools.md section 1.1, D00-61), in process through the real
+"""R7a: implicit-task mode (contracts/tools.md section 1.1, D00-63), in process through the real
 GatewayCore over MCP Streamable HTTP.
 
 A client that holds only an agent credential issued with `implicit: true` never calls the control
