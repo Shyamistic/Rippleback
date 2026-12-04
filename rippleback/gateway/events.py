@@ -173,6 +173,7 @@ def task_start(
     parent_message: str | None,
     redo_of: str | None,
     spec_hash: str | None,
+    mode: str | None = None,
 ) -> dict[str, Any]:
     payload: dict[str, Any] = {
         "task": f"task:{task_id}",
@@ -184,6 +185,8 @@ def task_start(
     }
     if spec_hash is not None:
         payload["spec_hash"] = spec_hash
+    if mode is not None:
+        payload["mode"] = mode
     return payload
 
 

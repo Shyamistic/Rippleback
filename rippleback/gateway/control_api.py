@@ -245,12 +245,16 @@ class ControlAPI:
         agent_id = _ident(body, "agent_id", required=True)
         role = _ident(body, "role", required=True)
         assert agent_id is not None and role is not None
-        issued = self.core.issue_agent_token(agent_id, role, _ttl(body))
+        implicit = body.get("implicit", False)
+        if not isinstance(implicit, bool):
+            raise BadRequest("implicit must be true or false")
+        issued = self.core.issue_agent_token(agent_id, role, _ttl(body), implicit=implicit)
         return 201, {
             "agent_id": agent_id,
             "role": role,
             "token": issued.token,
             "expires_at": issued.identity.expires_at,
+            "implicit": implicit,
         }
 
     async def start_task(self, request: Request, body: dict[str, Any]) -> Outcome:

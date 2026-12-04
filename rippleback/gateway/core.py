@@ -32,6 +32,7 @@ from .approvals import Approvals
 from .canonical import json_hash, sha256_hex
 from .errors import RETRYABLE, ErrorCode, error_payload, error_result
 from .events import DocumentStore, EventRefLike, LedgerWriter, PendingEvent
+from .implicit import ImplicitSessions
 from .intake import SealedIntake, SealedTask
 from .pipeline import CallPipeline
 from .policy import (
@@ -136,6 +137,7 @@ class GatewayCore:
         )
         self.tasks = TaskRegistry(ids)
         self.intake = SealedIntake()
+        self.implicit = ImplicitSessions(self, clock)
         self.approvals = Approvals(self)
         self.latency = LatencyWindow()
         self.agents: dict[str, AgentInfo] = {}
@@ -174,14 +176,17 @@ class GatewayCore:
         self._agent(agent_id, role).last_action_seq = seq
 
     def issue_agent_token(
-        self, agent_id: str, role: str, ttl_seconds: int | None = None
+        self, agent_id: str, role: str, ttl_seconds: int | None = None, *, implicit: bool = False
     ) -> IssuedToken:
-        issued = self.tokens.issue(agent_id, role, ttl_seconds=ttl_seconds or MAX_LIFETIME_SECONDS)
+        ttl = ttl_seconds or MAX_LIFETIME_SECONDS
+        issued = self.tokens.issue(agent_id, role, ttl_seconds=ttl, implicit=implicit)
         self._agent(agent_id, role).role = role
         return issued
 
     def refresh_token(self, identity: AgentIdentity) -> IssuedToken:
-        return self.tokens.issue(identity.agent_id, identity.role, task_id=identity.task_id)
+        return self.tokens.issue(
+            identity.agent_id, identity.role, task_id=identity.task_id, implicit=identity.implicit
+        )
 
     async def start_task(
         self,
@@ -196,6 +201,7 @@ class GatewayCore:
         epoch: int = 0,
         ttl_seconds: int | None = None,
         intake: bool = False,
+        mode: str | None = None,
     ) -> TaskGrant | None:
         """Open a task and return its token. With `intake`, take the next sealed prompt, or None."""
         info = self._agent(agent_id, role)
@@ -219,6 +225,7 @@ class GatewayCore:
             parent_message=parent_message,
             redo_of=redo_of,
             spec_hash=spec_hash,
+            mode=mode,
         )
         async with self.commit_lock:
             decision = await self.policy.start(view)
@@ -331,6 +338,15 @@ class GatewayCore:
     def list_tools(self) -> list[types.Tool]:
         return self.registry.listing()
 
+    async def list_tools_for(
+        self, identity: AgentIdentity, protocol_version: str
+    ) -> list[types.Tool]:
+        """`tools/list`; an implicit-task session also gets it logged under its task."""
+        tools = self.list_tools()
+        if identity.implicit:
+            await self.implicit.record_listing(identity, protocol_version, tools)
+        return tools
+
     async def call_tool(
         self,
         identity: AgentIdentity,
@@ -342,6 +358,11 @@ class GatewayCore:
     ) -> types.CallToolResult:
         started = self.timer()
         task = self.task_of(identity)
+        if task is None and identity.implicit:
+            opened = await self.implicit.open_for(identity)
+            if isinstance(opened, types.CallToolResult):
+                return opened
+            task = opened
         if task is None:
             return error_result(
                 ErrorCode.DENIED,

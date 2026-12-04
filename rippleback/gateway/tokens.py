@@ -26,6 +26,7 @@ from .sources import Clock, IdSource, epoch_seconds
 
 MAX_LIFETIME_SECONDS: Final = 15 * 60
 ALGORITHM: Final = "EdDSA"
+IMPLICIT_MODE: Final = "implicit"
 CLOCK_SKEW_SECONDS: Final = 30
 IDENTIFIER: Final = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 _REQUIRED_CLAIMS: Final = ["aud", "exp", "iat", "jti", "agent_id", "role"]
@@ -70,6 +71,7 @@ class AgentIdentity:
     task_id: str | None
     token_id: str
     expires_at: int
+    implicit: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -126,11 +128,14 @@ class TokenService:
         *,
         task_id: str | None = None,
         ttl_seconds: int = MAX_LIFETIME_SECONDS,
+        implicit: bool = False,
     ) -> IssuedToken:
         _require_identifier("agent_id", agent_id)
         _require_identifier("role", role)
         if task_id is not None:
             _require_identifier("task_id", task_id)
+        if implicit and task_id is not None:
+            raise ValueError("an implicit credential is not task-scoped")
         if not 0 < ttl_seconds <= MAX_LIFETIME_SECONDS:
             raise ValueError(f"ttl_seconds must be in 1..{MAX_LIFETIME_SECONDS}")
         now = epoch_seconds(self._clock.now())
@@ -147,8 +152,10 @@ class TokenService:
         }
         if task_id is not None:
             claims["task_id"] = task_id
+        if implicit:
+            claims["mode"] = IMPLICIT_MODE
         token = jwt.encode(claims, self._key, algorithm=ALGORITHM, headers={"typ": "JWT"})
-        identity = AgentIdentity(agent_id, role, task_id, token_id, now + ttl_seconds)
+        identity = AgentIdentity(agent_id, role, task_id, token_id, now + ttl_seconds, implicit)
         return IssuedToken(token, identity, now)
 
     def verify(self, token: str | None, *, declared_agent: str) -> AgentIdentity:
@@ -231,4 +238,10 @@ class TokenService:
         issued_at, expires_at = claims.get("iat"), claims.get("exp")
         if not isinstance(issued_at, int) or not isinstance(expires_at, int):
             raise TokenRejected(RejectReason.MALFORMED, "iat and exp must be integers")
-        return AgentIdentity(agent_id, role, task_id, token_id, expires_at), issued_at
+        mode = claims.get("mode")
+        if mode not in (None, IMPLICIT_MODE) or (mode is not None and task_id is not None):
+            raise TokenRejected(RejectReason.MALFORMED, "mode claim is not valid")
+        identity = AgentIdentity(
+            agent_id, role, task_id, token_id, expires_at, implicit=mode == IMPLICIT_MODE
+        )
+        return identity, issued_at

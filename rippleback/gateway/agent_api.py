@@ -140,6 +140,12 @@ class AgentAPI:
             message = "start tasks with the agent token, not a task token"
             await send_json(send, 403, {"error": "RB_DENIED", "message": message})
             return
+        if identity.implicit:
+            message = (
+                "an implicit credential does not start tasks: the gateway opens one per session"
+            )
+            await send_json(send, 403, {"error": "RB_DENIED", "message": message})
+            return
         body = await read_json(receive)
         intake = body.get("intake", False)
         if not isinstance(intake, bool):

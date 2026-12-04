@@ -44,8 +44,10 @@ def build_mcp_server(core: GatewayCore) -> Server[Any]:
     async def list_tools(
         ctx: ServerRequestContext[Any], params: types.PaginatedRequestParams | None
     ) -> types.ListToolsResult:
-        identity_of(ctx)
-        return types.ListToolsResult(tools=core.list_tools())
+        identity = identity_of(ctx)
+        return types.ListToolsResult(
+            tools=await core.list_tools_for(identity, ctx.protocol_version)
+        )
 
     async def call_tool(
         ctx: ServerRequestContext[Any], params: types.CallToolRequestParams

@@ -11,6 +11,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 
+import anyio
 from starlette.types import Receive, Scope, Send
 
 from ..ledger import InMemoryLedger
@@ -46,7 +47,20 @@ class Gateway:
                 "gateway ready",
                 extra={"gateway_id": self.settings.gateway_id, "seed": self.settings.seed},
             )
-            yield self
+            async with anyio.create_task_group() as sweeper:
+                sweeper.start_soon(self._sweep_implicit)
+                try:
+                    yield self
+                finally:
+                    sweeper.cancel_scope.cancel()
+            with anyio.CancelScope(shield=True):
+                await self.core.implicit.close()
+
+    async def _sweep_implicit(self) -> None:
+        """End implicit-task sessions whose token expired or that went idle (implicit.py)."""
+        while True:
+            await anyio.sleep(min(5.0, max(0.5, self.core.implicit.idle_seconds / 4)))
+            await self.core.implicit.sweep()
 
     async def asgi(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] == "lifespan":
@@ -100,6 +114,7 @@ def build_gateway(
         ids=ids,
         policy=policy,
     )
+    core.implicit.idle_seconds = settings.implicit_idle_seconds
     net = NetPolicy(settings.trusted_proxies, settings.allowed_origins, settings.resolve_sources)
     manager = build_session_manager(build_mcp_server(core))
     return Gateway(

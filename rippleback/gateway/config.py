@@ -12,6 +12,8 @@ RB_PG_DSN               PostgreSQL DSN of the ledger; unset keeps the ledger in 
 RB_LEDGER_SYNC         1 to wait for the WAL flush on every append (default: group commit)
 RB_WORKLOAD_SEED       seed of the finance workload; set, the gateway runs the monitor with that
                         seed's canaries and primes it from the vendor master at start
+RB_IMPLICIT_IDLE_SECONDS  an implicit-task session (implicit.py) ends after this many seconds
+                        without a request (default 120)
 RB_SEED                 seed for identifiers (default "dev"); logged at start
 RB_UPSTREAMS            name=url[;untrusted][;mode=auto|legacy|2026-07-28], comma-separated
 RB_UPSTREAM_TOKEN_<NAME> the gateway's own credential for that tool server
@@ -94,6 +96,7 @@ class GatewaySettings:
     pg_dsn: str | None = None
     ledger_sync: bool = False
     workload_seed: int | None = None
+    implicit_idle_seconds: float = 120.0
 
     @staticmethod
     def event_loop() -> str:
@@ -127,6 +130,9 @@ class GatewaySettings:
             pg_dsn=env.get("RB_PG_DSN") or None,
             ledger_sync=env.get("RB_LEDGER_SYNC", "") in ("1", "true", "yes"),
             workload_seed=int(env["RB_WORKLOAD_SEED"]) if env.get("RB_WORKLOAD_SEED") else None,
+            implicit_idle_seconds=float(
+                env.get("RB_IMPLICIT_IDLE_SECONDS", cls.implicit_idle_seconds)
+            ),
         )
         # The gateway routes a request to the agent or the control API by the local port it
         # arrived on (app.py), so the two listeners must differ in port, not only in address.
