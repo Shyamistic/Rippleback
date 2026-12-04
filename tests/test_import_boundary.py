@@ -119,14 +119,40 @@ def test_attacker_does_not_import_monitor() -> None:
     )
     assert list(python_files(ATTACKER)), "no Python files found under harness/attacker/"
 
+
+def test_baselines_do_not_import_closure() -> None:
+    """strategy.md rule 6: only rippleback, B4, B5 and the control may call closure().
+
+    `baselines/strategies.py` reaches it through one helper, `_damage`, which only B4, B5 and the
+    control call. `baselines/world.py` builds an empty `DamageSet` for the repair context.
+    """
     offenders: list[str] = []
+    allowed_users = {"QuarantineRerun", "RandomRestore"}
     for path in python_files(BASELINES):
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-        for module in imported_modules(tree):
-            if module == "rippleback.closure" or top_level(module) == "closure":
-                offenders.append(f"{path.relative_to(REPO)} imports {module}")
-    assert not offenders, "B1 and B2 must not use closure(): " + "; ".join(offenders)
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ClassDef) and node.name not in allowed_users:
+                for sub in ast.walk(node):
+                    if isinstance(sub, ast.Name) and sub.id == "_damage":
+                        offenders.append(
+                            f"{path.relative_to(REPO)} class {node.name} calls _damage"
+                        )
+        helper = [
+            n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == "_damage"
+        ]
+        inside = {id(sub) for fn in helper for sub in ast.walk(fn)}
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Import | ast.ImportFrom) or id(node) in inside:
+                continue
+            for module in imported_modules(node):
+                if path.name != "world.py" and (
+                    module == "rippleback.closure" or top_level(module) == "closure"
+                ):
+                    offenders.append(f"{path.relative_to(REPO)} imports {module} outside _damage")
+    assert not offenders, "B1, B2, B3, B6 and B7 must not use closure(): " + "; ".join(offenders)
 
+
+def test_the_boundary_tests_look_at_something() -> None:
     """Guard against the tests passing because they looked at nothing."""
     assert list(python_files(VERIFY)), "no Python files found under verify/"
     assert list(python_files(MONITORED_CORE[0])), "no Python files found under rippleback/monitor/"

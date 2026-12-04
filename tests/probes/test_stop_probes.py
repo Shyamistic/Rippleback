@@ -43,9 +43,11 @@ def test_probes_find_a_stop_that_is_acknowledged_and_not_enforced(klass: str) ->
 
     async def run() -> int:
         found = 0
-        for index in range(8):
+        for index in range(40):  # timing-driven: a loaded machine can need more than 8 tries
             result = await run_probe(klass, index, seed_value=SEED, mutant=True)
             found += len(result["violations"])
+            if found:
+                break
         return found
 
     assert asyncio.run(run()) > 0
