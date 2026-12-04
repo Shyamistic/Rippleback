@@ -26,7 +26,7 @@ against the ledger an auditor is given.
 ## What `rb-verify --witness` checks
 
 `rb-verify BUNDLE.zip --pubkey KEY --witness http://HOST:PORT/checkpoints?gateway_id=ID
---witness-pubkey WITNESSKEY` (the extension is `contracts/bundle.md` section 8, D00-64). The
+--witness-pubkey WITNESSKEY` (the extension is `contracts/bundle.md` section 8, D00-66). The
 verifier takes the host's checkpoints for the bundle's gateway and range, and fails check 1 when
 the head hash at a checkpoint's `seq` differs from the one recomputed from the bundle's events
 (`E_WITNESS_MISMATCH`), when none are left, when the host lacks a checkpoint the receipt cites, when

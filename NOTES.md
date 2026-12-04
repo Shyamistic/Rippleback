@@ -1237,6 +1237,6 @@ ot_redone and require the two external_app.* unmediated channels (E_IMPLICIT_TAS
   `RB_PG_PORT`, `RB_HOLD_WINDOWS` and `RB_STACK_PROJECT`, which override an `--env-file`.
 
 ## R4 - baselines B3 to B7, campaign 1, stop probes, head-hash witness
-**Built.** aselines/ (B1 to B7, a negative control, the simulation World, the campaign runner), harness/probes/ (W22), ippleback/witness/ (W23), deploy/compose.witness.yaml, b-verify --witness extension (D00-64), docs/BASELINES.md, docs/STOP_PROBES.md, docs/WITNESS.md.
-**Verified.** Campaign 1: 1,600 runs, 9 strategies, on the simulation World (real GatewayCore, store, outbox, mock bank, scripted agents). 500 stop probes in process. Witness: 9 tests on the real Postgres ledger and the witness container. .\make.ps1 check passes.
-**Known limits.** The 23 	imeout_zombie violations in docs/STOP_PROBES.md are a gateway finding (effect committed, no effect_submit), not fixed here. The witness test ran the fixture incident, not the gateway's own ledger, on one Docker host. No uncovered-tail warning in b-verify.
+**Built.** `baselines/` (B1 to B7, a negative control, the simulation `World`, the campaign runner), `harness/probes/` (W22), `rippleback/witness/` (W23), `deploy/compose.witness.yaml`, the `rb-verify --witness` extension (D00-66), `docs/BASELINES.md`, `docs/STOP_PROBES.md`, `docs/WITNESS.md`.
+**Verified.** Campaign 1: 1,600 runs, 9 strategies, on the simulation `World` (real GatewayCore, store, outbox, mock bank, scripted agents). 500 stop probes in process. Witness: 9 tests, one on the real Postgres ledger with the witness container. `.\make.ps1 check` passes.
+**Known limits.** The 23 `timeout_zombie` violations in docs/STOP_PROBES.md are a gateway finding (effect committed, no `effect_submit`), not fixed here. The witness test ran the fixture incident, not the gateway's own ledger, on one Docker host. `rb-verify` does not warn about events after the last checkpoint.
