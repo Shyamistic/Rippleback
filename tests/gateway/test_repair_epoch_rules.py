@@ -1,4 +1,4 @@
-"""Who may open a task of a repair epoch, and what a quarantine does not stop (D00-59, D00-61).
+"""Who may open a task of a repair epoch, and what a quarantine does not stop (D00-59, D00-67).
 
 D00-59 lets any task of a repair epoch (1 and above) call the store's repair tools, because a redo
 runs as the original agent. That is safe only if an agent cannot open such a task itself. These

@@ -107,7 +107,7 @@ class ObserveRepair:
     """The monitor as the gateway's policy hook, with one change for repair epochs.
 
     A task of a repair epoch is the gateway's own: its as-of reads are not the agent's calls, and
-    a repair's writes are checked by the receipt, not by detection rules (D00-38, D00-61). So the
+    a repair's writes are checked by the receipt, not by detection rules (D00-38, D00-67). So the
     monitor does not judge them (`start` and `pre` allow, `post` ignores the decision), but it still
     sees what they wrote, so its picture of the vendor master and the ledger stays true after the
     repair and the next clean task is not alarmed by the restored data."""

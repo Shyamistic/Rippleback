@@ -1258,7 +1258,7 @@ What it ran on is printed at each step; the receipt, the twin and B1/B2 come fro
    its calls (`call_router`): the prefix from the call journal, reads as of the aligned position,
    effects under `rb-repair` keys, `queue.claim` and `queue.complete` from the original. The journal
    (`repair.journal`) writes each call to PostgreSQL as it commits, because a quarantined agent's task
-   never ends. A task of a repair epoch is outside a quarantine and the monitor (D00-61;
+   never ends. A task of a repair epoch is outside a quarantine and the monitor (D00-67;
    `ObserveRepair` lets the monitor see what repair wrote but not judge it).
 4. **Restart.** `FenceManager.restore` rebuilds open fences from `fence` events (the damage set hash
    matches the logged one); `ContainmentStore` saves the ladder and the suspended agents; the repair

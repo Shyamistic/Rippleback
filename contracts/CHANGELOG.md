@@ -5,7 +5,7 @@ what changed and which work items must change code or tests because of it.
 
 ---
 ## bundle.md section 4 and tools.md section 10: concurrent clean keys, and repair epochs outside a quarantine, R2b, 2 Dec 2026
-Decisions D00-61 and D00-62 (owner: Shyam).
+Decisions D00-67 and D00-62 (owner: Shyam).
 - D00-62, `bundle.md` section 4 and `receipt.schema.json`. Records that a clean lane writes while
   a repair runs ("concurrent keys") are defined, not silently dropped: they are left out of both
   clean sets and listed in the optional `clean_set_merkle.concurrent_keys`; a verifier derives the
@@ -16,7 +16,7 @@ Decisions D00-61 and D00-62 (owner: Shyam).
   field is checked as before. The same change fixes check 8: a table with no `compare_fields`
   entry is compared on its whole value, as `bundle.md` section 7.3 says (the verifier compared an
   empty projection).
-- D00-61, `tools.md` section 10. A task of a repair epoch (1 and above) is not stopped by a
+- D00-67, `tools.md` section 10. A task of a repair epoch (1 and above) is not stopped by a
   quarantine, a freeze or a safe-point halt of its agent: repair redoes the work of the agents it
   repairs, and the agent that caused the incident is usually the one quarantined. Only the
   gateway's repair code opens such a task (the agent endpoint never sets an epoch), its token is
