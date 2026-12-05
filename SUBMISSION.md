@@ -57,7 +57,7 @@ quick exhaustive check of the damage-set rule.
 |---|---|
 | `make cp3` (above), 200 invoices and 800 tasks with 0 failed, a ledger of 19,600 events, eight agents with 1,410 tasks and 0 failed | The real stack in Docker. The bank and the mail are mocks. Agents in these runs are scripted: no model call |
 | `make detect`: F01, F05 and F06, 20 seeds each, all detected; root named for F01 (median 0.18 s) and F05 (0.91 s), not for F06 | The real stack in Docker, through the real gateway ([evidence](docs/finale/evidence/detect-20261205T163735Z.json)) |
-| 14 of 15 held-out prompts right on end state | Live Amazon Nova 2 Lite, real gateway, store and proxy in one process, not Docker |
+| 21 of 30 prompts of any kind right on end state (the finance-only check is 14 of 15) | Live Amazon Nova 2 Lite, real gateway, store and proxy in one process, not Docker |
 | Baselines B1 to B7 and the negative control, 1,600 runs: Rippleback recall 1.000, retention 1.000, 2.5 tasks redone; negative control recall 0.101 | Simulation, given the true root. Not detection |
 | 500 stop probes: 0 violations in three classes, 23 in `timeout_zombie` (one known gateway bug) | Real gateway code in one process, not Docker |
 | Witness: an honest bundle passes `rb-verify --witness`, an edit after a checkpoint fails | Real PostgreSQL ledger and witness container, fixture events |

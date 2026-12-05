@@ -498,6 +498,17 @@ metrics:
     ran_on: "real stack in Docker (compose project rb-r2b) through the real gateway, make detect, 20 seeds per family, monitor unchanged, run of 5 Dec 2026"
     source: "docs/finale/evidence/detect-20261205T163735Z.json (copied from the R2b worktree, runs/detect/); reports/R2b.md, 'make detect', summary (F05 identify_seconds_median 0.91)"
 
+  general_right:
+    value: "21"
+    kind: measured
+    ran_on: "live Amazon Nova 2 Lite; real gateway, store, effect server and LLM proxy in one process over loopback HTTP (not Docker); 30 prompts committed before the run; two of the nine failures were scorer errors; the assistant was changed after the run and not re-run"
+    source: "reports/R9.md, 'The 30-prompt live run'; reports/R9-live30.json (raw rate on end state)"
+  general_total:
+    value: "30"
+    kind: measured
+    ran_on: "live Amazon Nova 2 Lite; real gateway, store, effect server and LLM proxy in one process over loopback HTTP (not Docker); 30 prompts committed before the run; two of the nine failures were scorer errors; the assistant was changed after the run and not re-run"
+    source: "reports/R9.md, 'The 30-prompt live run'; reports/R9-live30.json"
+
   # ---- Baselines (R4, simulation) ----
   bl_runs:
     value: "1,600"
@@ -682,7 +693,7 @@ slides:
       - "Stop probes: {probes_total} on the real gateway code, in {probes_classes} classes. {probe_violations} violations in {probes_clean_classes} classes; {probes_zombie} in timeout_zombie, one known gateway bug."
       - "Witness: a separate process signs ledger checkpoints. An honest bundle passes rb-verify (exit {witness_exit_honest}); a rewrite after a checkpoint fails (exit {witness_exit_edit})."
       - "Exhaustive check of the damage-set rule on every log of three and four events ({s4_logs} four-event logs): {exh_soundness_violations} soundness violations."
-      - "Held-out check on live Amazon Nova 2 Lite: {heldout_right} of {heldout_total} prompts right on end state, prompts written before the run."
+      - "Live Amazon Nova 2 Lite, prompts written before each run: {heldout_right} of {heldout_total} finance prompts and {general_right} of {general_total} prompts of any kind right on end state."
       - "Detection on the real stack, {det_seeds} seeds each: F01 {det_f01} and F05 {det_f05} detected, root named, median {ident_f01} and {ident_f05} to identify. F06 {det_f06} detected, root named in {named_f06}."
     notes: >-
       Six results, each with what it ran on. Baselines: the simulation campaign of {bl_runs} runs, where every
@@ -699,7 +710,7 @@ slides:
       events on one host. Exhaustive check: every log of three and four events at revision 2.2, with every
       behaviour consistent with it; a bounded check, not a proof for all logs, and the five-event bound has
       not been re-run. Nova: {heldout_total} prompts written and committed before one run, no tuning, one
-      miss, a refusal to pay an invoice twice; fifteen prompts is a small sample. Detection: make detect injected F01, F05 and F06 through the real gateway on the real stack, {det_seeds} seeds each, with the monitor unchanged. Every injection was detected. The alert named the root every time for F01 and F05, with medians of {ident_f01} and {ident_f05} from injection to the alert. For F06, a duplicate payment, no alert names a root, so a repair cannot start from the alert. Containment time is not measured. The fault families were written by a coding agent.
+      miss, a refusal to pay an invoice twice; fifteen prompts is a small sample. Run R9 then sent {general_total} prompts of any kind (writing, arithmetic, data entry, planning, an email draft) through the assistant agent: {general_right} were right on end state, with two failures that were our own scorer's error; the assistant was changed after that run and not re-run, so the rate is not for the current code. Detection: make detect injected F01, F05 and F06 through the real gateway on the real stack, {det_seeds} seeds each, with the monitor unchanged. Every injection was detected. The alert named the root every time for F01 and F05, with medians of {ident_f01} and {ident_f05} from injection to the alert. For F06, a duplicate payment, no alert names a root, so a repair cannot start from the alert. Containment time is not measured. The fault families were written by a coding agent.
 
   # 6 ---------------------------------------------------------------------------------------------
   - id: new
