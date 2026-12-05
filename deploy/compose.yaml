@@ -355,6 +355,15 @@ services:
       <<: *agent_env
       RB_AGENT_ID: reporter
       RB_AGENT_ROLE: reporter
+  agent-assistant:
+    # The general assistant (R9): any request that is not a finance operation. It has the same
+    # network and no credential as the other agents; its tools are the gateway's workspace tools.
+    <<: *agent
+    container_name: ${RB_CONTAINER_PREFIX:-rb}-agent-assistant
+    environment:
+      <<: *agent_env
+      RB_AGENT_ID: assistant
+      RB_AGENT_ROLE: assistant
   ops:
     # W29: the public ops MCP endpoint SEED's assistant connects to (contracts/ops_mcp.md). It is
     # on ops_net only, so no agent can reach it and it reaches nothing but the gateway's control

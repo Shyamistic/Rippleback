@@ -45,6 +45,7 @@ services:
       RB_LLM_BEDROCK_ENDPOINT: ${RB_LLM_BEDROCK_ENDPOINT-http://fake-provider:8080}
       RB_LLM_SERVICE_TIER: ${RB_LLM_SERVICE_TIER:-default}
       RB_GLOBAL_LLM_SPEND_CAP: ${RB_GLOBAL_LLM_SPEND_CAP:-0}
+      RB_TASK_LLM_SPEND_CAP: ${RB_TASK_LLM_SPEND_CAP:-0}
       RB_GLOBAL_LLM_SPEND_CURRENCY: ${RB_GLOBAL_LLM_SPEND_CURRENCY:-USD}
       RB_GATEWAY_ID: rb-gw-dev-1
       # The gateway's public key, so the proxy can check task tokens and cannot mint them.

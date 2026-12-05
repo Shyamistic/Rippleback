@@ -83,6 +83,10 @@ services:
     container_name: ${RB_CONTAINER_PREFIX:-rb-prod}-agent-reporter
     networks:
       - agent_net
+  agent-assistant:
+    container_name: ${RB_CONTAINER_PREFIX:-rb-prod}-agent-assistant
+    networks:
+      - agent_net
 
   ops:
     # W29's real stateless ops server is built from the repository. The endpoint
@@ -146,6 +150,7 @@ services:
       RB_LLM_SERVICE_TIER: ${RB_LLM_SERVICE_TIER:-default}
       # In cents of the currency below; 0 allows no model call.
       RB_GLOBAL_LLM_SPEND_CAP: ${RB_GLOBAL_LLM_SPEND_CAP:-0}
+      RB_TASK_LLM_SPEND_CAP: ${RB_TASK_LLM_SPEND_CAP:-0}
       RB_GLOBAL_LLM_SPEND_CURRENCY: ${RB_GLOBAL_LLM_SPEND_CURRENCY:-USD}
       RB_GATEWAY_ID: rb-gw-dev-1
       RB_TOKEN_PUBLIC_KEY: ${RB_TOKEN_PUBLIC_KEY:-}
