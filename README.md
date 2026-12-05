@@ -15,34 +15,34 @@ Team Ship of Theseus (Shyam Sharma, Agnibha Paul) for SEED Hackathon 2026, sub-t
 Switch, with the research paper aimed at ICML 2027.
 
 ## State
-
-Built and tested (901 tests pass, 30 skipped because they need PostgreSQL or are opt-in): the gateway with task tokens, capture and the control API; the
-store (memory and PostgreSQL) and the hash-chained ledger; the closure engine (damage sets),
-containment and the fence; the monitor, the repair engine, the signed receipt and the independent
-verifier `rb-verify`; the fault harness and two baselines; the LLM proxy (spend cap, response
-cache, cross-task leak check) and per-class hold windows; the stateless ops MCP server on `/mcp`.
-
-What runs where, stated plainly:
-
-- **The public MCP endpoint is a simulation.** It serves 20 tools. The 13 demo tools run four
-  scripted agents through an in-process stand-in for the gateway, and its alerts come from a
-  stand-in document scanner, not the monitor. The repair tools (`rollback_agent`, `approve_repair`,
-  `execute_repair`, `get_receipt`, `verify_receipt`, `list_incidents`, `get_incident`) run the real
-  closure, fence, repair and receipt code on a separate simulated World (`rippleback/repair/sim.py`:
-  the real `GatewayCore`, an in-memory store, the outbox and a mock bank), and `verify_receipt` runs
-  the real `rb-verify` on its bundle. `get_system_health.backend` says `simulation`.
-- **Not done yet:** the gateway is not wired to PostgreSQL in compose, the monitor is not in the
-  gateway's policy chain, repair is not attached to the real stack (agents in containers have no
-  redo path), the eight-agent network and its sealed-prompt consumer run only in tests with a fake
-  model, there are no red-team tools on the endpoint, and the 16 fault families exist only as
-  simulation injectors. Nothing here has been
-  measured on the real stack. Those are the next runs.
-
-For SEED's 2 Dec checkpoint start at [CHECKPOINT.md](CHECKPOINT.md). To connect an assistant and run
-the Kill Switch loop: [docs/CONNECT.md](docs/CONNECT.md). The rest:
-[tool catalogue](docs/TOOLS.md), [threat model](docs/THREAT_MODEL.md),
-[limits](docs/LIMITS.md), [sample receipt](docs/SAMPLE_RECEIPT.md).
-
+State of main on 6 Dec 2026. `.\make.ps1 check` passes (ruff, ruff format, `mypy --strict`, pytest, the quick
+exhaustive check, the verifier tests). The submission package is [SUBMISSION.md](SUBMISSION.md); judges start at
+[docs/JUDGE_GUIDE.md](docs/JUDGE_GUIDE.md) and the MCP config files are in [mcp/](mcp/).
+On the real stack in Docker (the bank and the mail are mocks), merged and tagged `cp3-core-proof`:
+- The gateway with a PostgreSQL store and hash-chained ledger, an effects server with an outbox and hold
+  windows, the monitor in the policy chain, the LLM proxy on Amazon Nova, and eight agents in containers.
+- `make cp3`: all 11 verdicts pass. The monitor's alert names the root of one F05 fault, the fence survives a
+  gateway restart, the repair finishes, `rb-verify` passes, and the repaired state equals the fault-free twin.
+  On forks of the same incident, agent-only undo leaves 7 wrong records, a snapshot restore 46, Rippleback 0.
+- 200 invoices as 800 tasks with 0 failed and a ledger of 19,600 events; eight agents, 1,410 tasks, 0 failed.
+  The agents in these runs are scripted.
+- A held-out check on live Nova: 14 of 15 prompts right on end state (one process, not Docker).
+On the simulation (real closure, fence, repair and receipt code on a simulated world):
+- **The public MCP endpoint serves 20 of 29 tools and is a simulation.** `get_system_health.backend` says
+  `simulation`. Alerts come from a stand-in document scanner, not the monitor.
+- Baselines B1 to B7 and a negative control (1,600 runs, true root given): Rippleback recall 1.000, retention
+  1.000, 2.5 tasks redone; the negative control's recall is 0.101. The attacker, an unmodified Strands app and
+  console v1 also ran on the simulation.
+Other checks: 500 stop probes on the gateway code in one process (23 violations, all in `timeout_zombie`), the
+head-hash witness, and an exhaustive check of the damage-set rule on every log of three and four events (0
+violations, revision 2.2).
+**Not done:** detection rate, time to identify and containment time on the real stack (`make detect`); the
+public endpoint on the real stack, with task submission and fault injection (built, not deployed); the
+five-event exhaustive re-run; held-out fault families; the typeset proof. [docs/LIMITS.md](docs/LIMITS.md)
+lists each with its run.
+For SEED's 2 Dec checkpoint start at [CHECKPOINT.md](CHECKPOINT.md). To connect an assistant and run the Kill
+Switch loop: [docs/CONNECT.md](docs/CONNECT.md). The rest: [tool catalogue](docs/TOOLS.md),
+[threat model](docs/THREAT_MODEL.md), [limits](docs/LIMITS.md), [sample receipt](docs/SAMPLE_RECEIPT.md).
 ## Getting started
 
 ```bash

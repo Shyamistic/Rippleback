@@ -1277,3 +1277,7 @@ Limits: a tainted effect already released is exercised by the sim tests and the 
 by cp3 (the monitor refuses the payout first); B2 is the baseline as `baselines/README.md` defines it
 (no rerun); approvals and idempotency keys are still in memory across a restart; receipts are signed
 with a key generated at each start; the clean run of the dev loop is 8 invoices (`RB_CP3_CLEAN`).
+
+## R10: the submission package (6 Dec 2026)
+Built: `docs/finale/pitch_deck.pptx` (8 slides) and `deck_full.pptx` (13) from `deck.yaml`: `slides` and `full_slides`; `build_deck.py` writes both, takes a `flow` diagram on a slide, and `tests/finale/test_deck.py` checks the 8-slide limit, the committed files against the yaml, and that no slide shows an unbacked value. The `det_*`, `ident_*` and `containment_time` metrics were removed because no report backs them; add them when `reports/R2b.md` exists. `mcp/` holds the generic, Claude Desktop, VS Code and Cursor configs, `mcp/README.md` (Claude.ai, ChatGPT), `mcp/check_endpoint.py` (Inspector CLI and the Python SDK in both eras, read-only calls) and `tests/test_mcp_configs.py`. Also `docs/JUDGE_GUIDE.md`, `SUBMISSION.md`, a rewritten `video_script.md`, and README and LIMITS refreshed to main. The cp3 run of 4 Dec is copied to `docs/finale/evidence/`.
+**Known limits.** The public endpoint is still the 20-tool simulation, so the guide's red-team sections describe the real-stack backend (29 tools). The guide and slide 7 are updated after R5b and R9 report. Claude.ai and ChatGPT steps have not been run by us.

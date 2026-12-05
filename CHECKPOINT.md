@@ -1,4 +1,6 @@
 # Rippleback: SEED checkpoint, 2 Dec 2026
+> This is the 2 Dec checkpoint, kept as written. The final submission and the current state are in
+> [SUBMISSION.md](SUBMISSION.md), and judges start at [docs/JUDGE_GUIDE.md](docs/JUDGE_GUIDE.md).
 
 Team Ship of Theseus (Shyam Sharma, Agnibha Paul), sub-theme The Kill Switch. State of main
 on 1 Dec 2026, about 23:45 IST. Every number below names its source; "simulation" means the real engine code on a

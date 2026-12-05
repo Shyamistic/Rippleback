@@ -1,31 +1,23 @@
 # Limits: what is not done, or done only in simulation
 
-State as of **1 Dec 2026**, this branch built on main `bf1ff3b`, `.\make.ps1 check` on it: **901 passed, 30 skipped**
-(29 need PostgreSQL, 1 is an opt-in latency test), ruff, ruff format and `mypy --strict` clean, and the
-quick exhaustive closure check with 0 soundness violations, 0 minimality gaps and 0 disagreements
-(12,910 logs, 570,559 behaviours). Nothing in this file is planned work described as done. Each row says
-which run closes it. "Not started" means the run has no commits.
-
+State as of **6 Dec 2026**, main `edcdb8d` plus the R10 branch. `.\make.ps1 check` passes. Nothing in this file is
+planned work described as done. Each row says which run closes it. The 1 Dec rows for the real stack were
+rewritten on 6 Dec after R2a, R2b, R2s, R3b, R4, R6, R7a and R7b merged.
 ## The runs named below
-
-The names are the task folder's `ORCHESTRATION.md`. Status is from the git branches of 1 Dec 2026.
-
+The names are the task folder's `ORCHESTRATION.md`. Status is from main on 6 Dec 2026.
 | Run | What it is | Status |
 |---|---|---|
-| R2a | The real stack, part 1: gateway writes to PostgreSQL, agent containers, effect server | In progress: branch `r2a-real-stack`, 5 commits, not merged |
-| R2s | Store: PostgreSQL restore and as-of reads, repair-role check, fence on revision 2.2 | In progress: branch `r2s-store-repair`, 5 commits, not merged |
-| R2b | The core proof: monitor in the policy chain, repair on the real stack, redo for containers, `make cp3`, detection of F01, F05, F06 over 20 seeds, executed B1 and B2, tag `cp3-core-proof` | Not started |
-| R3b | Eight agents, three modes, sealed-prompt consumer, model access through the LLM proxy | Merged to main (commits 10e633b to f1ff3b); no live model call yet |
-| R5b | The ops tools on the real stack: 28 tools through the gateway's control API, the demo driver, the Caddy access log | Milestone 1 merged (all but the repair tools on the real stack); the repair tools are written against the control API's repair routes and wait for R2b to attach `RepairService` to the gateway |
-| R4 | Baselines B3 to B7, 500 stop probes, off-gateway witness | Not started |
-| R6 | Console v1 on a live data source | Not started |
-| R7 | An unmodified external app, agent-to-agent messages, an adaptive attacker | R7a merged on 4 Dec: implicit tasks, an unmodified Strands app, A2A, all in process or on the simulation World. The Docker-stack run waits for R2b and is part of the orchestrator's integration pass. |
-| R8 | Deck, 3-minute video script, Q&A | Not started |
-| T02 | Rewrite of the typeset theory | Not started |
-| P1 to P5 | Paper experiments with language-model agents | Not started |
-| W17 | Fault harness v2 (16 simulated families) | Merged (`3432085`) |
-| V03 | Closure revision 2.2 | Merged; the 5-event re-run is pending |
-
+| R2a, R2s | The real stack part 1 (PostgreSQL, agent containers, effect server) and the store (restore, as-of reads, repair role) | Merged |
+| R2b | The core proof: monitor in the policy chain, repair on the real stack, `make cp3` | Merged, tag `cp3-core-proof`. `make detect` (F01, F05, F06 over 20 seeds) and the `timeout_zombie` fix are in progress |
+| R3b | Eight agents, three modes, sealed-prompt consumer, model access through the LLM proxy | Merged. Live Nova held-out check 14 of 15 |
+| R5b | The ops tools on the real stack through the control API | Merged to main; the public switch to `RB_OPS_BACKEND=gateway` is not done |
+| R9 | Any prompt works, the judge's AI as fault injector, rate limits | In progress |
+| R4 | Baselines B3 to B7, 500 stop probes, off-gateway witness | Merged |
+| R6 | Console v1 | Merged; verified on the simulation host only |
+| R7a, R7b | An unmodified external app, A2A, an attacker | Merged; simulation World |
+| R8, R10 | Deck, video script, Q&A; the submission package | Merged (R10: this branch) |
+| W17, V03 | Fault harness v2 (16 simulated families); closure revision 2.2 | Merged. The 5-event re-run is pending |
+| T02, P1 to P5 | Rewrite of the typeset theory; paper experiments with language-model agents | Not started |
 ## 1. What a judge sees on the endpoint
 
 | # | Limit | State today | Source | Closed by |
@@ -46,19 +38,19 @@ The names are the task folder's `ORCHESTRATION.md`. Status is from the git branc
 
 | # | Limit | State today | Source | Closed by |
 |---|---|---|---|---|
-| 12 | The gateway's ledger is in memory, so events do not survive a restart. | `rippleback/gateway/app.py` falls back to the in-memory ledger. The PostgreSQL writer exists; 6 ledger and 23 store tests that need a database are skipped without one. Wiring is on the R2a branch. | `reports\AUDIT-A-build-and-demo.md` A1, `git log main..r2a-real-stack` | R2a |
-| 13 | The monitor is in no running process. Detection of F01, F05 and F06 has never run. The one false-alarm figure is 0 alarms in two 200-invoice runs (800 scripted tasks each) on a fake gateway with reference data the workload itself supplied. | The monitor has 60 unit tests. | `reports\REPORT_W14.md` | R2b |
-| 14 | Repair is not attached to the real stack. Redo replays Python programs; a container has none, so redo of containerised agents needs a protocol. Repair of the simulation is real code on a simulated world. | `RepairService` is attached only to the simulation host. | `reports\R1-report.md`, `reports\AUDIT-A-build-and-demo.md` | R2b (with R2s for store restore) |
-| 15 | PostgreSQL restore, as-of reads, a repair-role check and fence exclusion for already-claimed queue items are not on main. A repair-role check and revision 2.2 in the fence are on the R2s branch. | A tainted `queue.claim` already handed out is not recalled when the fence refuses it. | `git log main..r2s-store-repair` | R2s |
-| 16 | Containment and fence state live in memory and are lost when the gateway restarts. | The fence proof used a direct-call fake store: 1,000 trials, 0 tainted commits. | `tests/contain/test_contain_trials.py`, `reports\AUDIT-A-build-and-demo.md` | R2b |
+| 12 | On the real stack the store and ledger are PostgreSQL in compose; the in-memory ledger is only the fallback when no database is set, and the public endpoint (a simulation) keeps its state in memory. | The hash chain of 19,600 events verifies on PostgreSQL; the ledger came back after a gateway restart in `make cp3`. | `reports\R2a.md`, `docs/finale/evidence/cp3_20261204T172958Z.json` | Closed on the dev stack (R2a, R2b) |
+| 13 | The monitor is in the gateway's policy chain (R2b) and its alert named the root of F05 in `make cp3`. Detection rate over 20 seeds for F01, F05 and F06 (`make detect`), time to identify and containment time are not reported. The false-alarm figure is 0 alerts on 200 clean invoices on the real stack, with reference data the workload itself supplied. | The monitor has 60 unit tests. | `reports\R2a.md`, the cp3 evidence file | R2b (`make detect`) |
+| 14 | Repair runs on the real stack: `RepairService` is attached and containerised agents redo through a call journal and router. One scenario (F05) has run end to end; the other families have not. | `make cp3`: 11 of 11 verdicts. | the cp3 evidence file | More scenarios (R11) |
+| 15 | PostgreSQL restore, as-of reads, the repair-role check and revision 2.2 in the fence are merged (R2s). A tainted `queue.claim` already handed out is not recalled when the fence refuses it. | | `reports\R2s.md` | Open design point |
+| 16 | Containment and fence state survive a gateway restart on the real stack (a `make cp3` verdict). The 1,000-trial fence proof used a direct-call fake store. | The cp3 fence came back with the same damage set. | `tests/contain/test_contain_trials.py`, the cp3 evidence file | Closed on the dev stack |
 | 17 | The outbox release gate and per-class hold windows are wired only in the simulation; nothing sets `RB_HOLD_WINDOWS` in compose. Window sizes need the measured delay distribution. | The hold sweep reproduces the predicted released count at 6 windows, with the delay drawn from an exponential, not measured. | `python -m rippleback.repair.hold_sweep --n 200 --seed 1` (run 1 Dec), `reports\R3a.md` | R2b, and the experiments for real delays |
-| 18 | The off-gateway witness does not exist. The witness in a receipt is the simulation's own key, so check 1 shows the log was not changed after the checkpoint, not that a separate party saw it. The live health reads `witness: unreachable`. | `rb-verify` checks witness signatures against a pinned key. | `reports\AUDIT-A-build-and-demo.md` A1 | R4 |
-| 19 | Bypass attempts that Docker drops are not logged. An agent container is a `sleep` stub on main. | A bypass that reaches the gateway is logged (`bypass_attempt`). The boundary checks pass in Docker on the rehearsal stack and on the W03 stack. | `deploy/README.md`, R2a branch | R2a, R2b (logged honeypot) |
-| 20 | The LLM proxy has never called a real model. It is tested on a fake provider and on Bedrock-shaped fixtures built from documentation (a Converse adapter for Amazon Nova 2 Lite and Nova Lite, and the older gpt-oss adapter), not recorded. The AWS account cannot use `openai.gpt-oss-20b`, so the planned finale model is Nova 2 Lite with a scripted fallback; its ap-south-1 prices are unverified and metered at an upper bound. Agents now report what the gateway delivered to them, but that is the agent's own account; the gateway's report is not wired. | 61 proxy tests and 11 of 11 Docker checks at R3a (76 proxy tests now) with the fake provider (R3a); the Converse adapter and payload reports are tested in `tests/llmproxy` and `tests/agents`. Spend cap 0. | `reports\R3a.md`, `NOTES.md` (W16) | R2b (gateway-side payload reports), you (Bedrock access and a key), then a live smoke test |
-| 21 | The eight agents (orchestrator, inbox, vendor-master, matcher, approver, payments, reconciler, reporter) exist in three modes (scripted, l1 with the model on the orchestrator and document reading, l2 with every agent model-driven) with a scripted fallback. They run only in tests: one process, the real gateway, store and proxy over loopback, a fake provider; not in containers. l2 is exercised on one role. | In tests, a 24-invoice flow through six agents has 0 failed tasks and passes all 5 invariants. No agent has run against a real model. | `NOTES.md` (W16), `tests/agents` | R2a (containers), R2b |
-| 22 | Sealed prompts: the consumer exists and 20 sample prompts end `done` (18) or `cannot_do` (2) in tests with a fake provider. The prompt format is unknown (SEED has not said) and how SEED's red team injects faults is unknown. The ops server has no route to the consumer, so `submit_task` is not served. | A question for SEED is in `reports\SEED-email-draft.md`. | `NOTES.md` (W16), `reports\AUDIT-A-build-and-demo.md` | R5b, and SEED's answer |
+| 18 | The off-gateway witness exists (R4: own container, own key, read-only database role), and `rb-verify --witness` catches a rewrite with every later hash recomputed and the bundle re-signed. It ran on fixture events on one Docker host and is not deployed on the public VM, where a receipt's witness is the simulation's own key and the health reads `witness: unreachable`. | `docs/WITNESS.md` says what a same-host witness does not protect against. | `reports\R4.md` | D00-50 (a witness on another account): not planned |
+| 19 | A DNS sinkhole on the agent network logs bypass attempts as ledger events (R2b); the boundary checks pass in Docker on the dev stack. Not deployed on the public VM. | `deploy/README.md` | `reports\R2a.md` | R11 |
+| 20 | The LLM proxy has called a real model, Amazon Nova 2 Lite (`openai.gpt-oss-20b` is not available to the AWS account). A smoke test of 5 prompts it had been tuned on cost about US$0.04; a held-out check of 15 prompts written before the run had 14 right on end state, in one process, not Docker. The gateway's own payload report is not wired; agents report what they were given. | Spend cap 0 refuses. | `reports\R3b.md` | Not planned |
+| 21 | The eight agents exist in three modes (scripted, l1, l2) and run in containers on the real stack: 1,410 tasks, 0 failed, scripted agents with no model call. The model has run only in one process (row 20), and l2 is exercised on one role. | | `reports\R3b.md`, `reports\R3b_network_proof_run1.json` | P1 |
+| 22 | Sealed prompts: the consumer exists, and in tests 18 of 20 sample prompts end `done` and 2 `cannot_do`. The public endpoint does not serve `submit_task`. Extending it to any prompt is run R9, not merged when this was written. | | `NOTES.md` (W16), `reports\R3b.md` | R5b, R9 |
 | 23 | The clean-lane contract is open: records a clean lane writes while repair runs are left out of both clean sets, which `contracts/bundle.md` section 4 does not allow. | Needs a decision by the contract owner. | `reports\R1-report.md` | R2b |
-| 24 | The real-stack adapter (`RB_OPS_BACKEND=gateway`) is not deployed; the public endpoint is still the simulation. Run locally on the dev compose stack (R2a's) with the ops service on `ops_net`, the demo driver passes its session in both protocol eras up to `get_damage_graph`: `reset_demo_data`, `submit_task` and `get_task_result` (a sealed prompt answered by the orchestrator through the gateway's intake), `inject_fault` F05, the real monitor's alert, `quarantine_agent`, `get_damage_graph`; the gateway killed mid-session answers `backend_restarting` and recovers. Not run on the real stack: the repair tools (`rollback_agent` to `release_agent`; they need R2b to attach `RepairService`), `compare_repair_strategies` (answers a plain note: the PostgreSQL ledger cannot be forked), and any session from Claude or ChatGPT. | `deploy/demo_driver.py`, `tests/ops/test_ops_gateway_real.py`, `reports\R5b.md` | R2b (repair), R6 (the forked scorer), the orchestrator (the switch) |
+| 24 | The real-stack adapter (`RB_OPS_BACKEND=gateway`) runs locally with all 29 tools, the repair tools included. The public endpoint is not switched, so judges see the 20-tool simulation. Not run on the real stack: `compare_repair_strategies` (it answers a plain note: the ledger cannot be forked) and any session from Claude or ChatGPT. | `deploy/demo_driver.py`, `tests/ops/test_ops_gateway_real.py` | R11 (the switch), you (accounts) |
 
 Gateway cost, measured on 1 Dec with the opt-in test (`$env:RB_LATENCY_TEST='1'; pytest
 tests\gateway\test_gateway_latency.py -s`): loopback, the store and the gateway in separate processes,
@@ -73,11 +65,11 @@ PostgreSQL, no containers and no network. The abstract has no latency target.
 |---|---|---|---|---|
 | 25 | The 16 fault families exist only as simulation injectors. The campaign of 1,600 simulation episodes in 106 s reports repair recall 1.000 and healthy retention 1.000 for every family, **given the true root**. That is not detection recall. | The campaign never ran a detector, a container or a real bank. | `reports\W17.md` | R2b (detection on the real stack), W17's Docker forms after R2a |
 | 26 | The abstract promises faults "written by a teammate who did not build the monitor". The 16 families were written by a coding agent (`W17, GPT-5.6 Luna coding agent` in the manifest). No held-out family exists: the loader is built and tested with a sample outside the repository. | The promise is not met. | `reports\W17.md`, `docs/heldout_faults.md` | You and Agnibha (the fault families and the held-out set) |
-| 27 | Baselines B1 (agent-only undo) and B2 (snapshot restore) exist. B3 to B7 do not. The three-way comparison on forked copies, with B1 and B2 executed, does not exist; today `mode: agent_only` shows B1's result in the simulation (4 wrong records left). | B1 is also shown by `rollback_agent` with `mode: agent_only`. | `baselines/`, [CONNECT.md](CONNECT.md) | R2b (B1, B2 executed on forks), R4 (B3 to B7) |
-| 28 | 500 stop probes and the head-hash witness test are not built. | Only the fence race test exists. | `reports\AUDIT-A-build-and-demo.md` R4 | R4 |
+| 27 | Baselines B1 to B7 and a negative control exist (R4, 1,600 simulation runs). B1 and B2 are also executed on forks of one real-stack incident (`make cp3`: 7 and 46 wrong records, Rippleback 0). B3 to B7 have run in the simulation only. | `docs/BASELINES.md` | `reports\R4.md` | R11 |
+| 28 | 500 stop probes ran in one process on the real gateway code: 0 violations in three classes, and 23 in `timeout_zombie` from one known gateway bug (the fix is in progress, R2b). The head-hash witness test exists (row 18). | `docs/STOP_PROBES.md` | `reports\R4.md` | R2b |
 | 29 | **Partly closed (4 Dec).** Implicit-task mode exists (`tools.md` 1.1, D00-63). An unmodified Strands Agents app (`strands-agents==1.69.0`) ran through the gateway with only its MCP server entry changed, a poisoned document made it change a vendor account and pay, and repair plus `rb-verify` passed. That run used the **simulation World** for the store, outbox and bank, not the Docker stack, and the Docker run is pending R2b. Rippleback cannot re-run the app: its task is `not_redone`, tasks that read its output are open items, and the receipt lists the app's own model calls and internal state as unmediated. See `docs/EXTERNAL_APP.md`. | The abstract's claim is worded as what that demo shows. | `reports\AUDIT-A-build-and-demo.md` R7 | R7 (and a decision) |
-| 30 | Agent-to-agent messaging beyond the mediated `msg.send`, and an adaptive attacker, are not built. | The abstract promises only that agent messages pass through one gateway. | `reports\AUDIT-A-build-and-demo.md` R7 | R7 |
-| 31 | The console is v0 on a recorded fixture. Nothing serves its API from a live gateway. | 3 tests (W15's report; not part of `make check` and not run for this document). | `reports\W15-console-v0.md` | R6 |
+| 30 | Agent-to-agent messages are mediated in the simulation World (R7a). The attacker (R7b) ran 56 deterministic variants of one family against the wired monitor in simulation, and all were flagged. The model-driven mutation loop returned no usable variants, so no adaptive attack has run. | `docs/ATTACKER.md` | `reports\R7b.md` | Not planned |
+| 31 | Console v1 (R6): a console API service and nine screens on the simulation host. The live flow on the real stack and the container build have not run (row 43). | `reports\R6.md` | R11 |
 | 32 | The abstract's targets (median identification under 10 s, containment within 5 s, fewer than 1 false alarm per 100 clean tasks) have not been measured on anything but a simulation or a fake. | Targets, not results. | `abstract_draft.txt` | R2b |
 
 ## 4. Proofs and the verifier
@@ -96,9 +88,9 @@ PostgreSQL, no containers and no network. The abstract has no latency target.
 
 | # | Limit | State today | Closed by |
 |---|---|---|---|
-| 40 | The local repository has no remote (`git remote -v` is empty on 1 Dec), so CI has never run: the PostgreSQL tests run only in CI or with a local database. SEED needs the repository shared with tech@seedglobaleducation.com. | The orchestrator's notes say the history was scanned for secrets and that the push needs the owner's sign-in. If the push has happened since, this row is out of date. | You |
+| 40 | The repository is public at https://github.com/Shyamistic/Rippleback and CI is green on both jobs. SEED's collaborator Seed-Tech-New-SetUp must be added by the owner. | | You |
 | 41 | Every row of `docs/AI_USE_LOG.md` says human review is pending. | | You |
-| 42 | The mentor call is not booked as far as this run knows. Missing it disqualifies the team. | | You |
+| 42 | The mentor session took place on 4 Dec. | | Done |
 | 43 | The operator console and its API (R6) are verified on the simulation host only (`RB_CONSOLE_BACKEND=simulation`, 4 Dec). The live flow on the real stack (`RB_CONSOLE_BACKEND=gateway`) and the console container build have not been run: R2b had not merged, and the real gateway must serve `/control/v1/incidents`, `.../graph`, `.../receipt`, `.../bundle` and `POST /agents/{id}/rollback` first. The three-way comparison is `unavailable` on the real stack, which cannot fork its ledger. Every console screenshot says SIMULATION. | | Final integration pass after R2b merges (commands in `reports/R6.md`) |
 
 Claims that were checked and are **not** limits: both protocol eras work on the public endpoint, with no
