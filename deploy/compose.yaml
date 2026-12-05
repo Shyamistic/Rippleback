@@ -166,6 +166,27 @@ services:
       timeout: 3s
       retries: 10
     restart: unless-stopped
+  seed:
+    # Seeds the store once, before the gateway's first start (harness/stack/seed.py: a store that
+    # already holds versions is left alone). The gateway snapshots its reset baseline from the
+    # store at that first start, so a store that is seeded later would make the baseline empty.
+    image: ${RB_OPS_IMAGE:-rb-ops:local}
+    networks: [data_net]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      store:
+        condition: service_healthy
+    environment:
+      RB_PG_DSN: postgresql://rippleback:${RB_PG_PASSWORD:?RB_PG_PASSWORD is not set}@postgres:5432/rippleback
+      RB_WORKLOAD_SEED: ${RB_WORKLOAD_SEED:-20261209}
+    entrypoint: ["python", "-m", "harness.stack.seed"]
+    healthcheck:
+      disable: true
+    read_only: true
+    tmpfs:
+      - /tmp
+    restart: "no"
   gateway:
     # W03. Agents use the agent listener, port 8080, on agent_net. The control API, port 8081,
     # binds only to the gateway's ops_net address (alias gateway-control) and is off unless
@@ -182,6 +203,8 @@ services:
       ops_net:
         aliases: [gateway-control]
     depends_on:
+      seed:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
       store:

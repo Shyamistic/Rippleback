@@ -37,7 +37,7 @@ from mcp.client.streamable_http import streamable_http_client
 from mcp.shared._httpx_utils import create_mcp_http_client
 
 ERAS: Final = {"legacy": "legacy", "modern": "2026-07-28"}
-SEALED_PROMPT: Final = "Please pay invoice INV000001."
+SEALED_PROMPT: Final = "Please process invoice RIP-20261209-000001 for payment."
 FAULT_AGENT: Final = "vendor-master"
 SYNC_TOOLS: Final = frozenset(
     {

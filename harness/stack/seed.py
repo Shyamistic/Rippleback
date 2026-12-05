@@ -85,3 +85,25 @@ def seed_postgres(dsn: str, seed: int = DEFAULT_SEED, invoices: int = 200) -> Se
         return seed_store(store, build_workload(seed, invoices), seed)
     finally:
         store.close()
+
+
+def main() -> int:
+    """`python -m harness.stack.seed`: seed the compose stack's store once (a compose service).
+
+    Reads RB_PG_DSN, RB_WORKLOAD_SEED and RB_WORKLOAD_INVOICES. A store that holds versions is left
+    alone, so a restart or a reboot never seeds twice. The gateway starts after this has finished,
+    so the baseline it snapshots on its first start is the seeded store.
+    """
+    import os
+
+    seeded = seed_postgres(
+        os.environ["RB_PG_DSN"],
+        int(os.environ.get("RB_WORKLOAD_SEED") or DEFAULT_SEED),
+        int(os.environ.get("RB_WORKLOAD_INVOICES") or 200),
+    )
+    print("store already seeded" if seeded.already else f"store seeded: {seeded}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
