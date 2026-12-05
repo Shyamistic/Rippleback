@@ -16,6 +16,19 @@ separate program checks.
 | Demo video (optional, 3 minutes) | Script: [docs/finale/video_script.md](docs/finale/video_script.md). Link: **to be added by the team after recording** |
 | For judges and their AI agents | [docs/JUDGE_GUIDE.md](docs/JUDGE_GUIDE.md) |
 
+## Evidence (open these first)
+
+| Claim | File | What it ran on |
+|---|---|---|
+| One fault, repaired and verified; B1 7, B2 46, Rippleback 0 wrong records | [cp3 output](docs/finale/evidence/cp3_20261204T172958Z.json) | Real stack in Docker |
+| Detection: F01, F05, F06, 20 seeds each | [detect output](docs/finale/evidence/detect-20261205T163735Z.json) | Real stack in Docker |
+| Seven baselines and a negative control, 1,600 runs | [docs/BASELINES.md](docs/BASELINES.md), [summary](docs/baselines_campaign1_summary.json) | Simulation, true root given |
+| 500 stop probes | [docs/STOP_PROBES.md](docs/STOP_PROBES.md), [results](docs/stop_probes_500.json) | Real gateway code, one process |
+| A receipt and its `rb-verify` report | [docs/SAMPLE_RECEIPT.md](docs/SAMPLE_RECEIPT.md) | Simulation bundle, real `rb-verify` |
+| The witness against rewritten history | [docs/WITNESS.md](docs/WITNESS.md) | Real ledger and witness container, fixture events |
+| The damage-set rule, checked on every small log | `paper/e4x/SUMMARY.md` | Exhaustive enumeration |
+| A recorded session from a real assistant on the endpoint | `docs/evidence/` (not committed yet: it waits for the final integration run, R11) | Pending |
+
 The config file holds exactly this:
 
 ```json

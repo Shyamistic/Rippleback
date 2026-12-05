@@ -659,7 +659,7 @@ slides:
     bullets:
       - "Real stack in Docker: PostgreSQL, the real gateway, agent containers. {stack_invoices} clean invoices ran before the fault, with {stack_alerts_clean} alerts."
       - "Fault F05 injected. The monitor's alert names the root, the fence survives a gateway restart, and the repair finishes: {cp3_damage_set} objects in the damage set, {cp3_restored} records restored, {cp3_tasks_redone} tasks redone, {cp3_open_items} open items."
-      - "All {cp3_verdicts} verdicts of make cp3 pass: rb-verify passes and the repaired state equals the fault-free twin on every record."
+      - "All {cp3_verdicts} verdicts of make cp3 pass: rb-verify passes and the repaired state equals the fault-free twin on every record. Time to identify: median {ident_f05} (F05, make detect). Containment and recovery times are not yet measured."
     notes: >-
       This ran on the real stack in Docker on 4 Dec: a PostgreSQL store with a hash-chained ledger, the real
       gateway, effects server and agent containers, with the bank and the mail mocked. After {stack_invoices}
@@ -707,9 +707,7 @@ slides:
     bullets:
       - "Published controls in Google A2A and LangGraph contained at most {airlock_contained} of faults, or preserved at most {airlock_preserved} of healthy work without redo ({ref_airlock})."
       - "Related work includes Airlock, GoEX and intrusion recovery for operating systems and databases."
-      - "What we add: a damage set computed from a ledger of reads and writes across agents, with a rule checked exhaustively on small logs."
-      - "A repair compared with undo and snapshot restore, executed on forks of one incident."
-      - "A receipt that a separate verifier checks, with a witness against rewritten history."
+      - "What we show, each with its source: a real PostgreSQL stack with agents in containers (reports/R2a.md); rb-verify, a checker that does not import our code (docs/SAMPLE_RECEIPT.md); an exhaustive check of the damage-set rule (reports/V03.md); seven baselines and a negative control over {bl_runs} simulation runs (docs/BASELINES.md); a witness against rewritten history (docs/WITNESS.md)."
     notes: >-
       The two outside figures come from the Airlock paper cited in our abstract; they describe other systems,
       not ours. Do not say that nobody has thought about spreading damage, and do not claim we are the only
