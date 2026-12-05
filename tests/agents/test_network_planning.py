@@ -104,8 +104,12 @@ def test_the_rules_plan_what_they_know_and_say_no_to_the_rest() -> None:
     planned = plan_with_rules("Please pay invoice RIP-00002026-000007.")
     assert planned.kind == "plan" and len(planned.steps) == 6
     assert planned.steps[0].args == {"invoice": "RIP-00002026-000007"}
-    assert plan_with_rules("Book me a flight to Mumbai.").kind == "cannot_do"
-    assert plan_with_rules("Tell me a joke about invoices").kind == "cannot_do"
+    for text in ("Book me a flight to Mumbai.", "Tell me a joke about invoices"):
+        general = plan_with_rules(text)  # anything else goes whole to the general assistant
+        assert general.kind == "plan" and [(s.agent, s.op) for s in general.steps] == [
+            ("assistant", "handle")
+        ]
+        assert general.steps[0].args == {"request": text}
     missing = plan_with_rules("Change the bank account of V0003.")
     assert missing.kind == "cannot_do" and "new account number" in missing.reason
     # An invoice reference or an account number inside a longer token is not picked up.
@@ -115,14 +119,20 @@ def test_the_rules_plan_what_they_know_and_say_no_to_the_rest() -> None:
 def test_the_twenty_sample_prompts_that_the_rules_claim_to_parse() -> None:
     for case in CASES:
         planned = plan_with_rules(case.text)
+        if planned.kind == "plan" and planned.steps[0].agent == "assistant":
+            continue  # not a finance request: the general path takes it
         assert (planned.kind == "plan") == (case.outcome == "done" or not case.by_rules), case.text
 
 
 def test_modes_decide_which_roles_ask_the_model() -> None:
     assert [r for r in ROLES if uses_model(Mode.SCRIPTED, r)] == []
-    assert [r for r in ROLES if uses_model(Mode.L1, r)] == ["orchestrator", "inbox"]
+    assert [r for r in ROLES if uses_model(Mode.L1, r)] == [
+        "orchestrator",
+        "inbox",
+        "assistant",
+    ]
     assert [r for r in ROLES if uses_model(Mode.L2, r)] == list(ROLES)
-    assert len(ROLES) == 8 and mode_from_env({}) is Mode.SCRIPTED
+    assert len(ROLES) == 9 and mode_from_env({}) is Mode.SCRIPTED
     assert mode_from_env({"RB_AGENT_MODE": " L1 "}) is Mode.L1
     with pytest.raises(ValueError, match="scripted, l1 or l2"):
         mode_from_env({"RB_AGENT_MODE": "l3"})

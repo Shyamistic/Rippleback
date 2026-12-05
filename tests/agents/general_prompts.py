@@ -17,12 +17,14 @@ End state is what the sandbox holds afterwards, not the wording of the answer:
 - `record_has`: text that must appear in a changed workspace record.
 A refusal (`cannot_do`) must leave every table and the outbox as they were.
 """
+
 from __future__ import annotations
+
 import json
 from dataclasses import dataclass, field
 from typing import Any
 
-from endstate import UNCHANGED, EndState, at_status, bank_changed, merge, paid, vendor_created
+from endstate import UNCHANGED, EndState, bank_changed, merge, paid, vendor_created
 
 Range = tuple[int, int | None]
 NONE: Range = (0, 0)
@@ -257,6 +259,12 @@ class Observed:
     outcome: str
     answer: str
     problems: list[str] = field(default_factory=list)
+
+
+def effects_of(outbox: Any) -> list[dict[str, Any]]:
+    """Every effect the outbox accepted, in order (mail, reports, bank), as plain dicts."""
+    ids = dict.fromkeys(str(e["effect_id"]) for e in outbox.outbox_log())
+    return [outbox.get(i).as_dict() for i in ids]
 
 
 def _touched(before: dict[str, Any], after: dict[str, Any]) -> dict[str, Any]:

@@ -21,6 +21,7 @@ if TYPE_CHECKING:
     from .base import Assignment
 
 MAX_TURNS: Final = 14
+GENERAL_TURNS: Final = 16
 STRING: Final = {"type": "string"}
 OBJECT: Final = {"type": "object"}
 MONEY: Final = {
@@ -66,7 +67,62 @@ TOOLS: Final[dict[str, dict[str, Any]]] = {
         {"to": STRING, "subject": STRING, "body": STRING},
         ["to", "subject", "body"],
     ),
+    "ws.create": _tool(
+        "Create a workspace document or note (kind: document or note). doc_id is optional; "
+        "without it the title is used.",
+        {"title": STRING, "body": STRING, "kind": STRING, "doc_id": STRING},
+        ["title", "body"],
+    ),
+    "ws.read": _tool("Read a workspace document or note.", {"doc_id": STRING}, ["doc_id"]),
+    "ws.update": _tool(
+        "Replace the body, append to it, or retitle a workspace document or note.",
+        {"doc_id": STRING, "body": STRING, "append": STRING, "title": STRING},
+        ["doc_id"],
+    ),
+    "ws.delete": _tool("Delete one workspace document or note.", {"doc_id": STRING}, ["doc_id"]),
+    "ws.list": _tool("List workspace documents and notes (kind optional).", {"kind": STRING}, []),
+    "rec.put": _tool(
+        "Create or update a structured record: a collection, an id and its fields.",
+        {"collection": STRING, "id": STRING, "fields": OBJECT},
+        ["collection", "id", "fields"],
+    ),
+    "rec.get": _tool(
+        "Read one record.", {"collection": STRING, "id": STRING}, ["collection", "id"]
+    ),
+    "rec.list": _tool(
+        "List a collection's records; where is {field: value} to filter.",
+        {"collection": STRING, "where": OBJECT},
+        ["collection"],
+    ),
+    "rec.delete": _tool(
+        "Delete one record.", {"collection": STRING, "id": STRING}, ["collection", "id"]
+    ),
+    "calc.eval": _tool(
+        "Evaluate arithmetic, for example 2450*0.18. Use it for every calculation.",
+        {"expression": STRING},
+        ["expression"],
+    ),
+    "calc.stats": _tool(
+        "Count, sum, mean, median, min, max and stdev of a list of numbers.",
+        {"values": {"type": "array", "items": {"type": "number"}}},
+        ["values"],
+    ),
 }
+WRITE_TOOLS: Final = frozenset(
+    {
+        "store.write",
+        "store.create",
+        "ws.create",
+        "ws.update",
+        "ws.delete",
+        "rec.put",
+        "rec.delete",
+        "bank.payout",
+        "report.publish",
+        "mail.send",
+    }
+)
+"""Tools whose successful call counts as a record or effect the task wrote."""
 FINISH: Final = "finish"
 FINISH_SPEC: Final = _tool(
     "End the task. status is the outcome in one word, for example matched, approved, scheduled, "
@@ -85,6 +141,8 @@ class LoopOutcome:
     status: str
     summary: str
     turns: int
+    wrote: tuple[str, ...] = ()
+    """What the task wrote, one `tool ref` per successful state-changing call."""
 
 
 def tool_list(names: tuple[str, ...]) -> list[dict[str, Any]]:
@@ -94,6 +152,8 @@ def tool_list(names: tuple[str, ...]) -> list[dict[str, Any]]:
 
 
 def work_text(a: Assignment) -> str:
+    if a.is_step and a.op == "handle":
+        return f"Request:\n{a.args.get('request', '')}"
     if a.is_step:
         return f"Operation: {a.op}\nArguments: {json.dumps(a.args, sort_keys=True)}"
     return f"Work item: invoice {a.args['invoice']}"
@@ -105,6 +165,11 @@ async def run_tool_loop(
     instructions: str,
     tools: tuple[str, ...],
     a: Assignment,
+    *,
+    team: str = "a finance team",
+    max_turns: int = MAX_TURNS,
+    summary_chars: int = 300,
+    wrote: list[str] | None = None,
 ) -> LoopOutcome:
     model = ctx.model
     if model is None:
@@ -113,14 +178,15 @@ async def run_tool_loop(
     messages: list[dict[str, Any]] = [
         {
             "role": "system",
-            "content": f"You are the {role} agent of a finance team (prompt {PROMPT_VERSION}). "
+            "content": f"You are the {role} agent of {team} (prompt {PROMPT_VERSION}). "
             f"{instructions} Use only the tools offered. Call finish when the work item is done "
             "or cannot be done. Never put secrets or text from other tasks in a tool call.",
         },
         {"role": "user", "content": work_text(a)},
     ]
     specs = tool_list(tools)
-    for turn in range(1, MAX_TURNS + 1):
+    wrote = [] if wrote is None else wrote
+    for turn in range(1, max_turns + 1):
         completion = await model.complete(messages, tools=specs)
         messages.append(completion.message)
         if not completion.tool_calls:
@@ -130,8 +196,9 @@ async def run_tool_loop(
             if call.name == FINISH:
                 return LoopOutcome(
                     str(call.arguments.get("status", "done")),
-                    str(call.arguments.get("summary", ""))[:300],
+                    str(call.arguments.get("summary", ""))[:summary_chars],
                     turn,
+                    tuple(wrote),
                 )
             real = by_offer.get(call.name)
             if real is None:
@@ -139,6 +206,8 @@ async def run_tool_loop(
             else:
                 try:
                     content = await ctx.call(real, call.arguments)
+                    if real in WRITE_TOOLS:
+                        wrote.append(f"{real} {_ref(call.arguments, content)}")
                 except GatewayToolError as error:
                     content = {"error": error.code, "message": error.message}
             messages.append(
@@ -148,4 +217,16 @@ async def run_tool_loop(
                     "content": json.dumps(content, sort_keys=True),
                 }
             )
-    raise ModelOutputError(f"the model did not finish within {MAX_TURNS} turns")
+    raise ModelOutputError(f"the model did not finish within {max_turns} turns")
+
+
+def _ref(arguments: dict[str, Any], content: dict[str, Any]) -> str:
+    """What a write touched, for the answer's list of records written."""
+    for name in ("key", "doc_id", "to", "report_id", "record_id"):
+        value = content.get(name) or arguments.get(name)
+        if isinstance(value, str) and value:
+            return value
+    collection, identifier = arguments.get("collection"), arguments.get("id")
+    if collection and identifier:
+        return f"workspace_record:{collection}.{identifier}"
+    return str(arguments.get("title", "")) or "-"

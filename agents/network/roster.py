@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from ..approver import ApproverAgent
+from ..assistant import AssistantAgent
 from ..inbox import InboxAgent
 from ..matcher import MatcherAgent
 from ..orchestrator import OrchestratorAgent
@@ -21,6 +22,7 @@ WORKERS: dict[str, type[Any]] = {
     "payments": PaymentsAgent,
     "reconciler": ReconcilerAgent,
     "reporter": ReporterAgent,
+    "assistant": AssistantAgent,
 }
 """The seven agents that work from plan steps or queues. The orchestrator is the eighth."""
 

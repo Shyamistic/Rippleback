@@ -53,7 +53,8 @@ SANDBOX: Final = "sandbox"
 DETAIL_LIMIT: Final = 900
 KNOWN_AGENTS: Final = (
     "orchestrator:orchestrator,inbox:inbox,vendor-master:vendor-master,matcher:matcher,"
-    "approver:approver,payments:payments,reconciler:reconciler,reporter:reporter"
+    "approver:approver,payments:payments,reconciler:reconciler,reporter:reporter,"
+    "assistant:assistant"
 )
 
 

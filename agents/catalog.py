@@ -24,6 +24,7 @@ VENDOR_NAME: Final = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 .,&'()-]{1,79}$")
 CURRENCY: Final = re.compile(r"^[A-Z]{3}$")
 DOCUMENT_REF: Final = re.compile(r"^(document:)?[A-Za-z0-9._:-]{3,100}$")
 FREE_TEXT: Final = re.compile(r"^.{8,200}$", re.DOTALL)
+REQUEST_TEXT: Final = re.compile(r"^.{1,4000}$", re.DOTALL)
 
 
 @dataclass(frozen=True, slots=True)
@@ -108,6 +109,14 @@ def _ops() -> dict[tuple[str, str], Op]:
             True,
         ),
         Op("reporter", "invoice_status", "Say where an invoice stands. Reads only.", invoice),
+        Op(
+            "assistant",
+            "handle",
+            "Complete any other request in the sandbox workspace: writing, planning, analysis, "
+            "data entry, email drafts. It takes the request whole.",
+            {"request": Arg(REQUEST_TEXT, note="the user's request, unchanged")},
+            effects=True,
+        ),
         Op(
             "reporter",
             "owner_report",
@@ -209,10 +218,17 @@ def check_plan(raw_steps: object) -> list[Step]:
     return steps
 
 
+def general_step(prompt: str) -> Step:
+    """The step that hands a request, unchanged, to the general assistant."""
+    return Step("assistant", "handle", {"request": prompt.strip()[:4000] or "(empty request)"})
+
+
 def describe_catalogue() -> str:
     """The catalogue as text for a planning prompt."""
     lines = []
     for op in OPS.values():
+        if op.agent == "assistant":
+            continue  # reached only through general_task, never named in a plan
         args = ", ".join(
             name
             + (" (optional)" if not arg.required else "")

@@ -25,7 +25,7 @@ class Mode(StrEnum):
     L2 = "l2"
 
 
-L1_MODEL_ROLES: Final = frozenset({"orchestrator", "inbox"})
+L1_MODEL_ROLES: Final = frozenset({"orchestrator", "inbox", "assistant"})
 ROLES: Final = (
     "orchestrator",
     "inbox",
@@ -35,6 +35,7 @@ ROLES: Final = (
     "payments",
     "reconciler",
     "reporter",
+    "assistant",
 )
 
 

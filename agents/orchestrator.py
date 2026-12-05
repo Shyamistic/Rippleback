@@ -31,6 +31,8 @@ from .runtime.client import GatewayToolError
 from .runtime.task import TaskContext
 
 STOP_STATUSES: Final = frozenset({"refused", "mismatch", "error"})
+HELD_CODES: Final = frozenset({"RB_HELD", "RB_QUARANTINED", "RB_FENCED"})
+"""A call the gateway held, refused for a quarantine or fenced: a plain answer, not a trace."""
 OUTCOMES: Final = ("done", "cannot_do", "limit_reached", "error")
 
 
@@ -56,13 +58,18 @@ class OrchestratorAgent:
         ctx = as_network(context)
         if ctx.prompt is None:
             raise ValueError("the orchestrator needs a sealed prompt")
-        planned = await self._plan(ctx, ctx.prompt)
-        if isinstance(planned, dict):
-            result = planned
-        elif planned.kind == "cannot_do":
-            result = _result("cannot_do", planned.reason, planned.planner, ctx)
-        else:
-            result = await self._execute(ctx, planned)
+        try:
+            planned = await self._plan(ctx, ctx.prompt)
+            if isinstance(planned, dict):
+                result = planned
+            elif planned.kind == "cannot_do":
+                result = _result("cannot_do", planned.reason, planned.planner, ctx)
+            else:
+                result = await self._execute(ctx, planned)
+        except GatewayToolError as error:
+            if error.code not in HELD_CODES:
+                raise
+            result = _result("cannot_do", _held_text(error), "monitor", ctx)
         await self._remember(ctx, result)
         return result
 
@@ -106,11 +113,24 @@ class OrchestratorAgent:
                     ctx,
                     steps,
                 )
+            if outcome["status"] == "limit_reached":
+                return _result(
+                    "limit_reached",
+                    f"limit_reached: {outcome.get('summary', '')}",
+                    planned.planner,
+                    ctx,
+                    steps,
+                )
             if outcome["status"] in STOP_STATUSES:
                 reason = outcome.get("reason") or outcome.get("summary") or "it was refused"
+                if step.agent == "assistant":
+                    reason = outcome.get("summary") or reason
+                    text = str(reason)
+                else:
+                    text = f"Stopped at step {index + 1} ({step.agent}.{step.op}): {reason}"
                 return _result(
                     "cannot_do",
-                    f"Stopped at step {index + 1} ({step.agent}.{step.op}): {reason}",
+                    text,
                     planned.planner,
                     ctx,
                     steps,
@@ -149,12 +169,22 @@ class OrchestratorAgent:
                 "reason": "the result is not readable",
                 "task": ran.task_id,
             }
-        keep = ("status", "summary", "reason", "task", "read_by")
+        keep = ("status", "summary", "reason", "task", "read_by", "wrote")
         return {**base, **{k: value[k] for k in keep if k in value}}
 
     async def _remember(self, ctx: NetworkContext, result: dict[str, Any]) -> None:
         """The answer, as a record the requester's side can read back (`result.<task id>`)."""
         await ctx.call("memory.put", {"key": f"result.{ctx.task_id}", "value": result})
+
+
+def _held_text(error: GatewayToolError) -> str:
+    if error.code == "RB_QUARANTINED":
+        why = "an agent on the path is quarantined while an incident is open"
+    elif error.code == "RB_FENCED":
+        why = "the records it needs are fenced while a repair runs"
+    else:
+        why = "the monitor held a step of it for review"
+    return f"This request was stopped: {why}. Nothing further was changed. ({error.code})"
 
 
 def _limit_text(error: ModelUnavailable) -> str:
@@ -174,9 +204,11 @@ def _result(
     ctx: NetworkContext,
     steps: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
+    written = [w for s in steps or [] for w in s.get("wrote", [])]
     return {
         "outcome": outcome,
         "answer": answer,
+        "records_written": written,
         "steps": steps or [],
         "planner": planner,
         "mode": str(ctx.mode),

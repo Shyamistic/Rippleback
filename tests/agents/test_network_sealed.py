@@ -95,7 +95,11 @@ def test_twenty_prompts_in_scripted_mode_need_no_model() -> None:
             results = await _run_all(rig, CASES)
             for case, _, taken in results:
                 assert taken.outcome in ("done", "cannot_do"), (case.text, taken.result)
-                if case.by_rules:
+                if any(step["agent"] == "assistant" for step in taken.result["steps"]):
+                    # Without a model the general assistant saves the request and says so.
+                    assert taken.outcome == "done", (case.text, taken.result)
+                    assert "could not complete" in str(taken.result["answer"])
+                elif case.by_rules:
                     assert taken.outcome == case.outcome, (case.text, taken.result)
                     assert case.expect in str(taken.result["answer"]), (case.text, taken.result)
                 assert taken.result["planner"] == "rules"
