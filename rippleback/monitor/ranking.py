@@ -15,12 +15,15 @@ from typing import Protocol
 from rippleback.gateway.policy import Signal, Strength
 
 from .documents import SCANNER
+from .invariants import DUPLICATE, INVARIANT
 from .model import Alert, RootCandidate, is_ref
 from .state import MonitorState
 
 _MAX_DEPTH = 3
 _DECAY = 0.75
 _EXTERNAL = ("document:", "message:", "config:", "queue_item:")
+_VIOLATION = frozenset({INVARIANT, DUPLICATE})
+"""Detectors whose hard signal says a business invariant was broken."""
 
 
 class OfferFn(Protocol):
@@ -56,10 +59,50 @@ class RootRanker:
                     f"{signal.detector}: {signal.detail}",
                     _auto([signal]),
                 )
+        self._violations(alert, offer)
         self._walk(alert.task_id, offer)
         offer(f"task:{alert.task_id}", 0.05, "the alerted task")
         ordered = sorted(found.values(), key=lambda c: -c.score)
         return ordered[: self.state.config.max_root_candidates]
+
+    def _violations(self, alert: Alert, offer: OfferFn) -> None:
+        """An alert raised by a broken invariant proposes the task that wrote the violating
+        record, the task that submitted the violating effect, and the first tainted input of each.
+        General: it uses only the signals, the writer index and the task provenance the monitor
+        recorded, never the name of a fault."""
+        broken = [
+            s for s in alert.signals if s.detector in _VIOLATION and s.strength is Strength.HARD
+        ]
+        if not broken:
+            return
+        names = ", ".join(sorted({s.detector for s in broken}))
+        writers = dict.fromkeys(
+            w for s in broken if s.subject and (w := self.state.writer.get(s.subject))
+        )
+        for writer in writers:
+            basis = f"wrote the record that breaks an invariant ({names})"
+            offer(f"task:{writer}", 0.95, basis, True)
+            self._first_tainted(writer, 0.9, f"first tainted input of task {writer}", offer)
+            self._walk(writer, offer)
+        offer(
+            f"task:{alert.task_id}",
+            0.6,
+            f"submitted the call that breaks an invariant ({names})",
+            True,
+        )
+        self._first_tainted(
+            alert.task_id, 0.55, f"first tainted input of task {alert.task_id}", offer
+        )
+
+    def _first_tainted(self, task_id: str, score: float, basis: str, offer: OfferFn) -> None:
+        """The oldest input of a task that a detector flagged, else its oldest external input."""
+        task = self.state.tasks.get(task_id)
+        if task is None:
+            return
+        flagged = (r for r in task.inputs if task.flags.get(r) or self.state.flags.get(r))
+        ref = next(flagged, None) or next((r for r in task.inputs if r.startswith(_EXTERNAL)), None)
+        if ref is not None:
+            offer(ref, score, basis, True)
 
     def _walk(self, task_id: str, offer: OfferFn) -> None:
         state = self.state
