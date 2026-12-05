@@ -9,6 +9,7 @@ serve. OpenAI function names cannot contain dots, so `store.get` is offered as `
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Final
 
@@ -22,6 +23,7 @@ if TYPE_CHECKING:
 
 MAX_TURNS: Final = 14
 GENERAL_TURNS: Final = 16
+_STATUS_LINE: Final = re.compile(r"^\s*status:?\s*(done|refused)\s*$", re.IGNORECASE | re.MULTILINE)
 STRING: Final = {"type": "string"}
 OBJECT: Final = {"type": "object"}
 MONEY: Final = {
@@ -170,6 +172,7 @@ async def run_tool_loop(
     max_turns: int = MAX_TURNS,
     summary_chars: int = 300,
     wrote: list[str] | None = None,
+    text_answer: bool = False,
 ) -> LoopOutcome:
     model = ctx.model
     if model is None:
@@ -190,6 +193,10 @@ async def run_tool_loop(
         completion = await model.complete(messages, tools=specs)
         messages.append(completion.message)
         if not completion.tool_calls:
+            if text_answer and completion.content and completion.content.strip():
+                # A model that answers in plain words has finished: that text is the answer.
+                text = _STATUS_LINE.sub("", completion.content).strip()
+                return LoopOutcome("done", text[:summary_chars], turn, tuple(wrote))
             messages.append({"role": "user", "content": "Call a tool, or finish."})
             continue
         for call in completion.tool_calls:

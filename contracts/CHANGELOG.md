@@ -7,6 +7,16 @@ what changed and which work items must change code or tests because of it.
 ## tools.md section 10: a call whose client gave up is recorded or has no effect, R2b, 6 Dec 2026
 Decision D00-68 (owner: Shyam). A call whose client gave up either has no effect at all, or is fully recorded (its `tool_call`, its `write` and `effect_submit` events and its `tool_result`) before any later stop returns. Nothing commits after a hold, quarantine, freeze or halt returns. The gateway shields forward-and-commit from client cancellation and every stop drains such calls through the commit lock; the effect release loop fails closed on an outbox item with no `effect_submit` and raises an `alert` event (signal detector `gateway.unrecorded_effect`, action `none`, no schema change). Work items: any test that cancels a client call may now see the call complete after the client left; R4's `timeout_zombie` probe checks the restated invariant (docs/STOP_PROBES.md).
 
+=======
+## tools.md section 4.11 and the general assistant: any prompt works, R9, 6 Dec 2026
+Decision D00-69 (owner: Shyam).
+- `tools.md` section 4.11 adds eleven workspace tools to the store MCP server: `ws.create`, `ws.read`, `ws.update`, `ws.delete`, `ws.list`, `rec.put`, `rec.get`, `rec.list`, `rec.delete`, `calc.eval`, `calc.stats`. They are built from the store's own versioned operations, so they add no event kind and no closure rule; the gateway registry gives them the effect classes the section lists.
+- The orchestrator's plan has a third outcome. A request that is not a finance operation goes whole to a new agent, `assistant`, instead of a bare `cannot_do`. Its refusal is `cannot_do` with an answer that says what was done instead; `limit_reached` is unchanged. The sealed task's result record gains `records_written`.
+- The LLM proxy gains `RB_TASK_LLM_SPEND_CAP` (cents per task, 0 = off) and reports spend per task in its spend snapshot.
+- A redo of a model-driven task is in distribution, not exact: the model may write a different document. A receipt over such a task claims what the repair restored and tombstoned, not that the redo is identical to the original.
+- Who acts: R5b (ops: `submit_task` text, `docs/TOOLS.md`), R11 (the `assistant` role in the prod compose; the gateway's role list `KNOWN_AGENTS` in `control_ops.py` already has it).
+
+---
 ## bundle.md section 4 and tools.md section 10: concurrent clean keys, and repair epochs outside a quarantine, R2b, 2 Dec 2026
 Decisions D00-67 and D00-62 (owner: Shyam).
 - D00-62, `bundle.md` section 4 and `receipt.schema.json`. Records that a clean lane writes while

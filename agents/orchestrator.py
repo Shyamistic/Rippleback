@@ -205,6 +205,8 @@ def _result(
     steps: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     written = [w for s in steps or [] for w in s.get("wrote", [])]
+    if written and outcome == "done":
+        answer = f"{answer}\n\nRecorded by the system: {'; '.join(written)}."
     return {
         "outcome": outcome,
         "answer": answer,

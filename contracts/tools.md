@@ -232,6 +232,22 @@ Agent memory exists only as a gateway tool (assumption A2). `memory.get` emits `
 `primitive: "memory_get"`; `memory.put` emits `write` on a `memory_*` record key. Memory is
 therefore versioned and taintable like any other record.
 
+### 4.11 Workspace tools (general assistant, R9)
+Served by the store MCP server, so they are captured like `store.*`: each one is built from the store's own versioned operations and appends the `read`, `predicate_read` and `write` events of those operations, in order, in the call's group. No new event kind. A repair restores them with `store.restore`.
+
+| Tool | Arguments | Result | Class |
+|---|---|---|---|
+| `ws.create` | `title`, `body`, `kind` (`document` or `note`, default `document`), `doc_id` (default: the title as a slug) | `{key: "workspace_doc:<id>", version}`; `RB_CONFLICT` if the id exists | reversible |
+| `ws.read` | `doc_id` | `{record, version}` | none, read |
+| `ws.update` | `doc_id`, and one or more of `body`, `append`, `title` | `{version}`; `revision` rises by one | reversible |
+| `ws.delete` | `doc_id` | `{version}` (a delete version; the history stays) | reversible |
+| `ws.list` | `kind` (optional) | `{documents: [{doc_id, kind, title, revision}]}` | none, read |
+| `rec.put` | `collection`, `id`, `fields` (an object) | `{key: "workspace_record:<collection>.<id>", created}`; an existing record has its fields merged | reversible |
+| `rec.get`, `rec.list`, `rec.delete` | `collection`, `id` (`rec.list`: `collection`, optional `where` of field equalities) | as `store.get`, a list with `count`, a delete version | none, none, reversible |
+| `calc.eval` | `expression` (numbers, `+ - * / // % **`, parentheses, `pi`, `e`, `abs round min max sum avg sqrt`) | `{result}`; anything else is `RB_INVALID` | none, no events |
+| `calc.stats` | `values` (1 to 10000 numbers) | `count sum mean median min max stdev` | none, no events |
+
+Tables: `workspace_doc` (key field `doc_id`; fields `kind`, `title`, `body`, `revision`) and `workspace_record` (key field `record_id` = `<collection>.<id>`; fields `collection`, `id`, `fields`). Ids and collections are reduced to `[A-Za-z0-9._-]`. A text field is at most 20,000 characters and a record at most 40 fields. The sandbox has no network: no workspace tool reaches anything outside the store. `mail.send` (held by the outbox) and `report.publish` complete the general assistant's tools; their contracts are unchanged.
 ## 5. Message tools
 
 ### 5.1 `msg.send(to, body) -> {message_id}`
