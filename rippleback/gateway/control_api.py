@@ -96,6 +96,11 @@ class ControlAPI:
                 methods=["POST"],
             ),
             Route(
+                f"{PREFIX}/incidents/declare-root",
+                self._post(self.declare_root),
+                methods=["POST"],
+            ),
+            Route(
                 f"{PREFIX}/incidents/{{incident_id}}/preview",
                 self._get(self.preview),
                 methods=["GET"],
@@ -406,6 +411,22 @@ class ControlAPI:
         job = await self.repair.rollback_agent(
             agent_id, mode=mode, idempotency_key=key if isinstance(key, str) else None
         )
+        return 202, {"job_id": f"job:{job.job_id}", "status": "accepted"}
+
+    async def declare_root(self, request: Request, body: dict[str, Any]) -> Outcome:
+        """Contain and repair from a root the operator names (a task, a record, a document)."""
+        if self.repair is None:
+            return await self.not_yet("W08")(request, body)
+        root = body.get("root")
+        if not isinstance(root, str) or not root.strip() or len(root) > 300:
+            raise BadRequest("root must be text of at most 300 characters")
+        key = body.get("idempotency_key")
+        try:
+            job = await self.repair.declare_root(
+                root, idempotency_key=key if isinstance(key, str) else None
+            )
+        except LookupError as error:
+            return _fail(404, "not_found", str(error))
         return 202, {"job_id": f"job:{job.job_id}", "status": "accepted"}
 
     async def receipt(self, request: Request) -> Outcome:

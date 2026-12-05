@@ -268,11 +268,12 @@ Runs on: demo slice. Writes, idempotent. Answers at once.
 
 Runs on: simulation World. Writes, destructive. Returns a job id; poll `get_job`.
 
-> Undo an agent's changes and repair exactly the downstream work they contaminated, then produce a receipt. By default (mode 'damage_set') it computes the damage set rooted at the agent, because undoing only that agent's own writes would leave wrong the records and payments other agents built on them. mode 'agent_only' runs the naive agent-only undo for comparison. Returns a job_id; poll get_job. Simulation: this runs on a simulated world, not the real gateway. The repair simulation has three agents: vendor-master (it made the bad bank-account change), payments and reconciler-reporter. get_system_health describes the scenario.
+> Undo an agent's changes and repair exactly the downstream work they contaminated, then produce a receipt. By default (mode 'damage_set') it computes the damage set rooted at the agent, because undoing only that agent's own writes would leave wrong the records and payments other agents built on them. mode 'agent_only' runs the naive agent-only undo for comparison. If the monitor did not recognise your fault, name the root yourself with `root` (a task id, a record key such as invoice:INV000001, or a document, message or version reference from the log) and leave agent_id out: the same fence, approval and receipt path runs, and the receipt says the root was declared by the operator. Returns a job_id; poll get_job. Simulation: this runs on a simulated world, not the real gateway. The repair simulation has three agents: vendor-master (it made the bad bank-account change), payments and reconciler-reporter. get_system_health describes the scenario.
 
 | Argument | Type | Required | Description |
 |---|---|---|---|
-| `agent_id` | string | yes | The agent's id from list_agents, such as 'payments'. |
+| `agent_id` | string | no | The agent's id from list_agents, such as 'payments'. |
+| `root` | string | no | Optional. A root you name instead of an agent: a task id, a record key, or a document, message or version reference. Repair then proceeds without an alert. |
 | `mode` | string, one of `damage_set`, `agent_only` | no | damage_set (default) or agent_only. |
 | `auto_approve` | boolean, default `false` | no | Approve steps that need a human without asking. |
 
@@ -302,8 +303,8 @@ Runs on: simulation World. Writes, destructive. Returns a job id; poll `get_job`
 
 Runs on: demo slice + simulation World. Writes, destructive. Returns a job id; poll `get_job`.
 
-> Reset the shared demo to its clean known starting state: stop the workload, restore the seeded baseline, clear quarantines, alerts and incidents, and start the workload again. Use it to start fresh between tests. Returns a job_id; poll get_job, which is usually ready within a few seconds. Simulation: this runs on a simulated world, not the real gateway.
+> Reset the shared demo to its clean known starting state: stop the workload, restore the seeded baseline, clear quarantines, alerts and incidents, and start the workload again. Use it to start fresh between tests. Returns a job_id; poll get_job, which is usually ready within a few seconds. Several judges share this world: the reset is refused, with a plain message, while another session has an open incident or a task in flight. Simulation: this runs on a simulated world, not the real gateway.
 
 | Argument | Type | Required | Description |
 |---|---|---|---|
-| `new_session` | boolean, default `false` | no | Per-judge sessions are turned off; leave this false. |
+| `new_session` | boolean, default `false` | no | Not supported; sessions come from the connection. Leave false. |

@@ -153,6 +153,8 @@ class ConsoleService:
                 for root in item.get("roots", [])
             ],
             "stopwatch": item.get("stopwatch") if finished else None,
+            "timings": item.get("timings") if finished else None,
+            "verify_summary": item.get("verify_summary") if finished else None,
             "counts": counts,
             "counts_source": "receipt" if "restored" in raw_counts else "plan",
             "pending_approval": list(item.get("pending_approval") or []),

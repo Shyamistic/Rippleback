@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from rippleback.llmproxy.config import NANO_PER_MINOR
 from rippleback.sessions import Limits, SessionRegistry, session_key
 
 
@@ -26,16 +25,17 @@ def test_the_request_rate_is_per_session_and_recovers_after_a_minute() -> None:
 
 
 def test_the_task_count_and_the_model_budget_are_per_session() -> None:
-    reg = SessionRegistry(Limits(tasks=2, model_spend_minor=5))
+    reg = SessionRegistry(Limits(tasks=2, model_actions=2))
     for n in range(2):
         assert reg.admit("a", 1.0, starts_task=True) is None
         reg.own_task("a", f"t{n}", 1.0)
     over = reg.admit("a", 2.0, starts_task=True)
     assert over is not None and over.reason == "task_limit"
     assert reg.admit("b", 2.0, starts_task=True) is None
-    reg.add_spend("b", 5 * NANO_PER_MINOR, 3.0)
-    spent = reg.admit("b", 4.0)
-    assert spent is not None and spent.reason == "spend_limit" and "5 cents" in spent.message
+    assert reg.admit("b", 3.0, model_action=True) is None
+    assert reg.admit("b", 3.0, model_action=True) is None
+    spent = reg.admit("b", 4.0, model_action=True)
+    assert spent is not None and spent.reason == "spend_limit" and "2 AI-driven" in spent.message
 
 
 def test_a_reset_is_refused_while_another_session_has_open_work_and_not_for_its_own() -> None:
@@ -52,7 +52,10 @@ def test_a_reset_is_refused_while_another_session_has_open_work_and_not_for_its_
     assert reg.guard_reset("b") is None
 
 
-def test_ownership_scopes_reads_to_the_session_that_started_the_work() -> None:
+def test_ids_belong_to_the_first_session_that_works_on_them() -> None:
     reg = SessionRegistry()
-    reg.own_task("a", "task-1", 1.0)
+    assert reg.visible("b", "task", "task:seeded"), "an unowned id is visible to all"
+    assert reg.claim("a", "task", "task:task-1", 1.0)
     assert reg.owns("a", "task", "task-1") and not reg.owns("b", "task", "task-1")
+    assert not reg.visible("b", "task", "task:task-1") and reg.visible("a", "task", "task-1")
+    assert not reg.claim("b", "task", "task-1", 2.0), "a second session cannot take it"

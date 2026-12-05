@@ -111,6 +111,11 @@ class RepairTools:
         }
         if incident.get("mode") == "agent_only":
             body["mode"] = "agent_only"
+        for extra in ("timings", "verify_summary"):
+            if incident.get(extra):
+                body[extra] = incident[extra]
+        if any(r.get("named_by") == "operator" for r in _objects(incident, "roots")):
+            body["root_declared_by_operator"] = True
         if incident.get("pending_approval"):
             body["pending_approval"] = incident["pending_approval"]
         return body
@@ -132,6 +137,10 @@ class RepairTools:
     # ----- rollback, approval, execution ---------------------------------------------------
 
     async def rollback_agent(self, request: RollbackRequest) -> JobWork:
+        if request.root is not None:
+            return self._declared_rollback(request)
+        if not request.agent_id:
+            raise invalid_input("Give agent_id (from list_agents) or root.")
         if request.agent_id not in await self._agent_ids():
             raise not_found("agent", request.agent_id, self.agent_hint)
         mode = "sound" if request.mode == "damage_set" else "agent_only"
@@ -157,6 +166,37 @@ class RepairTools:
                 incident_id = str(result["incident_id"])
                 await self._approve(incident_id, None, "auto-approve")
                 result = await self._execute(incident_id, progress)
+            elif result["status"] == AWAITING_APPROVAL:
+                progress(FOLLOW_UP)
+            return result
+
+        return work
+
+    def _declared_rollback(self, request: RollbackRequest) -> JobWork:
+        """Repair from a root the judge named: the same plan, approval and receipt path."""
+        if request.mode != "damage_set":
+            raise invalid_input("A declared root is repaired with mode damage_set only.")
+        root = str(request.root)
+
+        async def work(progress: ProgressFn) -> JsonObject:
+            progress(f"Fencing and repairing from the root you named, {root}, in {self.where}.")
+            status, started = await self._call(
+                "POST", "/incidents/declare-root", body={"root": root}
+            )
+            if status == 404:
+                raise not_found("root", root, str(started.get("message", INCIDENT_HINT)))
+            if status != 202:
+                raise backend_restarting()
+            job = await self._follow(
+                str(started["job_id"]), progress, settled=frozenset({"done", AWAITING_APPROVAL})
+            )
+            result = self._result(job, request.mode)
+            result["root_declared_by_operator"] = root
+            if result["status"] == AWAITING_APPROVAL and request.auto_approve:
+                incident_id = str(result["incident_id"])
+                await self._approve(incident_id, None, "auto-approve")
+                result = await self._execute(incident_id, progress)
+                result["root_declared_by_operator"] = root
             elif result["status"] == AWAITING_APPROVAL:
                 progress(FOLLOW_UP)
             return result
@@ -267,7 +307,9 @@ class RepairTools:
             )
         if status != 200:
             raise backend_restarting()
-        return receipt
+        summary = self._summary(await self._incident_body(incident_id))
+        extra = {k: summary[k] for k in ("timings", "verify_summary") if k in summary}
+        return {**receipt, "ops_summary": extra} if extra else receipt
 
     async def verify_receipt(self, incident_id: str) -> JsonObject:
         verifier = verifier_command()

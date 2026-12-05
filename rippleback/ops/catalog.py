@@ -122,7 +122,8 @@ def text_list(description: str) -> JsonObject:
 
 SESSION: dict[str, JsonObject] = {
     "session_id": text(
-        "Leave this out. Everyone shares one demo world; per-judge sessions are turned off."
+        "Leave this out. Everyone shares one demo world; your session comes from the connection "
+        "(Mcp-Session-Id, or the X-Rippleback-Session header) and owns what it starts."
     )
 }
 PAGING: dict[str, JsonObject] = {

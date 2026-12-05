@@ -82,6 +82,8 @@ class RollbackRequest:
     agent_id: str
     mode: str
     auto_approve: bool
+    root: str | None = None
+    """A root the judge names (a task, a record key, a document reference), instead of an agent."""
 
 
 @dataclass(frozen=True)

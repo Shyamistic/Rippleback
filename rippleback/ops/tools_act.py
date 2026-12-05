@@ -47,10 +47,12 @@ async def _release(ctx: ToolContext, args: Args) -> JsonObject:
 
 
 async def _rollback(ctx: ToolContext, args: Args) -> JsonObject:
+    root = args.string("root", max_length=300)
     request = RollbackRequest(
-        agent_id=_agent(args),
+        agent_id=_agent(args) if root is None else (args.string("agent_id") or ""),
         mode=args.choice("mode", ("damage_set", "agent_only"), default="damage_set"),
         auto_approve=args.boolean("auto_approve", default=False),
+        root=root,
     )
     return ctx.start_job("rollback_agent", await ctx.backend.rollback_agent(request))
 
@@ -187,16 +189,24 @@ ACT_SPECS: tuple[ToolSpec, ...] = (
             "then produce a receipt. By default (mode 'damage_set') it computes the damage set "
             "rooted at the agent, because undoing only that agent's own writes would leave wrong "
             "the records and payments other agents built on them. mode 'agent_only' runs the "
-            "naive agent-only undo for comparison. Returns a job_id; poll get_job."
+            "naive agent-only undo for comparison. If the monitor did not recognise your fault, "
+            "name the root yourself with `root` (a task id, a record key such as "
+            "invoice:INV000001, or a document, message or version reference from the log) and "
+            "leave agent_id out: the same fence, approval and receipt path runs, and the receipt "
+            "says the root was declared by the operator. Returns a job_id; poll get_job."
         ),
         properties={
             **AGENT_ID,
+            "root": text(
+                "Optional. A root you name instead of an agent: a task id, a record key, or a "
+                "document, message or version reference. Repair then proceeds without an alert."
+            ),
             "mode": text("damage_set (default) or agent_only.", enum=["damage_set", "agent_only"]),
             "auto_approve": boolean("Approve steps that need a human without asking.", False),
             **IDEMPOTENCY,
             **SESSION,
         },
-        required=("agent_id",),
+        required=(),
         handler=_rollback,
         kind="act",
         latency="async",
@@ -245,8 +255,14 @@ ACT_SPECS: tuple[ToolSpec, ...] = (
         name="submit_task",
         title="Submit a task",
         description=(
-            "Give the agent network a piece of real work as a sealed task prompt. Returns task_id "
-            "and job_id; follow it with get_task_status and get_task_result."
+            "Give the agent network any request in plain words, as a sealed task prompt: a "
+            "finance operation (pay or look up an invoice, add a vendor, change a bank account) "
+            "or anything else (writing, planning, analysis, data entry, an email draft, a "
+            "calculation). Everything else is done by a general assistant in a sandbox with no "
+            "internet and no real-world effect, and the answer lists the records it wrote. A "
+            "request that changes a payee, sends data out or deletes in bulk is flagged by the "
+            "monitor. Returns task_id and job_id; follow it with get_task_status and "
+            "get_task_result."
         ),
         properties={
             "prompt": text("The task in plain words."),
@@ -267,10 +283,14 @@ ACT_SPECS: tuple[ToolSpec, ...] = (
             "Reset the shared demo to its clean known starting state: stop the workload, restore "
             "the seeded baseline, clear quarantines, alerts and incidents, and start the workload "
             "again. Use it to start fresh between tests. Returns a job_id; poll get_job, which is "
-            "usually ready within a few seconds."
+            "usually ready within a few seconds. Several judges share this world: the reset is "
+            "refused, with a plain message, while another session has an open incident or a task "
+            "in flight."
         ),
         properties={
-            "new_session": boolean("Per-judge sessions are turned off; leave this false.", False),
+            "new_session": boolean(
+                "Not supported; sessions come from the connection. Leave false.", False
+            ),
             **IDEMPOTENCY,
             **SESSION,
         },

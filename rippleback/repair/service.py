@@ -314,6 +314,59 @@ class RepairService:
             )
         return job
 
+    # ----- a root the operator names (R9) ------------------------------------------------------
+    def _declared_refs(self, root: str) -> tuple[list[str], int]:
+        """The closure roots for a root a judge names, and the seq it began at.
+        A task id or `task:<id>`; a record key such as `invoice:INV1` (its live version); a
+        `version:`, `document:`, `message:` or `effect:` reference that the ledger holds. Raises
+        `LookupError` with a plain sentence when the ledger knows nothing of it."""
+        import json
+
+        text = root.strip()
+        events = self.world.ledger.events()
+        view = self.world.view()
+        head, _, tail = text.partition(":")
+        if head == "task" or not tail:
+            task_id = tail or text
+            seqs = [int(e["seq"]) for e in events if e.get("task_id") == task_id]  # type: ignore[call-overload]
+            if seqs:
+                return [f"task:{task_id}"], min(seqs)
+        elif head == "version":
+            meta = view.version(text)
+            if meta is not None:
+                return [text], int(meta.writer_event_seq or 1)
+        elif head in ("document", "message", "effect", "config", "queue_item"):
+            for event in events:
+                if text in json.dumps(event["payload"], default=str):
+                    return [text], int(event["seq"])  # type: ignore[call-overload]
+        else:
+            versions = [v for v in view.versions_of(text) if v.op != "delete"]
+            if versions:
+                return [versions[-1].ref], int(versions[-1].write_seq)
+        raise LookupError(
+            f"The ledger holds nothing named {text!r}. Name a task id, a record key such as "
+            "invoice:INV000001, or a version, document, message or effect reference from the log."
+        )
+
+    async def declare_root(self, root: str, *, idempotency_key: str | None = None) -> Job:
+        """Contain and repair from a root the operator names, when no alert named one. The same
+        fence, plan, approval and receipt path as `rollback_agent`; the receipt names the root as
+        `named_by: operator` (evidence `operator.named_root`)."""
+        import re
+
+        refs, onset = self._declared_refs(root)
+        incident_id = "declared-" + (re.sub(r"[^A-Za-z0-9._-]+", "-", root.strip()).strip("-")[:48])
+        fence = await self.world.core.containment.install_fence(incident_id, refs)
+        self.cancel_roots.add(incident_id)
+        if incident_id not in self.incidents:
+            self.open_incident(incident_id, tuple(fence.roots), onset_seq=onset)
+        job, created = self._job(incident_id, "declare_root", idempotency_key)
+        if created:
+            job.task = asyncio.create_task(
+                self._run(job, self.incidents[incident_id], agent_only=None)
+            )
+        return job
+
     async def _run(
         self, job: Job, incident: Incident, *, agent_only: str | None, baseline: str = "agent_only"
     ) -> None:

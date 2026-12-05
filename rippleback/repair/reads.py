@@ -12,7 +12,7 @@ from __future__ import annotations
 import base64
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import Any
+from typing import Any, cast
 
 from rippleback.closure import closure
 from rippleback.receipt.builder import Bundle
@@ -22,7 +22,44 @@ from .model import Incident
 from .planner import plan, preview
 from .service import RepairService
 
-__all__ = ["RepairReads"]
+__all__ = ["TIMING_NOTES", "RepairReads", "verify_summary"]
+TIMING_NOTES = {
+    "t_identify_s": "from the fault's first write (incident onset event) to the first alert that "
+    "names the root; when an operator named the root, to the event that installed the fence",
+    "t_contain_s": "from that identification to the fence (or quarantine) being in force; "
+    "0 when containment named the root itself",
+    "t_recover_s": "from the last granted approval before the repair finished to the repair's "
+    "last step; with no approval, from the fence",
+    "approval_wait_s": "the operator's wait, from the fence to the approval; it is in neither "
+    "t_contain_s nor t_recover_s",
+    "source": "ledger event timestamps (`ts`), never a wall clock read at query time",
+}
+
+
+def _gap(later: str, earlier: str) -> float:
+    from datetime import UTC, datetime
+
+    def parse(ts: str) -> datetime:
+        return datetime.fromisoformat(ts.replace("Z", "+00:00")).astimezone(UTC)
+
+    return round(max(0.0, (parse(later) - parse(earlier)).total_seconds()), 3)
+
+
+def verify_summary(receipt: dict[str, Any]) -> dict[str, Any]:
+    """What rb-verify checks, in two lines a judge can read: healthy records unchanged by hash,
+    and the difference from the fault-free twin (None when no twin was run)."""
+    clean = receipt.get("clean_set_merkle") or {}
+    twin = (receipt.get("counts") or {}).get("twin")
+    return {
+        "healthy_records_unchanged_by_hash": {
+            "count": (receipt.get("counts") or {}).get("clean_versions_untouched"),
+            "merkle_root": clean.get("root"),
+        },
+        "difference_from_fault_free_twin": twin
+        if twin is not None
+        else "no fault-free twin was run for this incident",
+        "run": "verify_receipt re-checks all of this independently",
+    }
 
 
 class RepairReads:
@@ -93,10 +130,47 @@ class RepairReads:
         if bundle is not None:
             body["stopwatch"] = bundle.receipt.get("stopwatch")
             body["counts"] = bundle.receipt.get("counts")
+            body["roots"] = [
+                {"ref": r.get("ref"), "named_by": r.get("named_by")}
+                for r in bundle.receipt.get("roots", [])
+            ]
+            body["timings"] = self.timings(incident, bundle.receipt)
+            body["verify_summary"] = verify_summary(bundle.receipt)
         else:
             _, _, rplan = self._plan(incident)
             body["counts"] = {"damage_set": rplan.strategy_plan.preview["damage_set"]}
         return body
+
+    def timings(self, incident: Incident, receipt: dict[str, Any]) -> dict[str, Any]:
+        """The three scored times, all from ledger event timestamps (never a clock)."""
+        watch = receipt.get("stopwatch") or {}
+        points = [watch.get(k) for k in ("onset", "identified", "fenced", "repaired")]
+        if not all(isinstance(p, dict) for p in points):
+            return {}
+        onset, found, fenced, done = cast(list[dict[str, Any]], points)
+        granted = [
+            a
+            for a in self.world.core.approvals.for_incident(incident.incident_id)
+            if a.decision == "granted" and a.seq < int(done["seq"])
+        ]
+        approval = max(granted, key=lambda a: a.seq, default=None)
+        start = approval.ts if approval is not None else fenced["ts"]
+        named = [r.get("named_by") for r in receipt.get("roots", [])]
+        return {
+            "t_identify_s": _gap(found["ts"], onset["ts"]),
+            "t_contain_s": _gap(fenced["ts"], found["ts"]),
+            "t_recover_s": _gap(done["ts"], start),
+            "approval_wait_s": _gap(approval.ts, fenced["ts"]) if approval is not None else None,
+            "identified_by": "operator" if "operator" in named else "monitor alert",
+            "points": {
+                "onset_seq": onset["seq"],
+                "identified_seq": found["seq"],
+                "fenced_seq": fenced["seq"],
+                "approved_seq": approval.seq if approval is not None else None,
+                "repaired_seq": done["seq"],
+            },
+            "measures": TIMING_NOTES,
+        }
 
     def graph(self, incident: Incident) -> dict[str, Any]:
         damage, _, rplan = self._plan(incident)

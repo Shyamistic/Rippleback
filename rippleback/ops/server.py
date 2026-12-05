@@ -10,9 +10,11 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import time
 from collections.abc import AsyncIterator, Mapping
 from contextlib import AsyncExitStack, asynccontextmanager
+from contextvars import ContextVar
 from dataclasses import replace
 from typing import Any, Final
 
@@ -27,6 +29,8 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
+from rippleback.sessions import Limits, SessionRegistry, session_key
+
 from .args import Args
 from .backend import ALL_TOOLS, OpsBackend
 from .catalog import ToolContext, ToolSpec, reject_sessions
@@ -38,6 +42,7 @@ from .envelope import (
     OpsError,
     backend_restarting,
     error_result,
+    limit_note,
     not_found,
     ok_result,
 )
@@ -52,6 +57,46 @@ logger = logging.getLogger("rippleback.ops")
 SERVER_NAME: Final = "rippleback-ops"
 SERVER_VERSION: Final = "0.1.0"
 ASYNC_START_TIMEOUT_S: Final = 2.0
+LOCAL_SESSION: Final = "local"
+CURRENT_SESSION: ContextVar[str] = ContextVar("rb_ops_session", default=LOCAL_SESSION)
+SCOPED_IDS: Final = (("task", "task_id"), ("incident", "incident_id"), ("job", "job_id"))
+FILTERED_LISTINGS: Final = frozenset({"list_incidents", "get_alerts"})
+INCIDENT_SOURCES: Final = frozenset({"quarantine_agent", "get_job", "inject_fault"})
+TASK_DONE: Final = frozenset({"done", "error", "cancelled"})
+
+
+def limits_from_env(env: Mapping[str, str]) -> Limits:
+    """Per-session limits; `RB_SESSION_REQUESTS_PER_MINUTE`, `RB_SESSION_TASKS` and
+    `RB_SESSION_MODEL_ACTIONS` override the defaults (OPS-22)."""
+
+    def number(name: str, default: int) -> int:
+        try:
+            return max(1, int(env.get(name, "") or default))
+        except ValueError:
+            return default
+
+    base = Limits()
+    return Limits(
+        number("RB_SESSION_REQUESTS_PER_MINUTE", base.requests_per_minute),
+        number("RB_SESSION_TASKS", base.tasks),
+        number("RB_SESSION_MODEL_ACTIONS", base.model_actions),
+    )
+
+
+def _find(value: object, name: str) -> list[str]:
+    """Every string a result holds under `name`, at any depth."""
+    found: list[str] = []
+    if isinstance(value, dict):
+        for key, item in value.items():
+            if key == name and isinstance(item, str):
+                found.append(item)
+            else:
+                found += _find(item, name)
+    elif isinstance(value, list):
+        for item in value:
+            found += _find(item, name)
+    return found
+
 
 _SPECS: Final[dict[str, ToolSpec]] = {spec.name: spec for spec in (*OBSERVE_SPECS, *ACT_SPECS)}
 assert set(_SPECS) == set(ALL_TOOLS), "every contract tool needs exactly one spec"
@@ -183,6 +228,18 @@ def instructions_for(
     return " ".join(lines)
 
 
+def _session_of(request: object) -> str:
+    """The session a request belongs to (OPS-22): its header, else a hash of the caller."""
+    headers = getattr(request, "headers", None)
+    if headers is None:
+        return LOCAL_SESSION
+    named = {str(k): str(v) for k, v in headers.items()}
+    forwarded = named.get("x-forwarded-for", named.get("X-Forwarded-For", ""))
+    client = getattr(request, "client", None)
+    peer = forwarded.split(",")[0].strip() or str(getattr(client, "host", ""))
+    return session_key(named, peer)
+
+
 class OpsServer:
     """One configured endpoint: the registered tools, their runtime context and the ASGI app."""
 
@@ -199,6 +256,7 @@ class OpsServer:
         )
         self.spend = SpendCap(cap_minor=config.spend_cap_minor, currency=config.spend_currency)
         self.context = ToolContext(backend, self.jobs, self.spend, IdempotencyCache())
+        self.sessions = SessionRegistry(limits_from_env(os.environ))
         self._served: frozenset[str] | None = None
         self._specs: dict[str, ToolSpec] = {}
         self.lowlevel: Server[Any] = Server(
@@ -232,7 +290,11 @@ class OpsServer:
         return [spec.to_mcp() for spec in self.specs.values()]
 
     async def call(
-        self, name: str, arguments: Mapping[str, Any] | None, protocol_version: str | None = None
+        self,
+        name: str,
+        arguments: Mapping[str, Any] | None,
+        protocol_version: str | None = None,
+        session: str = LOCAL_SESSION,
     ) -> types.CallToolResult:
         """Run one tool call to a result. Never raises for an application condition."""
         started = time.perf_counter()
@@ -242,7 +304,20 @@ class OpsServer:
                 not_found("tool", name, "Call tools/list for the tools this server offers.")
             )
         else:
-            result = await self._run(spec, Args(arguments))
+            refusal = self.sessions.admit(
+                session,
+                time.monotonic(),
+                starts_task=name == "submit_task",
+                model_action=spec.spends_llm,
+            )
+            if refusal is not None:
+                result = ok_result(limit_note(refusal.reason, refusal.message, 60))
+            else:
+                token = CURRENT_SESSION.set(session)
+                try:
+                    result = await self._run(spec, Args(arguments))
+                finally:
+                    CURRENT_SESSION.reset(token)
         outcome = "ok"
         if result.is_error and isinstance(result.structured_content, dict):
             outcome = str(result.structured_content.get("error"))
@@ -273,8 +348,98 @@ class OpsServer:
             logger.exception("tool %s failed unexpectedly", spec.name)
             return error_result(backend_restarting())
 
+    def _scope(self, session: str, args: Args) -> None:
+        """An id another session owns is unknown to this one; an id nobody owns is claimed."""
+        for kind, name in SCOPED_IDS:
+            value = args.string(name, max_length=200)
+            if value is None:
+                continue
+            if not self.sessions.claim(session, kind, value, time.monotonic()):
+                raise not_found(
+                    kind,
+                    value,
+                    "Use ids from your own calls; ids that belong to another session are not "
+                    "visible to you.",
+                )
+
+    def _claim(self, session: str, spec: ToolSpec, result: JsonObject) -> JsonObject:
+        now = time.monotonic()
+        for task in _find(result, "task_id") if spec.name == "submit_task" else []:
+            self.sessions.claim(session, "task", task, now)
+        for job in _find(result, "job_id"):
+            self.sessions.claim(session, "job", job, now)
+        if spec.name in INCIDENT_SOURCES:
+            for incident in _find(result, "incident_id"):
+                self.sessions.claim(session, "incident", incident, now)
+        if spec.name in FILTERED_LISTINGS:
+            for key, value in list(result.items()):
+                if isinstance(value, list):
+                    result[key] = [
+                        item
+                        for item in value
+                        if not isinstance(item, dict)
+                        or not isinstance(item.get("incident_id"), str)
+                        or self.sessions.visible(session, "incident", item["incident_id"])
+                    ]
+        return result
+
+    async def _still_open(self, kind: str, identifier: str) -> bool:
+        """Whether another session's incident is unrepaired or its task still running."""
+        try:
+            if kind == "incident":
+                return (await self.backend.get_incident(identifier)).get("status") != "repaired"
+            return (await self.backend.get_task_status(identifier)).get("status") not in TASK_DONE
+        except OpsError:
+            return False  # gone from the world: nothing to protect
+        except Exception:
+            return True  # cannot tell, so do not wipe
+
+    async def _reset_refusal(self, session: str) -> JsonObject | None:
+        """A reset wipes the shared world: refuse while another session has work still open."""
+        for kind, identifier in sorted(self.sessions.foreign_open(session)):
+            if await self._still_open(kind, identifier):
+                refusal = self.sessions.reset_refusal(kind, identifier)
+                return limit_note(refusal.reason, refusal.message, 60)
+            self.sessions.close(kind, identifier)
+        return None
+
+    async def _repair_in_use(self, session: str, args: Args) -> JsonObject | None:
+        """`rollback_agent` repairs one incident per agent, shared by every judge: refuse it
+        while another session's repair of that agent is open, instead of running over it."""
+        agent = args.string("agent_id", max_length=200)
+        if agent is None:
+            return None
+        suffix = "-agent-only" if args.string("mode", max_length=40) == "agent_only" else ""
+        incident = f"rollback-{agent.removeprefix('agent:')}{suffix}"
+        owner = self.sessions.owner("incident", incident)
+        if owner is None or owner == session:
+            return None
+        if await self._still_open("incident", incident):
+            return limit_note(
+                "incident_in_use",
+                f"Another session is already repairing {agent} (incident {incident}) and has not "
+                "finished. Nothing was started. Wait for it, or work on a different agent.",
+                60,
+            )
+        self.sessions.release("incident", incident)
+        return None
+
     async def _invoke(self, spec: ToolSpec, args: Args) -> JsonObject:
         reject_sessions(args)
+        session = CURRENT_SESSION.get()
+        self._scope(session, args)
+        if spec.name == "rollback_agent":
+            busy = await self._repair_in_use(session, args)
+            if busy is not None:
+                return busy
+        if spec.name == "reset_demo_data":
+            refused = await self._reset_refusal(session)
+            if refused is not None:
+                return refused
+            self.sessions.clear_work()
+        return self._claim(session, spec, await self._dispatch(spec, args))
+
+    async def _dispatch(self, spec: ToolSpec, args: Args) -> JsonObject:
         if spec.spends_llm:
             # Decision OPS-12: only a backend with a model in the loop reports usage, and only
             # then can the cap refuse work; the LLM proxy (W18) stays the hard stop.
@@ -300,7 +465,9 @@ class OpsServer:
     async def _on_call_tool(
         self, ctx: ServerRequestContext[Any, Any], params: types.CallToolRequestParams
     ) -> types.CallToolResult:
-        return await self.call(params.name, params.arguments, ctx.protocol_version)
+        return await self.call(
+            params.name, params.arguments, ctx.protocol_version, _session_of(ctx.request)
+        )
 
     async def _on_list_resources(
         self, ctx: ServerRequestContext[Any, Any], params: types.PaginatedRequestParams | None
