@@ -1,4 +1,4 @@
-﻿"""A judge-style MCP session on the real gateway, store, effect server and proxy, in process (R9).
+"""A judge-style MCP session on the real gateway, store, effect server and proxy, in process (R9).
 The ops server runs over real Streamable HTTP in both protocol eras and reaches the gateway's
 control API as it would over ops_net. The model is a scripted provider and the monitor is not
 attached (`tests/monitor` covers it), so this shows the plumbing a judge's assistant uses: a
