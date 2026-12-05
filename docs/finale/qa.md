@@ -1,6 +1,6 @@
 # Jury Q&A
 
-State: 3 Dec 2026, draft 1. Numbers marked PENDING wait for `reports/R2b.md`; replace them in
+State: 6 Dec 2026, draft 2. A number that no report backs yet is left out, not marked; add it in
 `deck.yaml`, then here. `tests/finale/test_deck.py` checks that every answer has at most four
 sentences and that every sentence carries a source tag.
 
@@ -103,15 +103,15 @@ code on a simulated world with scripted agents.
 
 ### 15. Is the public endpoint the real system?
 
-**Answer.** No, it runs a simulation: scripted agents on a simulated world, with the real closure, fence, repair and receipt code and the real `rb-verify` [1]. `get_system_health` reports `backend: simulation`, and every tool description says so [2]. The real stack in Docker has run 200 invoices as 800 tasks with 0 failed, and eight agents on the real gateway for 1,410 tasks with 0 failed, all with scripted agents and no model [3]. Serving the public endpoint from the real stack (R5b) is PENDING, and `make cp3` passed all 11 verdicts on R2b's branch on 3 Dec, which is PENDING MERGE [4].
+**Answer.** No, it runs a simulation: scripted agents on a simulated world, with the real closure, fence, repair and receipt code and the real `rb-verify` [1]. `get_system_health` reports `backend: simulation`, and every tool description says so [2]. The real stack in Docker has run 200 invoices as 800 tasks with 0 failed, and eight agents on the real gateway for 1,410 tasks with 0 failed, all with scripted agents and no model [3]. `make cp3` passed all 11 verdicts on the real stack, with agent-only undo leaving 7 wrong records, snapshot restore 46 and Rippleback 0 on forks of one incident, but the public endpoint is not served from the real stack yet [4].
 
-**Sources.** [1] docs/CONNECT.md, opening section. [2] reports/R5a.md, "What judges can do now". [3] reports/R2a.md, "Acceptance results"; reports/R3b.md, addendum, "Real-stack run". [4] docs/finale/deck.yaml, metrics cp3_result and public_real_stack (reports/R2b.md and reports/R5b.md do not exist yet).
+**Sources.** [1] docs/CONNECT.md, opening section. [2] reports/R5a.md, "What judges can do now". [3] reports/R2a.md, "Acceptance results"; reports/R3b.md, addendum, "Real-stack run". [4] docs/finale/evidence/cp3_20261204T172958Z.json; docs/finale/deck.yaml, metric public_backend (healthz shows 20 tools, 5 Dec).
 
 ### 16. How fast do you detect a fault, and how many false alarms do you raise?
 
-**Answer.** We have no measured value on the real stack: detection rate and time to identify for F01, F05 and F06 are PENDING [1]. Our targets are a median under 10 s to identify, containment within 5 s after identification, and under 1 false alarm per 100 clean tasks [2]. The identification time on a simulated receipt equals the fenced time, because the operator named the root, so it says nothing about detection speed [3].
+**Answer.** We have no measured value on the real stack: detection rate and time to identify for F01, F05 and F06 are not measured [1]. Our targets are a median under 10 s to identify, containment within 5 s after identification, and under 1 false alarm per 100 clean tasks [2]. The identification time on a simulated receipt equals the fenced time, because the operator named the root, so it says nothing about detection speed [3].
 
-**Sources.** [1] docs/finale/deck.yaml, the PENDING metrics (reports/R2b.md is not yet written). [2] abstract_draft.txt, Expected Outcomes. [3] docs/CONNECT.md, "Things to know".
+**Sources.** [1] docs/LIMITS.md rows 13 and 32 (reports/R2b.md is not yet written). [2] abstract_draft.txt, Expected Outcomes. [3] docs/CONNECT.md, "Things to know".
 
 ### 17. Is the proof of the repair rule complete?
 
@@ -196,9 +196,9 @@ code on a simulated world with scripted agents.
 ## What we do not claim
 
 - That the public endpoint is the real system. It is a simulation.
-- That we detect every fault, or that detection speed, containment time or false-alarm rate has been measured on the real stack. They are PENDING until `reports/R2b.md` backs them.
-- That the end-to-end core proof is part of the repository. `make cp3` passed all 11 verdicts on R2b's branch on 3 Dec, with 7 wrong records left by agent-only undo and 46 by snapshot restore: PENDING MERGE until `reports/R2b.md` exists.
-- That the public endpoint runs on the real stack (R5b, PENDING), or that our baselines and stop probes are measured (R4, PENDING).
+- That we detect every fault, or that detection speed, containment time or false-alarm rate has been measured on the real stack. They are not measured yet; `reports/R2b.md` will back them.
+- That the end-to-end core proof is more than one fault in one run. `make cp3` passed all 11 verdicts on the real stack, with 7 wrong records left by agent-only undo, 46 by snapshot restore and 0 by Rippleback, in one scenario.
+- That the public endpoint runs on the real stack: it is a simulation today. Or that the baselines (simulation) and the stop probes (gateway code in one process, not Docker) measure a live system.
 - That a model check of 15 prompts in one run, 14 right, shows how reliable a model is in the network.
 - That an email already delivered can be unsent or that money which settled can be recalled. We refund, correct and list open items.
 - That a language model's redo is identical byte for byte. Clean records are; redone ones are checked by invariants.

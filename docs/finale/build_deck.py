@@ -1,7 +1,10 @@
-"""Build docs/finale/deck.pptx from docs/finale/deck.yaml.
+"""Build the two decks in docs/finale from docs/finale/deck.yaml.
 
-    python docs/finale/build_deck.py            # validate, then write deck.pptx
+    python docs/finale/build_deck.py            # validate, then write both decks
     python docs/finale/build_deck.py --check    # validate only
+
+`slides` is the pitch deck (pitch_deck.pptx, at most 8 slides, the one SEED receives).
+`full_slides` is the long deck kept for questions (deck_full.pptx).
 
 deck.yaml is the one place a number lives. Slide text and speaker notes refer to a metric as
 {metric_name}; this script fills it in. `validate` is also what tests/finale/test_deck.py runs:
@@ -27,7 +30,13 @@ from pptx.util import Inches, Pt
 
 HERE = Path(__file__).resolve().parent
 SPEC_PATH = HERE / "deck.yaml"
-DECK_PATH = HERE / "deck.pptx"
+PITCH_PATH = HERE / "pitch_deck.pptx"
+FULL_PATH = HERE / "deck_full.pptx"
+# key in deck.yaml: (output file, fewest slides, most slides)
+DECKS = {
+    "slides": (PITCH_PATH, 1, 8),
+    "full_slides": (FULL_PATH, 10, 14),
+}
 
 PLACEHOLDER = re.compile(r"\{([a-z0-9_]+)\}")
 KINDS = {"measured", "fact", "target", "pending", "pending_merge"}
@@ -47,7 +56,6 @@ ALLOWED_DIGITS = (
     re.compile(r"Theorem \d"),
     re.compile(r"revision \d+(?:\.\d+)?"),
 )
-MIN_SLIDES, MAX_SLIDES = 10, 14
 
 NAVY = RGBColor(0x14, 0x2B, 0x4A)
 WHITE = RGBColor(0xFF, 0xFF, 0xFF)
@@ -103,6 +111,7 @@ def visible_templates(slide: dict[str, Any]) -> list[str]:
         if slide.get(key):
             out.append(slide[key])
     out.extend(slide.get("bullets", []))
+    out.extend(slide.get("flow", []))
     for row in slide.get("table", []):
         out.extend(row)
     return out
@@ -157,14 +166,21 @@ def validate_metrics(spec: dict[str, Any]) -> list[str]:
 
 def validate_slides(spec: dict[str, Any]) -> list[str]:
     problems: list[str] = []
-    slides = spec.get("slides", [])
-    if not MIN_SLIDES <= len(slides) <= MAX_SLIDES:
-        problems.append(f"{len(slides)} slides; the deck has {MIN_SLIDES} to {MAX_SLIDES}")
+    for key, (_path, fewest, most) in DECKS.items():
+        problems.extend(_validate_deck(spec, key, fewest, most))
+    return problems
+
+
+def _validate_deck(spec: dict[str, Any], key: str, fewest: int, most: int) -> list[str]:
+    problems: list[str] = []
+    slides = spec.get(key, [])
+    if not fewest <= len(slides) <= most:
+        problems.append(f"{key}: {len(slides)} slides; the deck has {fewest} to {most}")
     ctx = build_context(spec)
     shown = "\n".join(ctx[k] for k in ("link_endpoint", "link_github") if k in ctx)
     all_text: list[str] = []
     for slide in slides:
-        sid = slide.get("id", "?")
+        sid = f"{key}/{slide.get('id', '?')}"
         if not str(slide.get("notes", "")).strip():
             problems.append(f"slide {sid}: no speaker notes")
         for template in all_templates(slide):
@@ -198,7 +214,7 @@ def validate_slides(spec: dict[str, Any]) -> list[str]:
     joined = "\n".join(all_text) + "\n" + shown
     for url in (spec["links"]["endpoint"], spec["links"]["github"]):
         if url not in joined:
-            problems.append(f"the deck never shows {url}")
+            problems.append(f"{key}: the deck never shows {url}")
     return problems
 
 
@@ -290,6 +306,39 @@ def add_footer(slide: Slide, spec: dict[str, Any], number: int, total: int) -> N
     add_runs(frame.text_frame.paragraphs[0], text, 10, GREY)
 
 
+def add_flow(slide: Slide, steps: list[str], top: float) -> float:
+    """A row of boxes joined by arrows: each step is 'Label|caption'."""
+    count = len(steps)
+    gap = 0.28
+    width = (BODY_W - gap * (count - 1)) / count
+    height = 1.9
+    for index, step in enumerate(steps):
+        label, _, caption = step.partition("|")
+        left = BODY_LEFT + index * (width + gap)
+        box = slide.shapes.add_shape(5, Inches(left), Inches(top), Inches(width), Inches(height))
+        dark = index in (1, count - 1)
+        box.fill.solid()
+        box.fill.fore_color.rgb = NAVY if dark else RGBColor(0xE8, 0xEE, 0xF6)
+        box.line.color.rgb = NAVY
+        frame = box.text_frame
+        frame.word_wrap = True
+        ink = WHITE if dark else INK
+        add_runs(frame.paragraphs[0], label, 15, ink, bold=True)
+        add_runs(frame.add_paragraph(), caption, 11, ink)
+        if index < count - 1:
+            arrow = slide.shapes.add_shape(
+                33,
+                Inches(left + width + 0.02),
+                Inches(top + height / 2 - 0.12),
+                Inches(gap - 0.04),
+                Inches(0.24),
+            )
+            arrow.fill.solid()
+            arrow.fill.fore_color.rgb = ORANGE
+            arrow.line.fill.background()
+    return top + height + 0.3
+
+
 def add_table(slide: Slide, rows: list[list[str]], top: float) -> float:
     height = 0.5 * len(rows)
     shape = slide.shapes.add_table(
@@ -304,13 +353,13 @@ def add_table(slide: Slide, rows: list[list[str]], top: float) -> float:
     return top + height + 0.3
 
 
-def build(spec: dict[str, Any], out: Path = DECK_PATH) -> int:
-    """Write the deck and return the number of slides."""
+def build(spec: dict[str, Any], out: Path = PITCH_PATH, key: str = "slides") -> int:
+    """Write one deck (the pitch deck by default) and return the number of slides."""
     ctx = build_context(spec)
     prs = Presentation()
     prs.slide_width = Inches(SLIDE_W)
     prs.slide_height = Inches(SLIDE_H)
-    slides = spec["slides"]
+    slides = spec[key]
     for number, item in enumerate(slides, start=1):
         slide = prs.slides.add_slide(prs.slide_layouts[6])
         badge = any(
@@ -332,6 +381,8 @@ def build(spec: dict[str, Any], out: Path = DECK_PATH) -> int:
             top = 3.9
         else:
             add_title_bar(slide, title, badge)
+        if item.get("flow"):
+            top = add_flow(slide, [render(step, ctx) for step in item["flow"]], top)
         if item.get("table"):
             rows = [[render(cell, ctx) for cell in row] for row in item["table"]]
             top = add_table(slide, rows, top)
@@ -349,7 +400,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--check", action="store_true", help="validate only, write nothing")
     parser.add_argument("--spec", type=Path, default=SPEC_PATH)
-    parser.add_argument("--out", type=Path, default=DECK_PATH)
+    parser.add_argument("--outdir", type=Path, default=HERE)
     args = parser.parse_args(argv)
     spec = load_spec(args.spec)
     problems = validate(spec, args.spec.parent)
@@ -358,13 +409,16 @@ def main(argv: list[str] | None = None) -> int:
             print(f"error: {problem}", file=sys.stderr)
         return 1
     if args.check:
-        print(f"deck.yaml ok: {len(spec['slides'])} slides, {len(spec['metrics'])} metrics")
+        counts = ", ".join(f"{len(spec[key])} in {key}" for key in DECKS)
+        print(f"deck.yaml ok: {counts}, {len(spec['metrics'])} metrics")
         return 0
-    count = build(spec, args.out)
     pending = sorted(
         n for n, m in spec["metrics"].items() if m["kind"] in ("pending", "pending_merge")
     )
-    print(f"wrote {args.out} ({count} slides); PENDING metrics: {len(pending)}")
+    for key, (path, _fewest, _most) in DECKS.items():
+        out = args.outdir / path.name
+        count = build(spec, out, key)
+        print(f"wrote {out} ({count} slides); PENDING metrics: {len(pending)}")
     return 0
 
 

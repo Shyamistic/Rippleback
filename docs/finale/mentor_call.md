@@ -9,13 +9,13 @@ disqualified. Thirty minutes to pressure-test the build while there is still tim
 Rippleback is a gateway that follows one agent's mistake into the work of the agents that used it, repairs
 only that work, and issues a receipt that a separate program checks. The public endpoint is a
 **simulation**: scripted agents, with the real repair code. Detection on the real stack is not measured yet
-(PENDING, `reports/R2b.md`).
+(`reports/R2b.md` is not written yet).
 
 What has run on the real stack in Docker: 200 invoices, 800 tasks, 0 failed, a ledger of 19,600 events that
 verifies, 0 monitor alerts (`reports/R2a.md`); eight agents on the real gateway, 1,410 tasks, 0 failed; a
 held-out check of a live model, 14 of 15 prompts right on end state, written before the run and not tuned on
-(`reports/R3b.md`). The end-to-end core proof, `make cp3`, passed all 11 verdicts on 3 Dec on R2b's branch:
-PENDING MERGE. Monitor against an attacker, in simulation: it alerted on all 56 variants of one attack family
+(`reports/R3b.md`). The end-to-end core proof, `make cp3`, passed all 11 verdicts on the real stack
+(tag `cp3-core-proof`). Monitor against an attacker, in simulation: it alerted on all 56 variants of one attack family
 (a bank-detail change), not adaptive (`reports/R7b.md`).
 
 ## What to show in five minutes

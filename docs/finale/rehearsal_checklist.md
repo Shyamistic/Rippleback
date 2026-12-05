@@ -15,7 +15,7 @@ thing, not after you have decided to.
 ## 2. Before 8 Dec
 
 - [ ] `.\make.ps1 check` passes on the frozen commit, and its commit id is written here: ______
-- [ ] `python docs\finale\build_deck.py` rebuilds `deck.pptx` with no error, and `deck.yaml` has no PENDING value that `reports/R2b.md` now backs.
+- [ ] `python docs\finale\build_deck.py` rebuilds `pitch_deck.pptx` and `deck_full.pptx` with no error, and `deck.yaml` carries every value `reports/R2b.md` now backs.
 - [ ] Every number in `qa.md` and `video_script.md` still matches `deck.yaml`.
 - [ ] The video and the uncut backup session are recorded on the frozen build (`video_script.md`, section 3).
 - [ ] An outsider who has not read `rippleback/monitor/` has written faults and run the 30 minutes against the system at least once. (`SEED2026_plan.md`, "Finale preparation".)
@@ -41,7 +41,7 @@ Run it on the finale machine, on the finale network if SEED allows it, at the fi
 - [ ] A second laptop, charged, with its charger, in the same bag.
 - [ ] `git clone` of the repository at the frozen commit, `.\make.ps1 setup` done, `verify\.venv` present, and `rb-verify` runs on `docs\sample\bundle.zip` with exit 0.
 - [ ] Node 20 or later installed, and `npx -y @modelcontextprotocol/inspector --cli <endpoint> --transport http --method tools/list` returns the tools (the packages are cached by one earlier run).
-- [ ] `deck.pptx`, the video, the backup session and the deck's source `deck.yaml` copied to it.
+- [ ] `pitch_deck.pptx`, the video, the backup session and the deck's source `deck.yaml` copied to it.
 - [ ] The local simulation host starts on it: `$env:RB_CONTROL_TOKEN='local-demo-token'; .\.venv\Scripts\python.exe -m rippleback.repair.host --port 18571`.
 - [ ] Logged in to the same accounts as the main laptop (section 6), with notifications off.
 

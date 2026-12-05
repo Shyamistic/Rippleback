@@ -44,29 +44,33 @@ def test_every_metric_has_a_source_and_says_what_it_ran_on() -> None:
     assert bd.validate_metrics(SPEC) == []
 
 
-def test_pending_metrics_wait_for_a_named_run() -> None:
-    pending = {n: m for n, m in SPEC["metrics"].items() if m["kind"] == "pending"}
-    for name, metric in pending.items():
-        assert metric["value"] == "PENDING", name
-        assert metric["pending_for"] in {"R2b", "R4", "R5b", "R6", "R7a", "R7b"}, name
-    waiting_for_r2b = {
-        "det_rate_f01",
-        "det_rate_f05",
-        "det_rate_f06",
-        "ident_time_f01",
-        "ident_time_f05",
-        "ident_time_f06",
-        "containment_time",
-        "cp3_result",
-        "b1_wrong_real",
-        "b2_wrong_real",
-    }
-    # A value R2b's report backs is filled in; any that is still unbacked stays PENDING.
-    assert waiting_for_r2b <= set(SPEC["metrics"])
+def test_no_slide_shows_a_pending_value() -> None:
+    """Every value on a slide is backed; an unbacked metric is removed, not shown as PENDING."""
+    for key in bd.DECKS:
+        for slide in SPEC[key]:
+            for template in bd.all_templates(slide):
+                for name in bd.placeholders(template):
+                    metric = SPEC["metrics"].get(name)
+                    if metric is not None:
+                        assert metric["kind"] not in ("pending", "pending_merge"), (
+                            f"{key}/{slide['id']} uses the unbacked metric {name}"
+                        )
     for name, metric in SPEC["metrics"].items():
-        if metric["kind"] == "pending_merge":
-            assert "PENDING MERGE" in metric["value"], name
-            assert metric["pending_for"] == "R2b", name
+        if metric["kind"] in ("pending", "pending_merge"):
+            assert metric["pending_for"] in {"R2b", "R4", "R5b", "R6", "R7a", "R7b", "R9"}, name
+
+
+def test_every_metric_a_slide_uses_exists_and_the_core_proof_is_in() -> None:
+    used = set()
+    for key in bd.DECKS:
+        for slide in SPEC[key]:
+            for template in bd.all_templates(slide):
+                used.update(n for n in bd.placeholders(template) if n in SPEC["metrics"])
+    for name in ("cp3_verdicts", "b1_wrong_real", "b2_wrong_real", "rb_wrong_real"):
+        assert name in used, name
+        assert SPEC["metrics"][name]["kind"] == "measured"
+    assert SPEC["metrics"]["b1_wrong_real"]["value"] == "7"
+    assert SPEC["metrics"]["b2_wrong_real"]["value"] == "46"
 
 
 def test_the_slides_follow_the_rules() -> None:
@@ -77,10 +81,12 @@ def test_the_documents_quote_the_numbers_deck_yaml_lists_and_avoid_banned_words(
     assert bd.validate_docs(SPEC, FINALE) == []
 
 
-def test_the_deck_builds_with_notes_on_every_slide(tmp_path: Path) -> None:
+@pytest.mark.parametrize("key", list(bd.DECKS))
+def test_each_deck_builds_with_notes_on_every_slide(key: str, tmp_path: Path) -> None:
     out = tmp_path / "deck.pptx"
-    count = bd.build(SPEC, out)
-    assert 10 <= count <= 14
+    count = bd.build(SPEC, out, key)
+    _path, fewest, most = bd.DECKS[key]
+    assert fewest <= count <= most
     deck = pptx.Presentation(str(out))
     assert len(deck.slides) == count
     text = []
@@ -94,6 +100,31 @@ def test_the_deck_builds_with_notes_on_every_slide(tmp_path: Path) -> None:
     assert SPEC["links"]["endpoint"] in joined
     assert "https://github.com/Shyamistic/Rippleback" in joined
     assert "{" not in joined, "an unfilled placeholder reached a slide"
+
+
+def _deck_text(path: Path) -> list[tuple[str, str]]:
+    deck = pptx.Presentation(str(path))
+    return [
+        (
+            "\n".join(sh.text_frame.text for sh in sl.shapes if sh.has_text_frame),
+            sl.notes_slide.notes_text_frame.text,
+        )
+        for sl in deck.slides
+    ]
+
+
+def test_the_committed_pitch_deck_has_at_most_eight_slides_and_matches_deck_yaml(
+    tmp_path: Path,
+) -> None:
+    committed = FINALE / "pitch_deck.pptx"
+    assert committed.is_file(), "run python docs/finale/build_deck.py and commit the decks"
+    assert len(pptx.Presentation(str(committed)).slides) <= 8
+    fresh = tmp_path / "pitch.pptx"
+    bd.build(SPEC, fresh, "slides")
+    assert _deck_text(committed) == _deck_text(fresh), "pitch_deck.pptx is stale: rebuild it"
+    full = tmp_path / "full.pptx"
+    bd.build(SPEC, full, "full_slides")
+    assert _deck_text(FINALE / "deck_full.pptx") == _deck_text(full), "deck_full.pptx is stale"
 
 
 def test_a_missing_source_or_a_bare_number_is_caught() -> None:

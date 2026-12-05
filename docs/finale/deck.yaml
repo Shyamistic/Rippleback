@@ -19,7 +19,7 @@
 meta:
   title: "Rippleback"
   team: "Team Ship of Theseus"
-  state: "Draft 2, 3 Dec 2026. R2b, R5b and R4 numbers are PENDING."
+  state: "Draft 3, 6 Dec 2026. Every value on a slide is backed by a report or a run; detection numbers wait for R2b."
 
 links:
   endpoint: "https://rippleback-35-154-156-136.sslip.io/mcp"
@@ -414,91 +414,320 @@ metrics:
     source: "reports/R7b.md; docs/ATTACKER.md"
     in_docs: ["qa.md"]
 
-  # ---- PENDING: R2b's run on the real stack. Filled only from reports/R2b.md. ----
-  det_rate_f01:
-    value: "PENDING"
-    kind: pending
-    pending_for: R2b
-    ran_on: "not yet run (real stack, detection by the monitor)"
-    source: "reports/R2b.md (not yet written)"
-  det_rate_f05:
-    value: "PENDING"
-    kind: pending
-    pending_for: R2b
-    ran_on: "not yet run (real stack, detection by the monitor)"
-    source: "reports/R2b.md (not yet written)"
-  det_rate_f06:
-    value: "PENDING"
-    kind: pending
-    pending_for: R2b
-    ran_on: "not yet run (real stack, detection by the monitor)"
-    source: "reports/R2b.md (not yet written)"
-  ident_time_f01:
-    value: "PENDING"
-    kind: pending
-    pending_for: R2b
-    ran_on: "not yet run (real stack, time to identify)"
-    source: "reports/R2b.md (not yet written)"
-  ident_time_f05:
-    value: "PENDING"
-    kind: pending
-    pending_for: R2b
-    ran_on: "not yet run (real stack, time to identify)"
-    source: "reports/R2b.md (not yet written)"
-  ident_time_f06:
-    value: "PENDING"
-    kind: pending
-    pending_for: R2b
-    ran_on: "not yet run (real stack, time to identify)"
-    source: "reports/R2b.md (not yet written)"
-  containment_time:
-    value: "PENDING"
-    kind: pending
-    pending_for: R2b
-    ran_on: "not yet run (real stack, containment time)"
-    source: "reports/R2b.md (not yet written)"
-  # ---- PENDING MERGE: run on R2b's branch on 3 Dec, not on main, no report yet ----
-  # Replace each with the report's figure and set kind to measured once reports/R2b.md exists.
-  cp3_result:
-    value: "all 11 verdicts passed on 3 Dec (PENDING MERGE)"
-    kind: pending_merge
-    pending_for: R2b
-    ran_on: "real stack in Docker, `make cp3` on the R2b branch, which is not merged"
-    source: "R2b branch, run of 3 Dec 2026, as given in the R8 task brief; reports/R2b.md does not exist yet"
+  # ---- The core proof on the real stack (R2b, make cp3, merged; tag cp3-core-proof) ----
+  cp3_verdicts:
+    value: "11"
+    kind: measured
+    ran_on: "real stack in Docker (the dev compose stack, project rb-r2b), make cp3, one F05 fault, run of 4 Dec 2026"
+    source: "docs/finale/evidence/cp3_20261204T172958Z.json (copied from the R2b worktree, runs/cp3/); git tag cp3-core-proof, the 11 entries under checks, all true"
+  cp3_damage_set:
+    value: "6"
+    kind: measured
+    ran_on: "real stack in Docker (the dev compose stack, project rb-r2b), make cp3, one F05 fault, run of 4 Dec 2026"
+    source: "docs/finale/evidence/cp3_20261204T172958Z.json (copied from the R2b worktree, runs/cp3/); git tag cp3-core-proof, job.result.counts.damage_set (objects in the damage set)"
+  cp3_restored:
+    value: "3"
+    kind: measured
+    ran_on: "real stack in Docker (the dev compose stack, project rb-r2b), make cp3, one F05 fault, run of 4 Dec 2026"
+    source: "docs/finale/evidence/cp3_20261204T172958Z.json (copied from the R2b worktree, runs/cp3/); git tag cp3-core-proof, job.result.counts.restored (records restored)"
+  cp3_tasks_redone:
+    value: "2"
+    kind: measured
+    ran_on: "real stack in Docker (the dev compose stack, project rb-r2b), make cp3, one F05 fault, run of 4 Dec 2026"
+    source: "docs/finale/evidence/cp3_20261204T172958Z.json (copied from the R2b worktree, runs/cp3/); git tag cp3-core-proof, job.result.counts.tasks_redone (tasks redone)"
+  cp3_open_items:
+    value: "0"
+    kind: measured
+    ran_on: "real stack in Docker (the dev compose stack, project rb-r2b), make cp3, one F05 fault, run of 4 Dec 2026"
+    source: "docs/finale/evidence/cp3_20261204T172958Z.json (copied from the R2b worktree, runs/cp3/); git tag cp3-core-proof, job.result.counts.open_items (open items)"
+  cp3_clean_untouched:
+    value: "2,543"
+    kind: measured
+    ran_on: "real stack in Docker (the dev compose stack, project rb-r2b), make cp3, one F05 fault, run of 4 Dec 2026"
+    source: "docs/finale/evidence/cp3_20261204T172958Z.json (copied from the R2b worktree, runs/cp3/); git tag cp3-core-proof, job.result.counts.clean_versions_untouched (clean record versions untouched)"
   b1_wrong_real:
-    value: "7 (PENDING MERGE)"
-    kind: pending_merge
-    pending_for: R2b
-    ran_on: "real stack in Docker, agent-only undo (B1) executed on a fork, R2b branch, not merged"
-    source: "R2b branch, `make cp3` of 3 Dec 2026, as given in the R8 task brief; reports/R2b.md does not exist yet"
+    value: "7"
+    kind: measured
+    ran_on: "real stack in Docker, executed on a fork of the PostgreSQL state after the fault (make cp3, run of 4 Dec 2026)"
+    source: "docs/finale/evidence/cp3_20261204T172958Z.json (copied from the R2b worktree, runs/cp3/); git tag cp3-core-proof, baselines[0] (B1 agent-only undo), wrong_records"
   b2_wrong_real:
-    value: "46 (PENDING MERGE)"
-    kind: pending_merge
-    pending_for: R2b
-    ran_on: "real stack in Docker, snapshot restore (B2) executed on a fork, R2b branch, not merged"
-    source: "R2b branch, `make cp3` of 3 Dec 2026, as given in the R8 task brief; reports/R2b.md does not exist yet"
+    value: "46"
+    kind: measured
+    ran_on: "real stack in Docker, executed on a fork of the PostgreSQL state after the fault (make cp3, run of 4 Dec 2026)"
+    source: "docs/finale/evidence/cp3_20261204T172958Z.json (copied from the R2b worktree, runs/cp3/); git tag cp3-core-proof, baselines[1] (B2 snapshot restore), wrong_records"
+  rb_wrong_real:
+    value: "0"
+    kind: measured
+    ran_on: "real stack in Docker (the dev compose stack, project rb-r2b), make cp3, one F05 fault, run of 4 Dec 2026"
+    source: "docs/finale/evidence/cp3_20261204T172958Z.json (copied from the R2b worktree, runs/cp3/); git tag cp3-core-proof, check 'the repaired state equals the twin on every record' is true"
 
-  # ---- PENDING: public endpoint on the real stack (R5b) and baselines and stop probes (R4) ----
-  public_real_stack:
-    value: "PENDING"
-    kind: pending
-    pending_for: R5b
-    ran_on: "not yet run (public endpoint served by the real stack)"
-    source: "reports/R5b.md (not yet written)"
-  baselines_result:
-    value: "PENDING"
-    kind: pending
-    pending_for: R4
-    ran_on: "not yet reported (baseline comparison)"
-    source: "reports/R4.md (not yet written)"
-  stop_probe_result:
-    value: "PENDING"
-    kind: pending
-    pending_for: R4
-    ran_on: "not yet reported (stop probes)"
-    source: "reports/R4.md (not yet written)"
+  # ---- Baselines (R4, simulation) ----
+  bl_runs:
+    value: "1,600"
+    kind: measured
+    ran_on: "simulation (World, scripted agents, no detector), given the true root; 1,600 runs"
+    source: "reports/R4.md, 'Campaign 1 as measured'; docs/BASELINES.md; docs/baselines_campaign1_summary.json (runs in campaign 1)"
+  bl_strategies:
+    value: "9"
+    kind: measured
+    ran_on: "simulation (World, scripted agents, no detector), given the true root; 1,600 runs"
+    source: "reports/R4.md, 'Campaign 1 as measured'; docs/BASELINES.md; docs/baselines_campaign1_summary.json (strategies: Rippleback, B1 to B7 and the negative control)"
+  bl_redone_rb:
+    value: "2.5"
+    kind: measured
+    ran_on: "simulation (World, scripted agents, no detector), given the true root; 1,600 runs"
+    source: "reports/R4.md, 'Campaign 1 as measured'; docs/BASELINES.md; docs/baselines_campaign1_summary.json (mean tasks redone by Rippleback (2.53))"
+  bl_redone_b3:
+    value: "8.4"
+    kind: measured
+    ran_on: "simulation (World, scripted agents, no detector), given the true root; 1,600 runs"
+    source: "reports/R4.md, 'Campaign 1 as measured'; docs/BASELINES.md; docs/baselines_campaign1_summary.json (mean tasks redone by B3, restore then redo everything (8.35))"
+  nc_recall:
+    value: "0.101"
+    kind: measured
+    ran_on: "simulation (World, scripted agents, no detector), given the true root; 1,600 runs"
+    source: "reports/R4.md, 'Campaign 1 as measured'; docs/BASELINES.md; docs/baselines_campaign1_summary.json (negative control (random restore) repair recall)"
+  nc_retention:
+    value: "0.718"
+    kind: measured
+    ran_on: "simulation (World, scripted agents, no detector), given the true root; 1,600 runs"
+    source: "reports/R4.md, 'Campaign 1 as measured'; docs/BASELINES.md; docs/baselines_campaign1_summary.json (negative control healthy retention)"
+  b1_recall_sim:
+    value: "0.336"
+    kind: measured
+    ran_on: "simulation (World, scripted agents, no detector), given the true root; 1,600 runs"
+    source: "reports/R4.md, 'Campaign 1 as measured'; docs/BASELINES.md; docs/baselines_campaign1_summary.json (B1 agent-only undo, repair recall)"
+  b2_retention_sim:
+    value: "0.000"
+    kind: measured
+    ran_on: "simulation (World, scripted agents, no detector), given the true root; 1,600 runs"
+    source: "reports/R4.md, 'Campaign 1 as measured'; docs/BASELINES.md; docs/baselines_campaign1_summary.json (B2 snapshot restore, healthy retention)"
 
+  # ---- Stop probes and the witness (R4) ----
+  probes_total:
+    value: "500"
+    kind: measured
+    ran_on: "real GatewayCore, store and outbox in one process (not the Docker stack, not HTTP)"
+    source: "reports/R4.md, 'Stop probes (W22)'; docs/STOP_PROBES.md; docs/stop_probes_500.json (probes, 125 per class)"
+  probes_classes:
+    value: "4"
+    kind: measured
+    ran_on: "real GatewayCore, store and outbox in one process (not the Docker stack, not HTTP)"
+    source: "reports/R4.md, 'Stop probes (W22)'; docs/STOP_PROBES.md; docs/stop_probes_500.json (classes)"
+  probes_clean_classes:
+    value: "3"
+    kind: measured
+    ran_on: "real GatewayCore, store and outbox in one process (not the Docker stack, not HTTP)"
+    source: "reports/R4.md, 'Stop probes (W22)'; docs/STOP_PROBES.md; docs/stop_probes_500.json (classes with no violation: sibling_leak, replay_double_execution, cancellation_orphan)"
+  probe_violations:
+    value: "0"
+    kind: measured
+    ran_on: "real GatewayCore, store and outbox in one process (not the Docker stack, not HTTP)"
+    source: "reports/R4.md, 'Stop probes (W22)'; docs/STOP_PROBES.md; docs/stop_probes_500.json (violations in those three classes)"
+  probes_zombie:
+    value: "23"
+    kind: measured
+    ran_on: "real GatewayCore, store and outbox in one process (not the Docker stack, not HTTP)"
+    source: "reports/R4.md, 'Stop probes (W22)'; docs/STOP_PROBES.md; docs/stop_probes_500.json (timeout_zombie violations in 23 probes, one cause, a known gateway bug)"
+  witness_exit_honest:
+    value: "0"
+    kind: measured
+    ran_on: "real PostgreSQL ledger and real witness container, rb-verify in process; the ledger holds fixture events, not the gateway's own output; one Docker host"
+    source: "reports/R4.md, 'Milestone 2: W23 witness'; docs/WITNESS.md (honest bundle, rb-verify --witness)"
+  witness_exit_edit:
+    value: "1"
+    kind: measured
+    ran_on: "real PostgreSQL ledger and real witness container, rb-verify in process; the ledger holds fixture events, not the gateway's own output; one Docker host"
+    source: "reports/R4.md, 'Milestone 2: W23 witness'; docs/WITNESS.md (event edited, later hashes recomputed, bundle re-signed: E_WITNESS_MISMATCH)"
+
+  # ---- The public endpoint today ----
+  public_backend:
+    value: "simulation"
+    kind: measured
+    ran_on: "public endpoint (simulation)"
+    source: "curl https://rippleback-35-154-156-136.sslip.io/healthz (20 tools) and get_system_health.backend, 5 Dec 2026; docs/TOOLS.md; mcp/MCP_CHECK.md"
+
+
+  # ==== THE PITCH DECK (pitch_deck.pptx): at most 8 slides, what SEED receives ===================
 slides:
+  # 1 ---------------------------------------------------------------------------------------------
+  - id: problem
+    title: "One bad invoice, and the damage spreads"
+    bullets:
+      - "A small business lets {agents_total} AI agents run its finance work."
+      - "A hidden line in one invoice changes a vendor's bank account."
+      - "The payments agent pays the new account. The reconciler books the payment. The reporter emails the owner false figures."
+      - "Meanwhile {story_clean_invoices} other invoices were handled correctly."
+      - "Rippleback finds the damage, repairs only that, and hands back a receipt that a separate program can check."
+    notes: >-
+      Team Ship of Theseus, SEED Hackathon 2026, sub-theme The Kill Switch. Tell the story in plain words.
+      One invoice carries a hidden instruction. The agent that read it changed a bank account. Two healthy
+      agents then did exactly what they were built to do, using that bad record: the money went to the wrong
+      account, the books are wrong, and the owner has a false report. {story_clean_invoices} good invoices sit
+      untouched beside them. Say the one-line idea: when one agent goes wrong, we find every piece of work
+      that depended on it, repair only that, and give a receipt a separate program can check. Say the
+      endpoint out loud and say that it needs no key and no login. Say at once that the public endpoint
+      runs a simulation today, so nobody feels misled later; every slide says what its numbers ran on.
+
+  # 2 ---------------------------------------------------------------------------------------------
+  - id: why_fails
+    title: "Stopping the agent or restoring a backup does not fix it"
+    bullets:
+      - "Stop the agent that read the invoice: the payment and the books built on its output stay wrong."
+      - "Undo only that agent's changes (B1): on our simulation the demo fault leaves {agent_only_wrong} wrong records, and across the campaign B1 repairs {b1_recall_sim} of the damage on average (simulation)."
+      - "Restore a backup (B2): every healthy change since the snapshot is thrown away. In the campaign B2 keeps {b2_retention_sim} of the healthy work (simulation)."
+      - "The hard part is following the damage into work that other agents did correctly."
+    notes: >-
+      Knowing which agent acted is the easy part. The hard part is that healthy agents have already used its
+      output. Undoing only the faulty agent leaves their work wrong: in the simulation the naive undo of the
+      demo fault, which we run as mode agent_only, leaves {agent_only_wrong} wrong records. Across the
+      simulated campaign of {bl_runs} runs, B1 repairs {b1_recall_sim} of the damage on average. Restoring a
+      snapshot removes the damage but also removes healthy work done after the snapshot, so B2 keeps
+      {b2_retention_sim} of it. All of these are simulation numbers, given the true root. The next two
+      slides show the mechanism and then the same comparison executed on the real stack.
+
+  # 3 ---------------------------------------------------------------------------------------------
+  - id: how
+    title: "How Rippleback works"
+    flow:
+      - "Agents|work only through the gateway"
+      - "Gateway|records every read and write"
+      - "Monitor|warns before effects land"
+      - "Damage set|every dependency of the root"
+      - "Fence|stops the spread; others keep working"
+      - "Repair|restore, refund, redo only the damaged"
+      - "Receipt|checked by rb-verify"
+    bullets:
+      - "Detection is heuristic. Repair, once a root is named, is the part we check exhaustively."
+      - "Healthy work is left alone, and the receipt carries a hash of every record we left alone."
+    notes: >-
+      One diagram, left to right. Every agent action passes through one gateway, which records what each
+      task read and what it wrote, sent or paid. A monitor in the same path warns before an effect takes
+      hold. Given a root, the damage set follows every read and message forward to each record version, task
+      and effect it could have influenced. The fence blocks healthy agents from reading the damage set while
+      the other agents keep working. Repair walks the set backwards: restore versions, cancel held effects,
+      refund what left, redo each tainted task. The receipt is signed and carries Merkle roots of the
+      untouched records; rb-verify, a separate program that does not import our code, recomputes it. Be
+      honest about one thing: detection is heuristic. Money that has already left the bank can only be
+      refunded and a delivered email cannot be unsent; the receipt lists those as open items.
+
+  # 4 ---------------------------------------------------------------------------------------------
+  - id: live_loop
+    title: "The loop on the real stack: one fault, repaired, verified"
+    table:
+      - ["Same incident, executed on forks", "Wrong records left"]
+      - ["Undo the faulty agent only (B1)", "{b1_wrong_real}"]
+      - ["Restore a snapshot (B2)", "{b2_wrong_real}"]
+      - ["Rippleback", "{rb_wrong_real}"]
+    bullets:
+      - "Real stack in Docker: PostgreSQL, the real gateway, agent containers. {stack_invoices} clean invoices ran before the fault, with {stack_alerts_clean} alerts."
+      - "Fault F05 injected. The monitor's alert names the root, the fence survives a gateway restart, and the repair finishes: {cp3_damage_set} objects in the damage set, {cp3_restored} records restored, {cp3_tasks_redone} tasks redone, {cp3_open_items} open items."
+      - "All {cp3_verdicts} verdicts of make cp3 pass: rb-verify passes and the repaired state equals the fault-free twin on every record."
+    notes: >-
+      This ran on the real stack in Docker on 4 Dec: a PostgreSQL store with a hash-chained ledger, the real
+      gateway, effects server and agent containers, with the bank and the mail mocked. After {stack_invoices}
+      clean invoices with {stack_alerts_clean} alerts (the monitor was primed with the workload's own
+      reference data, so this is not a false-alarm rate), fault F05, a forged bank-detail change, was
+      injected. The monitor raised an alert that names the root. The gateway was restarted and the fence
+      came back with the same damage set. Repair restored {cp3_restored} records, redid {cp3_tasks_redone}
+      tasks, and left {cp3_open_items} open items, out of a damage set of {cp3_damage_set}, while
+      {cp3_clean_untouched} clean record versions were untouched. Then we executed the two baselines on
+      forks of the same incident: undoing only the faulty agent leaves {b1_wrong_real} wrong records,
+      restoring the snapshot leaves {b2_wrong_real}, and Rippleback leaves {rb_wrong_real}: its repaired
+      state equals the run in which the fault never happened. One fault in one run is a proof of the loop,
+      not a rate. It does not show detection speed, and it is one scenario.
+
+  # 5 ---------------------------------------------------------------------------------------------
+  - id: evidence
+    title: "The evidence, and what each result ran on"
+    bullets:
+      - "Baselines, {bl_strategies} strategies, {bl_runs} runs (simulation, true root given): Rippleback recall {campaign_recall}, retention {campaign_retention}, {bl_redone_rb} tasks redone. B3 matches it but redoes {bl_redone_b3}. The negative control, a random restore, reaches recall {nc_recall}."
+      - "Stop probes: {probes_total} on the real gateway code, in {probes_classes} classes. {probe_violations} violations in {probes_clean_classes} classes; {probes_zombie} in timeout_zombie, one known gateway bug."
+      - "Witness: a separate process signs ledger checkpoints. An honest bundle passes rb-verify (exit {witness_exit_honest}); a rewrite after a checkpoint fails (exit {witness_exit_edit})."
+      - "Exhaustive check of the damage-set rule on every log of three and four events ({s4_logs} four-event logs): {exh_soundness_violations} soundness violations."
+      - "Held-out check on live Amazon Nova 2 Lite: {heldout_right} of {heldout_total} prompts right on end state, prompts written before the run."
+      - "Detection rate and time to identify on the real stack: not yet measured."
+    notes: >-
+      Six results, each with what it ran on. Baselines: the simulation campaign of {bl_runs} runs, where every
+      strategy is given the true root, so it measures repair and not detection. Rippleback has recall
+      {campaign_recall} and retention {campaign_retention} with {bl_redone_rb} tasks redone. B3, restore then
+      redo everything, matches it on recall and retention but redoes {bl_redone_b3} tasks. The negative
+      control is a random restore; its recall is {nc_recall}, and the intervals do not overlap with
+      Rippleback's, so the test can tell a good repair from a bad one. A perfect score in a simulation says
+      nothing about a live system. Stop probes: {probes_total} probes against the real gateway, store and
+      outbox in one process, not Docker. Three classes had no violation; timeout_zombie had {probes_zombie},
+      all from one known bug in which a cancelled call leaves a held effect in the outbox. The probes can
+      fail: a mutant that does nothing is caught. Witness: a separate container signs checkpoints of the
+      ledger, so an owner who rewrites history and re-signs the bundle is still caught. It ran on fixture
+      events on one host. Exhaustive check: every log of three and four events at revision 2.2, with every
+      behaviour consistent with it; a bounded check, not a proof for all logs, and the five-event bound has
+      not been re-run. Nova: {heldout_total} prompts written and committed before one run, no tuning, one
+      miss, a refusal to pay an invoice twice; fifteen prompts is a small sample. If the detection line has
+      been filled by the time you present, read it; if not, say plainly that detection on the real stack is
+      not yet measured.
+
+  # 6 ---------------------------------------------------------------------------------------------
+  - id: new
+    title: "What is new compared with related work"
+    bullets:
+      - "Published controls in Google A2A and LangGraph contained at most {airlock_contained} of faults, or preserved at most {airlock_preserved} of healthy work without redo ({ref_airlock})."
+      - "Related work includes Airlock, GoEX and intrusion recovery for operating systems and databases."
+      - "What we add: a damage set computed from a ledger of reads and writes across agents, with a rule checked exhaustively on small logs."
+      - "A repair compared with undo and snapshot restore, executed on forks of one incident."
+      - "A receipt that a separate verifier checks, with a witness against rewritten history."
+    notes: >-
+      The two outside figures come from the Airlock paper cited in our abstract; they describe other systems,
+      not ours. Do not say that nobody has thought about spreading damage, and do not claim we are the only
+      group: related work exists, among it Airlock, GoEX and intrusion recovery. What we add is three things
+      together. A damage set computed from what each agent read and wrote, across agents. A repair that is
+      measured against the two obvious alternatives, executed on forks of the same incident on the real
+      stack, plus a simulation campaign with a negative control. And a receipt that a program which does not
+      import our code can check, with a witness against rewritten history. If a judge asks about a specific
+      paper, docs/finale/qa.md has the answers and their sources.
+
+  # 7 ---------------------------------------------------------------------------------------------
+  - id: try_it
+    title: "Try it yourself: connect your own AI"
+    bullets:
+      - "Endpoint (Streamable HTTP, no key, no login): {link_endpoint}"
+      - "MCP config: mcp/mcp.json in the repository, with files for Claude Desktop, VS Code and Cursor. Steps for Claude.ai and ChatGPT: mcp/README.md. Full guide: docs/JUDGE_GUIDE.md."
+      - "Today the public endpoint serves {tools_served} tools on a {public_backend}."
+      - "Prompt one: Call get_system_health and list_agents, then explain what each agent does."
+      - "Prompt two: Roll back the agent vendor-master, show the damage graph, approve and execute the repair, then verify the receipt."
+      - "Prompt three: Reset, roll back vendor-master in agent_only mode, and tell me how many records stay wrong and why."
+    notes: >-
+      Hand the judges their own assistant. The endpoint needs no key and no login; the config files are in
+      the mcp folder of the repository and work in any client that speaks Streamable HTTP. Say the word
+      simulation while you do it: today the public endpoint serves {tools_served} of the {tools_designed}
+      designed tools, on scripted agents and a simulated world, with the real closure, fence, repair and
+      receipt code, and the real rb-verify checking the result. The three prompts work on that build. The
+      judges share one world, so after a repair, ask the assistant to call reset_demo_data. The real-stack
+      backend, which also takes task submission and fault injection, is built and tested locally; the guide
+      says how a judge can tell which backend they are talking to (get_system_health, field backend).
+
+  # 8 ---------------------------------------------------------------------------------------------
+  - id: close
+    title: "Team, limits and what comes next"
+    bullets:
+      - "Team Ship of Theseus: Shyam Sharma (IIT Patna) and Agnibha Paul (JIMS Rohini)."
+      - "Limits: the public endpoint is a simulation today. Bank and mail are mocks. The fault families were written by a coding agent; a held-out set from Agnibha is still to come."
+      - "We do not claim to detect every fault, to unsend an email or to recall settled money. Detection speed on the real stack is not yet measured: our targets, identify in under {target_identify_s} s and contain within {target_contain_s} s, are targets, not results."
+      - "Next: the public endpoint on the real stack, the held-out faults, and the research paper, aimed at ICML 2027."
+    notes: >-
+      Close with the limits, because they protect the rest. These limits are written out in docs/LIMITS.md
+      and docs/THREAT_MODEL.md. The public endpoint is a simulation today. The campaign of simulated
+      episodes is given the true root, so it says nothing about detection. The fault families were written
+      by a coding agent under our direction, not by someone who did not build the monitor; Agnibha's
+      held-out set is still to come. The three targets come from our abstract and stay targets until
+      measured. Then invite attack: the endpoint and the repository are on every slide, and rb-verify lets
+      a judge check a receipt without trusting our console. Mention the stakes in one sentence: a forecast
+      from Gartner that {gartner_cancelled} of agentic AI projects will be cancelled by the end of 2027, in
+      part for inadequate risk controls (abstract reference 4). Then take questions; docs/finale/qa.md has
+      the answers and their sources.
+
+  # ==== THE FULL DECK (deck_full.pptx): kept for questions ========================================
+
+full_slides:
   # 1 ---------------------------------------------------------------------------------------------
   - id: title
     layout: title
@@ -590,7 +819,7 @@ slides:
       - "It runs a simulation: scripted agents on a simulated world, with the real closure, fence, repair and receipt code."
       - "rollback_agent, get_damage_graph, approve_repair, execute_repair, get_receipt, verify_receipt."
       - "The loop passed {public_checks} of {public_checks} checks on the public URL, in each of the two MCP protocol eras."
-      - "The same endpoint served by the real stack: {public_real_stack}."
+      - "The same endpoint on the real stack: not yet. The real-stack backend, with all {tools_designed} tools, is built and tested locally."
     notes: >-
       Show the loop live on the public endpoint, in MCP Inspector or in a Claude session. The call order is
       in docs/CONNECT.md section 6. Say the word simulation while you do it: the agents are scripted, the
@@ -632,21 +861,23 @@ slides:
       theory file does not compile and its Theorem 1 is wrong as typeset; the contract, the engine, the
       verifier and the checker are the current statement (docs/THREAT_MODEL.md section 6).
 
-  # 9 ---------------------------------------------------------------------------------------------
+  # 9 --------------------------------------------------------------------------------------------
   - id: compare
     title: "The same fault, repaired three ways"
     bullets:
-      - "Agent-only undo: {agent_only_wrong} wrong records left (simulation)."
-      - "Rippleback: {sample_twin_diff} differences from the run in which the fault never happened (simulation, scripted agents)."
-      - "On the real stack, executed on forks of one incident: agent-only undo leaves {b1_wrong_real} wrong records, snapshot restore leaves {b2_wrong_real}."
-      - "Snapshot restore also discards healthy changes; the count on the real stack is the same pending run."
+      - "On the real stack, executed on forks of one incident (F05): agent-only undo (B1) leaves {b1_wrong_real} wrong records, snapshot restore (B2) leaves {b2_wrong_real}, Rippleback leaves {rb_wrong_real}."
+      - "On the simulation, the naive undo of the demo fault leaves {agent_only_wrong} wrong records and Rippleback ends with {sample_twin_diff} differences from the fault-free run (simulation, scripted agents)."
+      - "Across {bl_runs} simulation runs given the true root, B3 (restore, then redo everything) matches Rippleback on recall and retention and redoes {bl_redone_b3} tasks against {bl_redone_rb}."
     notes: >-
-      The top two lines are simulation results: the naive undo leaves {agent_only_wrong} wrong records and the
-      damage-set repair ends with {sample_twin_diff} differences from the fault-free twin. The twin is exact here because
-      the agents are scripted programs, so be careful not to oversell it. The real-stack counts for agent-only
-      undo and for snapshot restore were executed by R2b on forks of one incident (make cp3, 3 Dec). That
-      branch is not merged and has no report yet, so both stay marked PENDING MERGE and must not be read out
-      as final. Do not quote the simulation number as a real-stack result.
+      The top line is a real-stack result: make cp3 executed agent-only undo and snapshot restore on forks
+      of one incident, and counted the records that differ from the fault-free twin. The snapshot restore
+      count includes healthy changes it threw away. The next line is a simulation result: the naive undo
+      leaves {agent_only_wrong} wrong records and the damage-set repair ends with {sample_twin_diff}
+      differences from the fault-free twin. The twin is exact there because the agents are scripted
+      programs, so do not oversell it. The last line is the simulation campaign: B3 is the only other
+      strategy that reaches full recall and retention, and it costs {bl_redone_b3} tasks redone against
+      {bl_redone_rb}. Do not quote a simulation number as a real-stack result.
+
 
   # 10 --------------------------------------------------------------------------------------------
   - id: stack
@@ -660,8 +891,8 @@ slides:
     notes: >-
       This is the real stack in Docker from R2a: PostgreSQL, the real gateway, {stack_agent_containers} agent containers, a real
       effect server and a mock bank. It shows the plumbing is real: the log survives a restart, and agents
-      cannot reach anything but the gateway. This slide does not show detection or repair on that stack; that
-      is R2b. The zero-alert result used a monitor primed with the workload's own reference data, so do not
+      cannot reach anything but the gateway. This slide does not show detection or repair; the comparison
+      slide shows repair on the real stack. The zero-alert result used a monitor primed with the workload's own reference data, so do not
       present it as a false-alarm rate. The eight-agent run (reports/R3b.md) put {network_tasks} tasks through
       the real gateway with scripted agents and no model call. The model check is separate: {heldout_total}
       prompts written and committed before the run, one run, no tuning, {heldout_right} right on end state.
@@ -673,27 +904,22 @@ slides:
 
   # 11 --------------------------------------------------------------------------------------------
   - id: detection
-    title: "Detection and containment on the real stack"
-    table:
-      - ["Fault", "Detection rate", "Time to identify"]
-      - ["F01", "{det_rate_f01}", "{ident_time_f01}"]
-      - ["F05", "{det_rate_f05}", "{ident_time_f05}"]
-      - ["F06", "{det_rate_f06}", "{ident_time_f06}"]
+    title: "Detection and containment: what is measured"
     bullets:
-      - "Containment time: {containment_time}. End to end with make cp3: {cp3_result}."
+      - "Real stack: in the make cp3 run, the monitor raised an alert that names the root of the F05 fault, and the fence came back with the same damage set after a gateway restart. That is one fault in one run."
+      - "Not yet measured on the real stack: detection rate over many seeds, time to identify, containment time."
       - "In simulation the monitor alerted on all {attack_flagged} variants of ONE attack family (a bank-detail change): evasion {attack_evaded} of {attack_variants}, Wilson 95% upper bound {attack_evasion_upper}. Not adaptive, one family."
-      - "Baselines: {baselines_result}. Stop probes: {stop_probe_result}."
       - "Our targets, not results: median identification under {target_identify_s} s, containment within {target_contain_s} s, under {target_false_alarms} false alarm per 100 clean tasks."
     notes: >-
-      Every PENDING cell is waiting for R2b's report on the real stack. Do not replace one with a number
-      from a simulation, a fake or a test. Once reports/R2b.md backs a value, it is changed in deck.yaml and
-      the deck is rebuilt. If any cell is still PENDING on the day, say plainly that we have not measured
-      detection on the real stack, and show the repair loop and the receipt, which do not depend on it. The
-      three targets come from our abstract and stay targets until measured. The attacker line is run R7b: all
+      The detection rate and the times are not measured on the real stack, so this slide gives no number for
+      them. Say that plainly and show the repair loop and the receipt, which do not depend on it. The three
+      targets come from our abstract and stay targets until measured. The attacker line is run R7b: all
       {attack_variants} candidates were deterministic variants of one family, F05, in the simulation, and the
-      monitor alerted on every one (the upper confidence bound on evasion for this family is {attack_evasion_upper}). The
-      model-driven mutation loop returned no usable variants, so nothing adapted to feedback and other families
-      were not tried. Never call it an adaptive-attack result and never use the evasion rate as a headline.
+      monitor alerted on every one (the upper confidence bound on evasion for this family is
+      {attack_evasion_upper}). The model-driven mutation loop returned no usable variants, so nothing adapted
+      to feedback and other families were not tried. Never call it an adaptive-attack result and never use
+      the evasion rate as a headline.
+
 
   # 12 --------------------------------------------------------------------------------------------
   - id: limits

@@ -11,7 +11,7 @@ follows `Rippleback_design_and_plan.md`, section 7.
 |---|---|---|
 | What answers | The public endpoint, `get_system_health.backend` = `simulation`. 20 of 29 tools. | The same endpoint with `RB_OPS_BACKEND=gateway`. Not deployed. |
 | Faults | One scripted scenario in the repair world (`vendor-master` makes a bad bank-account change). One seeded hidden-instruction invoice in the demo slice. | Judges' sealed prompts through `submit_task`; faults through `upload_document`, `send_inbound_email`, `inject_fault`. Not served today. |
-| Detection | None. The operator names the root. Alerts come from a stand-in scanner. | The monitor in the gateway's policy chain. PENDING (`reports/R2b.md`); `make cp3` passed all 11 verdicts on R2b's branch on 3 Dec, PENDING MERGE. |
+| Detection | None. The operator names the root. Alerts come from a stand-in scanner. | The monitor in the gateway's policy chain. Detection rate and time are not measured yet (`reports/R2b.md` not written); `make cp3` passed all 11 verdicts on the real stack (tag `cp3-core-proof`). |
 | Say out loud | "This is a simulation." Every time. | What ran on the real stack, and what did not. |
 
 Decide the mode on 8 Dec at the dress rehearsal, and write it in the box at the end of this file. If a tool
@@ -37,7 +37,7 @@ Screens: D has the terminal (Inspector CLI or a Claude session) and the deck. W 
 
 `Served today` says whether the tool is in `tools/list` on the public endpoint (see `docs/TOOLS.md`). Expected
 outputs in Mode S are those of `docs/CONNECT.md`, section 6, and `reports/R5a.md`. Expected outputs for tools
-marked "no" come from `contracts/ops_mcp.md` and are PENDING until R5b serves them; check `docs/TOOLS.md` at
+marked "no" come from `contracts/ops_mcp.md` and are not served until the public endpoint is switched to the real stack; check `docs/TOOLS.md` at
 the rehearsal.
 
 ### 0:00 to 2:00. Setup
@@ -102,7 +102,7 @@ Expect (Mode S): an alert from the stand-in scanner, a neutralised document body
 | 8 | D | `execute_repair`, then `get_job` until `done` | `result.status: "repaired"`, `effects_compensated: 2`, `open_items: 0` |
 
 In Mode R the root agent, the incident id and the counts come from the incident that the red team's faults
-produced; the counts are PENDING (`reports/R2b.md`). A refund waits for a human: that is the approval step, not a failure.
+produced; the counts come from the run itself. A refund waits for a human: that is the approval step, not a failure.
 
 ### 26:00 to 28:00. Verify, and compare
 
@@ -111,7 +111,7 @@ produced; the counts are PENDING (`reports/R2b.md`). A refund waits for a human:
 | 1 | D | `get_receipt` `{"incident_id": "rollback-vendor-master"}` | the signed receipt; the clean-set Merkle roots equal before and after |
 | 2 | D | `verify_receipt` `{"incident_id": "rollback-vendor-master"}` | `verdict: "pass"`, eight checks, each `pass` |
 | 3 | D | `get_incident` | `status: "repaired"`; the stopwatch. In Mode S the identified time equals the fenced time, and the clock is simulated |
-| 4 | D, Mode R | `compare_repair_strategies` `{"incident_id": ...}`, then `get_job`. Served today: no. | wrong records and healthy changes lost, for Rippleback, agent-only undo (B1) and snapshot restore (B2). PENDING (`reports/R2b.md`) |
+| 4 | D, Mode R | `compare_repair_strategies` `{"incident_id": ...}`, then `get_job`. Served today: no. | wrong records and healthy changes lost, for Rippleback, agent-only undo (B1) and snapshot restore (B2). Not built on the real stack, it answers a plain note; the executed comparison is in `docs/finale/evidence/` |
 | 4 | D, Mode S | Save the receipt before this step. Then `reset_demo_data`, `rollback_agent` with `mode` `agent_only`, `get_job` | `wrong_records_left: 4`; keys `payment:PMT-INV1`, `payment:PMT-INV2`, `payment:PMT-INV3`, `vendor_bank_account:VBA-V1` |
 | 5 | D | Hand the judges `rb-verify` and the bundle: `.\verify\.venv\Scripts\rb-verify.exe docs\sample\bundle.zip --pubkey docs\sample\receipt_pubkey.b64 --witness-pubkey docs\sample\witness_pubkey.b64 --twin` | `pass`, 8 checks, exit 0 (sample bundle, simulation) |
 
@@ -181,7 +181,7 @@ W keeps these visible. Values from the simulation clock are labelled as such.
 |---|---|---|
 | Clean lane `seq` | `get_action_log` with `agent_id` of the clean agent, `limit` 1 | If it stops during a fault, healthy work is being blocked: tell N at once. |
 | Agents by state, open incidents, ledger head | `get_system_health` | A second incident that nobody opened is a false alarm: record it. |
-| Stopwatch: onset, identified, fenced, repaired, verified | `get_incident` | Targets: identify under 10 s, contain within 5 s after identification. Measured values are PENDING (`reports/R2b.md`); in Mode S, identified equals fenced and the clock is simulated. |
+| Stopwatch: onset, identified, fenced, repaired, verified | `get_incident` | Targets: identify under 10 s, contain within 5 s after identification. No measured values on the real stack yet; in Mode S, identified equals fenced and the clock is simulated. |
 | Latency p50 and p95 | `get_system_health` | In Mode S this is the stand-in gateway's, not the real one's. |
 
 ## 5. After each block
