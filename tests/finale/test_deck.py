@@ -70,7 +70,7 @@ def test_every_metric_a_slide_uses_exists_and_the_core_proof_is_in() -> None:
         assert name in used, name
         assert SPEC["metrics"][name]["kind"] == "measured"
     assert SPEC["metrics"]["b1_wrong_real"]["value"] == "7"
-    assert SPEC["metrics"]["b2_wrong_real"]["value"] == "46"
+    assert SPEC["metrics"]["b2_wrong_real"]["value"] == "50"
 
 
 def test_the_slides_follow_the_rules() -> None:

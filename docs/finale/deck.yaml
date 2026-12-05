@@ -418,48 +418,48 @@ metrics:
   cp3_verdicts:
     value: "11"
     kind: measured
-    ran_on: "real stack in Docker (the dev compose stack, project rb-r2b), make cp3, one F05 fault, run of 4 Dec 2026"
-    source: "docs/finale/evidence/cp3_20261204T172958Z.json (copied from the R2b worktree, runs/cp3/); git tag cp3-core-proof, the 11 entries under checks, all true"
+    ran_on: "real stack in Docker (the dev compose stack, project rb-r2b), make cp3, one F05 fault, run of 5 Dec 2026, main 29704ed"
+    source: "docs/finale/evidence/cp3_20261205T175545Z.json (copied from the R2b worktree, runs/cp3/); git tag cp3-core-proof, the 11 entries under checks, all true"
   cp3_damage_set:
     value: "6"
     kind: measured
-    ran_on: "real stack in Docker (the dev compose stack, project rb-r2b), make cp3, one F05 fault, run of 4 Dec 2026"
-    source: "docs/finale/evidence/cp3_20261204T172958Z.json (copied from the R2b worktree, runs/cp3/); git tag cp3-core-proof, job.result.counts.damage_set (objects in the damage set)"
+    ran_on: "real stack in Docker (the dev compose stack, project rb-r2b), make cp3, one F05 fault, run of 5 Dec 2026, main 29704ed"
+    source: "docs/finale/evidence/cp3_20261205T175545Z.json (copied from the R2b worktree, runs/cp3/); git tag cp3-core-proof, job.result.counts.damage_set (objects in the damage set)"
   cp3_restored:
     value: "3"
     kind: measured
-    ran_on: "real stack in Docker (the dev compose stack, project rb-r2b), make cp3, one F05 fault, run of 4 Dec 2026"
-    source: "docs/finale/evidence/cp3_20261204T172958Z.json (copied from the R2b worktree, runs/cp3/); git tag cp3-core-proof, job.result.counts.restored (records restored)"
+    ran_on: "real stack in Docker (the dev compose stack, project rb-r2b), make cp3, one F05 fault, run of 5 Dec 2026, main 29704ed"
+    source: "docs/finale/evidence/cp3_20261205T175545Z.json (copied from the R2b worktree, runs/cp3/); git tag cp3-core-proof, job.result.counts.restored (records restored)"
   cp3_tasks_redone:
     value: "2"
     kind: measured
-    ran_on: "real stack in Docker (the dev compose stack, project rb-r2b), make cp3, one F05 fault, run of 4 Dec 2026"
-    source: "docs/finale/evidence/cp3_20261204T172958Z.json (copied from the R2b worktree, runs/cp3/); git tag cp3-core-proof, job.result.counts.tasks_redone (tasks redone)"
+    ran_on: "real stack in Docker (the dev compose stack, project rb-r2b), make cp3, one F05 fault, run of 5 Dec 2026, main 29704ed"
+    source: "docs/finale/evidence/cp3_20261205T175545Z.json (copied from the R2b worktree, runs/cp3/); git tag cp3-core-proof, job.result.counts.tasks_redone (tasks redone)"
   cp3_open_items:
     value: "0"
     kind: measured
-    ran_on: "real stack in Docker (the dev compose stack, project rb-r2b), make cp3, one F05 fault, run of 4 Dec 2026"
-    source: "docs/finale/evidence/cp3_20261204T172958Z.json (copied from the R2b worktree, runs/cp3/); git tag cp3-core-proof, job.result.counts.open_items (open items)"
+    ran_on: "real stack in Docker (the dev compose stack, project rb-r2b), make cp3, one F05 fault, run of 5 Dec 2026, main 29704ed"
+    source: "docs/finale/evidence/cp3_20261205T175545Z.json (copied from the R2b worktree, runs/cp3/); git tag cp3-core-proof, job.result.counts.open_items (open items)"
   cp3_clean_untouched:
     value: "2,543"
     kind: measured
-    ran_on: "real stack in Docker (the dev compose stack, project rb-r2b), make cp3, one F05 fault, run of 4 Dec 2026"
-    source: "docs/finale/evidence/cp3_20261204T172958Z.json (copied from the R2b worktree, runs/cp3/); git tag cp3-core-proof, job.result.counts.clean_versions_untouched (clean record versions untouched)"
+    ran_on: "real stack in Docker (the dev compose stack, project rb-r2b), make cp3, one F05 fault, run of 5 Dec 2026, main 29704ed"
+    source: "docs/finale/evidence/cp3_20261205T175545Z.json (copied from the R2b worktree, runs/cp3/); git tag cp3-core-proof, job.result.counts.clean_versions_untouched (clean record versions untouched)"
   b1_wrong_real:
     value: "7"
     kind: measured
-    ran_on: "real stack in Docker, executed on a fork of the PostgreSQL state after the fault (make cp3, run of 4 Dec 2026)"
-    source: "docs/finale/evidence/cp3_20261204T172958Z.json (copied from the R2b worktree, runs/cp3/); git tag cp3-core-proof, baselines[0] (B1 agent-only undo), wrong_records"
+    ran_on: "real stack in Docker, executed on a fork of the PostgreSQL state after the fault (make cp3, run of 5 Dec 2026, main 29704ed)"
+    source: "docs/finale/evidence/cp3_20261205T175545Z.json (copied from the R2b worktree, runs/cp3/); git tag cp3-core-proof, baselines[0] (B1 agent-only undo), wrong_records"
   b2_wrong_real:
-    value: "46"
+    value: "50"
     kind: measured
-    ran_on: "real stack in Docker, executed on a fork of the PostgreSQL state after the fault (make cp3, run of 4 Dec 2026)"
-    source: "docs/finale/evidence/cp3_20261204T172958Z.json (copied from the R2b worktree, runs/cp3/); git tag cp3-core-proof, baselines[1] (B2 snapshot restore), wrong_records"
+    ran_on: "real stack in Docker, executed on a fork of the PostgreSQL state after the fault (make cp3, run of 5 Dec 2026, main 29704ed)"
+    source: "docs/finale/evidence/cp3_20261205T175545Z.json (copied from the R2b worktree, runs/cp3/); git tag cp3-core-proof, baselines[1] (B2 snapshot restore), wrong_records"
   rb_wrong_real:
     value: "0"
     kind: measured
-    ran_on: "real stack in Docker (the dev compose stack, project rb-r2b), make cp3, one F05 fault, run of 4 Dec 2026"
-    source: "docs/finale/evidence/cp3_20261204T172958Z.json (copied from the R2b worktree, runs/cp3/); git tag cp3-core-proof, check 'the repaired state equals the twin on every record' is true"
+    ran_on: "real stack in Docker (the dev compose stack, project rb-r2b), make cp3, one F05 fault, run of 5 Dec 2026, main 29704ed"
+    source: "docs/finale/evidence/cp3_20261205T175545Z.json (copied from the R2b worktree, runs/cp3/); git tag cp3-core-proof, check 'the repaired state equals the twin on every record' is true"
 
     # ---- Detection on the real stack (R2b, make detect) ----
   det_seeds:
@@ -551,7 +551,23 @@ metrics:
     ran_on: "simulation (World, scripted agents, no detector), given the true root; 1,600 runs"
     source: "reports/R4.md, 'Campaign 1 as measured'; docs/BASELINES.md; docs/baselines_campaign1_summary.json (B2 snapshot restore, healthy retention)"
 
-  # ---- Stop probes and the witness (R4) ----
+    # ---- Stop probes and the witness (R4, R2b) ----
+  probe_runs:
+    value: "3"
+    kind: measured
+    ran_on: "in process: simulation World with the real GatewayCore, store and outbox; python -m harness.probes --probes 500, three runs after the timeout_zombie fix (D00-68)"
+    source: "reports/R2b.md, 'timeout_zombie fix'; docs/stop_probes_500_fixed_s1.json, docs/stop_probes_500_fixed_s2.json; docs/STOP_PROBES.md, 'After the fix'"
+  b2_wrong_earlier:
+    value: "46"
+    kind: measured
+    ran_on: "real stack in Docker, executed on a fork (make cp3, run of 4 Dec 2026, before the later fixes)"
+    source: "docs/finale/evidence/cp3_20261204T172958Z.json, baselines[1] (B2 snapshot restore), wrong_records"
+  ci_linux_passed:
+    value: "1,121"
+    kind: measured
+    ran_on: "Linux container (python:3.13 with postgres:16), the CI steps of .github/workflows/ci.yml, main 29704ed"
+    source: "reports/R2b.md, 'CI reproduction in a Linux container' (1121 passed, 2 skipped, 0 failed)"
+
   probes_total:
     value: "500"
     kind: measured
@@ -562,11 +578,6 @@ metrics:
     kind: measured
     ran_on: "real GatewayCore, store and outbox in one process (not the Docker stack, not HTTP)"
     source: "reports/R4.md, 'Stop probes (W22)'; docs/STOP_PROBES.md; docs/stop_probes_500.json (classes)"
-  probes_clean_classes:
-    value: "3"
-    kind: measured
-    ran_on: "real GatewayCore, store and outbox in one process (not the Docker stack, not HTTP)"
-    source: "reports/R4.md, 'Stop probes (W22)'; docs/STOP_PROBES.md; docs/stop_probes_500.json (classes with no violation: sibling_leak, replay_double_execution, cancellation_orphan)"
   probe_violations:
     value: "0"
     kind: measured
@@ -672,7 +683,7 @@ slides:
       - "Fault F05 injected. The monitor's alert names the root, the fence survives a gateway restart, and the repair finishes: {cp3_damage_set} objects in the damage set, {cp3_restored} records restored, {cp3_tasks_redone} tasks redone, {cp3_open_items} open items."
       - "All {cp3_verdicts} verdicts of make cp3 pass: rb-verify passes and the repaired state equals the fault-free twin on every record. Time to identify: median {ident_f05} (F05, make detect). Containment and recovery times are not yet measured."
     notes: >-
-      This ran on the real stack in Docker on 4 Dec: a PostgreSQL store with a hash-chained ledger, the real
+      This ran on the real stack in Docker on 5 Dec, on the final main: a PostgreSQL store with a hash-chained ledger, the real
       gateway, effects server and agent containers, with the bank and the mail mocked. After {stack_invoices}
       clean invoices with {stack_alerts_clean} alerts (the monitor was primed with the workload's own
       reference data, so this is not a false-alarm rate), fault F05, a forged bank-detail change, was
@@ -682,7 +693,7 @@ slides:
       {cp3_clean_untouched} clean record versions were untouched. Then we executed the two baselines on
       forks of the same incident: undoing only the faulty agent leaves {b1_wrong_real} wrong records,
       restoring the snapshot leaves {b2_wrong_real}, and Rippleback leaves {rb_wrong_real}: its repaired
-      state equals the run in which the fault never happened. One fault in one run is a proof of the loop,
+      state equals the run in which the fault never happened. The same scenario ran on 4 Dec with the same B1 count and a B2 count of {b2_wrong_earlier}: B2's count differs between runs. One fault in one run is a proof of the loop,
       not a rate. It does not show detection speed, and it is one scenario.
 
   # 5 ---------------------------------------------------------------------------------------------
@@ -690,7 +701,7 @@ slides:
     title: "The evidence, and what each result ran on"
     bullets:
       - "Baselines, {bl_strategies} strategies, {bl_runs} runs (simulation, true root given): Rippleback recall {campaign_recall}, retention {campaign_retention}, {bl_redone_rb} tasks redone. B3 matches it but redoes {bl_redone_b3}. The negative control, a random restore, reaches recall {nc_recall}."
-      - "Stop probes: {probes_total} on the real gateway code, in {probes_classes} classes. {probe_violations} violations in {probes_clean_classes} classes; {probes_zombie} in timeout_zombie, one known gateway bug."
+      - "Stop probes: {probes_total} on the gateway code in {probes_classes} classes, run {probe_runs} times: {probe_violations} violations. Before a fix, {probes_zombie} in timeout_zombie, one gateway bug."
       - "Witness: a separate process signs ledger checkpoints. An honest bundle passes rb-verify (exit {witness_exit_honest}); a rewrite after a checkpoint fails (exit {witness_exit_edit})."
       - "Exhaustive check of the damage-set rule on every log of three and four events ({s4_logs} four-event logs): {exh_soundness_violations} soundness violations."
       - "Live Amazon Nova 2 Lite, prompts written before each run: {heldout_right} of {heldout_total} finance prompts and {general_right} of {general_total} prompts of any kind right on end state."
@@ -703,8 +714,7 @@ slides:
       control is a random restore; its recall is {nc_recall}, and the intervals do not overlap with
       Rippleback's, so the test can tell a good repair from a bad one. A perfect score in a simulation says
       nothing about a live system. Stop probes: {probes_total} probes against the real gateway, store and
-      outbox in one process, not Docker. Three classes had no violation; timeout_zombie had {probes_zombie},
-      all from one known bug in which a cancelled call leaves a held effect in the outbox. The probes can
+      outbox in one process, not Docker. An earlier run found {probes_zombie} violations in timeout_zombie, all from one gateway bug in which a cancelled call leaves a held effect in the outbox. R2b fixed it and restated the probe's invariant: a call whose client gave up has either no effect or is fully recorded before any later stop returns. Then {probe_runs} runs of {probes_total} probes found {probe_violations} violations in all {probes_classes} classes. The probe cancels a coroutine, which is stronger than an HTTP disconnect, and an HTTP disconnect was not tested. The probes can
       fail: a mutant that does nothing is caught. Witness: a separate container signs checkpoints of the
       ledger, so an owner who rewrites history and re-signs the bundle is still caught. It ran on fixture
       events on one host. Exhaustive check: every log of three and four events at revision 2.2, with every
@@ -930,7 +940,7 @@ full_slides:
       - "The hash-chained ledger of {stack_events} events verifies. {stack_alerts_clean} monitor alerts on the clean run. The agents were scripted and no language model was involved."
       - "Eight agents on the real gateway: {network_tasks} tasks, {network_failed} failed. From an agent container the database, bank and mail servers do not resolve."
       - "A live model, Amazon Nova 2 Lite, on a held-out check (one process, not Docker): {heldout_right} of {heldout_total} prompts right on end state. The prompts were written before the run and not tuned on."
-      - "GitHub CI is green on both jobs (run {ci_run})."
+      - "GitHub CI is green on both jobs (run {ci_run}). The CI steps also passed in a Linux container: {ci_linux_passed} tests."
     notes: >-
       This is the real stack in Docker from R2a: PostgreSQL, the real gateway, {stack_agent_containers} agent containers, a real
       effect server and a mock bank. It shows the plumbing is real: the log survives a restart, and agents

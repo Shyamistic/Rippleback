@@ -20,7 +20,7 @@ separate program checks.
 
 | Claim | File | What it ran on |
 |---|---|---|
-| One fault, repaired and verified; B1 7, B2 46, Rippleback 0 wrong records | [cp3 output](docs/finale/evidence/cp3_20261204T172958Z.json) | Real stack in Docker |
+| One fault, repaired and verified; B1 7, B2 50, Rippleback 0 wrong records | [cp3 output](docs/finale/evidence/cp3_20261205T175545Z.json) | Real stack in Docker |
 | Detection: F01, F05, F06, 20 seeds each | [detect output](docs/finale/evidence/detect-20261205T163735Z.json) | Real stack in Docker |
 | Seven baselines and a negative control, 1,600 runs | [docs/BASELINES.md](docs/BASELINES.md), [summary](docs/baselines_campaign1_summary.json) | Simulation, true root given |
 | 500 stop probes | [docs/STOP_PROBES.md](docs/STOP_PROBES.md), [results](docs/stop_probes_500.json) | Real gateway code, one process |
@@ -46,9 +46,9 @@ stack (PostgreSQL, the gateway, the effects server, agent containers), runs 200 
 fault (F05, a forged bank-detail change), and checks 11 verdicts: the monitor's alert names the root, the fence
 survives a gateway restart, the repair finishes, `rb-verify` exits 0, the repaired state equals the fault-free
 twin on every record, and agent-only undo (B1) and snapshot restore (B2) are executed on forks and scored.
-Result of the run of 4 Dec, with the file that holds it ([docs/finale/evidence/cp3_20261204T172958Z.json](docs/finale/evidence/cp3_20261204T172958Z.json)):
+Result of the run of 5 Dec on the final main (the run of 4 Dec had B2 at 46), with the file that holds it ([docs/finale/evidence/cp3_20261205T175545Z.json](docs/finale/evidence/cp3_20261205T175545Z.json)):
 11 of 11 verdicts pass; damage set 6, 3 records restored, 2 tasks redone, 0 open items; wrong records left:
-B1 7, B2 46, Rippleback 0. Without Docker: `.\make.ps1 check` runs the unit, property and verifier tests and the
+B1 7, B2 50, Rippleback 0. Without Docker: `.\make.ps1 check` runs the unit, property and verifier tests and the
 quick exhaustive check of the damage-set rule.
 
 ## Status: what is real stack and what is simulation
@@ -59,7 +59,7 @@ quick exhaustive check of the damage-set rule.
 | `make detect`: F01, F05 and F06, 20 seeds each, all detected; root named for F01 (median 0.18 s) and F05 (0.91 s), not for F06 | The real stack in Docker, through the real gateway ([evidence](docs/finale/evidence/detect-20261205T163735Z.json)) |
 | 21 of 30 prompts of any kind right on end state (the finance-only check is 14 of 15) | Live Amazon Nova 2 Lite, real gateway, store and proxy in one process, not Docker |
 | Baselines B1 to B7 and the negative control, 1,600 runs: Rippleback recall 1.000, retention 1.000, 2.5 tasks redone; negative control recall 0.101 | Simulation, given the true root. Not detection |
-| 500 stop probes: 0 violations in three classes, 23 in `timeout_zombie` (one known gateway bug) | Real gateway code in one process, not Docker |
+| 500 stop probes, run three times: 0 violations in all four classes after the `timeout_zombie` fix (23 before it) | Real gateway code in one process, not Docker |
 | Witness: an honest bundle passes `rb-verify --witness`, an edit after a checkpoint fails | Real PostgreSQL ledger and witness container, fixture events |
 | Exhaustive check of the damage-set rule: 0 soundness violations on every log of three and four events | Enumeration at revision 2.2; the five-event bound is not re-run |
 | The public endpoint today | A simulation, 20 of 29 tools: scripted agents on a simulated world with the real closure, fence, repair and receipt code. `get_system_health.backend` says `simulation` |

@@ -103,9 +103,9 @@ code on a simulated world with scripted agents.
 
 ### 15. Is the public endpoint the real system?
 
-**Answer.** No, it runs a simulation: scripted agents on a simulated world, with the real closure, fence, repair and receipt code and the real `rb-verify` [1]. `get_system_health` reports `backend: simulation`, and every tool description says so [2]. The real stack in Docker has run 200 invoices as 800 tasks with 0 failed, and eight agents on the real gateway for 1,410 tasks with 0 failed, all with scripted agents and no model [3]. `make cp3` passed all 11 verdicts on the real stack, with agent-only undo leaving 7 wrong records, snapshot restore 46 and Rippleback 0 on forks of one incident, but the public endpoint is not served from the real stack yet [4].
+**Answer.** No, it runs a simulation: scripted agents on a simulated world, with the real closure, fence, repair and receipt code and the real `rb-verify` [1]. `get_system_health` reports `backend: simulation`, and every tool description says so [2]. The real stack in Docker has run 200 invoices as 800 tasks with 0 failed, and eight agents on the real gateway for 1,410 tasks with 0 failed, all with scripted agents and no model [3]. `make cp3` passed all 11 verdicts on the real stack, with agent-only undo leaving 7 wrong records, snapshot restore 50 and Rippleback 0 on forks of one incident, but the public endpoint is not served from the real stack yet [4].
 
-**Sources.** [1] docs/CONNECT.md, opening section. [2] reports/R5a.md, "What judges can do now". [3] reports/R2a.md, "Acceptance results"; reports/R3b.md, addendum, "Real-stack run". [4] docs/finale/evidence/cp3_20261204T172958Z.json; docs/finale/deck.yaml, metric public_backend (healthz shows 20 tools, 5 Dec).
+**Sources.** [1] docs/CONNECT.md, opening section. [2] reports/R5a.md, "What judges can do now". [3] reports/R2a.md, "Acceptance results"; reports/R3b.md, addendum, "Real-stack run". [4] docs/finale/evidence/cp3_20261205T175545Z.json; docs/finale/deck.yaml, metric public_backend (healthz shows 20 tools, 5 Dec).
 
 ### 16. How fast do you detect a fault, and how many false alarms do you raise?
 

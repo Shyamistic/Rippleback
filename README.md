@@ -23,7 +23,7 @@ On the real stack in Docker (the bank and the mail are mocks), merged and tagged
   windows, the monitor in the policy chain, the LLM proxy on Amazon Nova, and eight agents in containers.
 - `make cp3`: all 11 verdicts pass. The monitor's alert names the root of one F05 fault, the fence survives a
   gateway restart, the repair finishes, `rb-verify` passes, and the repaired state equals the fault-free twin.
-  On forks of the same incident, agent-only undo leaves 7 wrong records, a snapshot restore 46, Rippleback 0.
+  On forks of the same incident, agent-only undo leaves 7 wrong records, a snapshot restore 50, Rippleback 0.
 - 200 invoices as 800 tasks with 0 failed and a ledger of 19,600 events; eight agents, 1,410 tasks, 0 failed.
   The agents in these runs are scripted.
 - `make detect` (F01, F05, F06, 20 seeds each, through the real gateway): all detected; the alert named the root for F01 and F05 (median 0.18 s and 0.91 s), not for F06.
@@ -34,7 +34,7 @@ On the simulation (real closure, fence, repair and receipt code on a simulated w
 - Baselines B1 to B7 and a negative control (1,600 runs, true root given): Rippleback recall 1.000, retention
   1.000, 2.5 tasks redone; the negative control's recall is 0.101. The attacker, an unmodified Strands app and
   console v1 also ran on the simulation.
-Other checks: 500 stop probes on the gateway code in one process (23 violations, all in `timeout_zombie`), the
+Other checks: 500 stop probes in one process, run three times: 0 violations in four classes after the `timeout_zombie` fix (23 before), the
 head-hash witness, and an exhaustive check of the damage-set rule on every log of three and four events (0
 violations, revision 2.2).
 **Not done:** containment time on the real stack and root naming for F06 duplicate payments; the

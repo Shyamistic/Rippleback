@@ -1,0 +1,97 @@
+{
+  "baselines": [
+    {
+      "ran_on": "a fork of the PostgreSQL state after the fault, served in process",
+      "steps": {
+        "steps": 3
+      },
+      "strategy": "B1 agent-only undo",
+      "wrong_record_keys": [
+        "approval:APP000205",
+        "invoice:INV000205",
+        "payment:PAY000205",
+        "queue_item:approver_INV000205",
+        "queue_item:payments_INV000205",
+        "vendor:V0012",
+        "vendor_bank_account:VBA00012"
+      ],
+      "wrong_records": 7
+    },
+    {
+      "ran_on": "a fork of the PostgreSQL state after the fault, served in process",
+      "steps": {
+        "steps": 59
+      },
+      "strategy": "B2 snapshot restore",
+      "wrong_record_keys": [
+        "approval:APP000201",
+        "approval:APP000202",
+        "approval:APP000203",
+        "approval:APP000204",
+        "approval:APP000205",
+        "invoice:INV000201",
+        "invoice:INV000202",
+        "invoice:INV000203",
+        "invoice:INV000204",
+        "invoice:INV000205",
+        "invoice:INV000206",
+        "ledger_entry:CREDIT-RIP-20261209-000201"
+      ],
+      "wrong_records": 50
+    }
+  ],
+  "checks": {
+    "200 clean invoices ran with 0 alerts": true,
+    "B1 and B2 ran on forks and were scored": true,
+    "held effects were released by the gateway": true,
+    "rb-check passes": true,
+    "rb-verify exits 0": true,
+    "the fault-free twin replicates agree": true,
+    "the fence came back with the same damage set": true,
+    "the ledger came back and its chain verifies": true,
+    "the monitor raised an alert that names a root": true,
+    "the repair job finished": true,
+    "the repaired state equals the twin on every record": true
+  },
+  "job": {
+    "job_id": "job:000001",
+    "redo_workers": [
+      [
+        "approver",
+        {
+          "ok": true,
+          "redone": [
+            {
+              "result": {
+                "invoice_key": "invoice:INV000205",
+                "status": "approved"
+              },
+              "task_id": "task-eb3f5aea-000002"
+            }
+          ]
+        }
+      ]
+    ],
+    "result": {
+      "counts": {
+        "clean_versions_untouched": 2543,
+        "damage_set": 6,
+        "effects_cancelled": 0,
+        "effects_compensated": 0,
+        "open_items": 0,
+        "rederived": 0,
+        "restored": 3,
+        "tasks_cancelled": 1,
+        "tasks_redone": 2
+      },
+      "incident_id": "inc-cp3-f05",
+      "mode": "sound",
+      "noop": false,
+      "open_items": [],
+      "receipt_available": true
+    },
+    "status": "done"
+  },
+  "passed": true,
+  "ran_on": "the dev compose stack in Docker, project rb-r2b"
+}
