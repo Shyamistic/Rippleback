@@ -78,5 +78,4 @@ byte makes it fail.
 - `rollback_agent` with `mode: "agent_only"` on the same fault leaves wrong records. Rippleback leaves none.
   On the real stack the executed comparison of one incident was 7 wrong records for agent-only undo, 46 for a
   snapshot restore and 0 for Rippleback (`make cp3`, [SUBMISSION.md](../SUBMISSION.md)).
-- A failure to look for: a fault that no alert noticed. Detection is heuristic and its speed on the real stack
-  is not measured yet; tell us what you injected ([LIMITS.md](LIMITS.md)).
+- A failure to look for: a fault that no alert noticed. Detection is heuristic: on the real stack F01, F05 and F06 were detected in every one of 20 seeds, and F06's alert names no root. Other faults are untested; tell us what you injected ([LIMITS.md](LIMITS.md)).

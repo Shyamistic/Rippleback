@@ -66,7 +66,7 @@ def test_every_metric_a_slide_uses_exists_and_the_core_proof_is_in() -> None:
         for slide in SPEC[key]:
             for template in bd.all_templates(slide):
                 used.update(n for n in bd.placeholders(template) if n in SPEC["metrics"])
-    for name in ("cp3_verdicts", "b1_wrong_real", "b2_wrong_real", "rb_wrong_real"):
+    for name in ("cp3_verdicts", "b1_wrong_real", "b2_wrong_real", "rb_wrong_real", "det_f01"):
         assert name in used, name
         assert SPEC["metrics"][name]["kind"] == "measured"
     assert SPEC["metrics"]["b1_wrong_real"]["value"] == "7"

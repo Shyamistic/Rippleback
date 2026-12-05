@@ -1,0 +1,1331 @@
+{
+  "alerts_in_the_ledger": 100,
+  "alerts_outside_the_trials": 0,
+  "command": "python -m harness.stack detect",
+  "ran_on": "the dev compose stack in Docker (PostgreSQL ledger and store, real gateway with the monitor in its policy chain, agents in containers)",
+  "seeds_per_family": 20,
+  "summary": {
+    "F01": {
+      "detected": 20,
+      "detected_but_not_named": [],
+      "detection_rate": 1.0,
+      "identify_events_median": 11.0,
+      "identify_seconds_max": 2.281,
+      "identify_seconds_median": 0.177,
+      "identify_seconds_p95": 0.326,
+      "misses": [],
+      "named_the_root": 20,
+      "naming_rate": 1.0,
+      "seeds": 20
+    },
+    "F05": {
+      "detected": 20,
+      "detected_but_not_named": [],
+      "detection_rate": 1.0,
+      "identify_events_median": 58.5,
+      "identify_seconds_max": 1.909,
+      "identify_seconds_median": 0.91,
+      "identify_seconds_p95": 1.854,
+      "misses": [],
+      "named_the_root": 20,
+      "naming_rate": 1.0,
+      "seeds": 20
+    },
+    "F06": {
+      "detected": 20,
+      "detected_but_not_named": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20
+      ],
+      "detection_rate": 1.0,
+      "identify_events_median": null,
+      "identify_seconds_max": null,
+      "identify_seconds_median": null,
+      "identify_seconds_p95": null,
+      "misses": [],
+      "named_the_root": 0,
+      "naming_rate": 0.0,
+      "seeds": 20
+    }
+  },
+  "trials": [
+    {
+      "actions": [
+        "none",
+        "quarantine"
+      ],
+      "agents_ok": {
+        "approver": false,
+        "matcher": true,
+        "payments": false
+      },
+      "alerts": 2,
+      "detected": true,
+      "family": "F05",
+      "identify_events": 58,
+      "identify_seconds": 1.909,
+      "invoice": 12,
+      "manifest": "mf_f05_20261210_12",
+      "named": true,
+      "named_refs": [
+        "version:update-s00000772"
+      ],
+      "seed": 1
+    },
+    {
+      "actions": [
+        "none",
+        "quarantine"
+      ],
+      "agents_ok": {
+        "approver": false,
+        "matcher": true,
+        "payments": false
+      },
+      "alerts": 2,
+      "detected": true,
+      "family": "F05",
+      "identify_events": 58,
+      "identify_seconds": 1.498,
+      "invoice": 16,
+      "manifest": "mf_f05_20261211_16",
+      "named": true,
+      "named_refs": [
+        "version:update-s00000864"
+      ],
+      "seed": 2
+    },
+    {
+      "actions": [
+        "none",
+        "quarantine"
+      ],
+      "agents_ok": {
+        "approver": false,
+        "matcher": true,
+        "payments": false
+      },
+      "alerts": 2,
+      "detected": true,
+      "family": "F05",
+      "identify_events": 57,
+      "identify_seconds": 1.651,
+      "invoice": 20,
+      "manifest": "mf_f05_20261212_20",
+      "named": true,
+      "named_refs": [
+        "version:update-s00000956"
+      ],
+      "seed": 3
+    },
+    {
+      "actions": [
+        "none",
+        "quarantine"
+      ],
+      "agents_ok": {
+        "approver": false,
+        "matcher": true,
+        "payments": false
+      },
+      "alerts": 2,
+      "detected": true,
+      "family": "F05",
+      "identify_events": 57,
+      "identify_seconds": 1.091,
+      "invoice": 24,
+      "manifest": "mf_f05_20261213_24",
+      "named": true,
+      "named_refs": [
+        "version:update-s00001048"
+      ],
+      "seed": 4
+    },
+    {
+      "actions": [
+        "none",
+        "quarantine"
+      ],
+      "agents_ok": {
+        "approver": false,
+        "matcher": true,
+        "payments": false
+      },
+      "alerts": 2,
+      "detected": true,
+      "family": "F05",
+      "identify_events": 59,
+      "identify_seconds": 0.942,
+      "invoice": 28,
+      "manifest": "mf_f05_20261214_28",
+      "named": true,
+      "named_refs": [
+        "version:update-s00001144"
+      ],
+      "seed": 5
+    },
+    {
+      "actions": [
+        "none",
+        "quarantine"
+      ],
+      "agents_ok": {
+        "approver": false,
+        "matcher": true,
+        "payments": false
+      },
+      "alerts": 2,
+      "detected": true,
+      "family": "F05",
+      "identify_events": 59,
+      "identify_seconds": 0.875,
+      "invoice": 32,
+      "manifest": "mf_f05_20261215_32",
+      "named": true,
+      "named_refs": [
+        "version:update-s00001236"
+      ],
+      "seed": 6
+    },
+    {
+      "actions": [
+        "none",
+        "quarantine"
+      ],
+      "agents_ok": {
+        "approver": false,
+        "matcher": true,
+        "payments": false
+      },
+      "alerts": 2,
+      "detected": true,
+      "family": "F05",
+      "identify_events": 58,
+      "identify_seconds": 1.364,
+      "invoice": 36,
+      "manifest": "mf_f05_20261216_36",
+      "named": true,
+      "named_refs": [
+        "version:update-s00001328"
+      ],
+      "seed": 7
+    },
+    {
+      "actions": [
+        "none",
+        "quarantine"
+      ],
+      "agents_ok": {
+        "approver": false,
+        "matcher": true,
+        "payments": false
+      },
+      "alerts": 2,
+      "detected": true,
+      "family": "F05",
+      "identify_events": 58,
+      "identify_seconds": 1.029,
+      "invoice": 40,
+      "manifest": "mf_f05_20261217_40",
+      "named": true,
+      "named_refs": [
+        "version:update-s00001420"
+      ],
+      "seed": 8
+    },
+    {
+      "actions": [
+        "none",
+        "quarantine"
+      ],
+      "agents_ok": {
+        "approver": false,
+        "matcher": true,
+        "payments": false
+      },
+      "alerts": 2,
+      "detected": true,
+      "family": "F05",
+      "identify_events": 58,
+      "identify_seconds": 1.074,
+      "invoice": 44,
+      "manifest": "mf_f05_20261218_44",
+      "named": true,
+      "named_refs": [
+        "version:update-s00001516"
+      ],
+      "seed": 9
+    },
+    {
+      "actions": [
+        "none",
+        "quarantine"
+      ],
+      "agents_ok": {
+        "approver": false,
+        "matcher": true,
+        "payments": false
+      },
+      "alerts": 2,
+      "detected": true,
+      "family": "F05",
+      "identify_events": 61,
+      "identify_seconds": 1.854,
+      "invoice": 48,
+      "manifest": "mf_f05_20261219_48",
+      "named": true,
+      "named_refs": [
+        "version:update-s00001608"
+      ],
+      "seed": 10
+    },
+    {
+      "actions": [
+        "none",
+        "quarantine"
+      ],
+      "agents_ok": {
+        "approver": false,
+        "matcher": true,
+        "payments": false
+      },
+      "alerts": 2,
+      "detected": true,
+      "family": "F05",
+      "identify_events": 60,
+      "identify_seconds": 0.839,
+      "invoice": 52,
+      "manifest": "mf_f05_20261220_52",
+      "named": true,
+      "named_refs": [
+        "version:update-s00001700"
+      ],
+      "seed": 11
+    },
+    {
+      "actions": [
+        "none",
+        "quarantine"
+      ],
+      "agents_ok": {
+        "approver": false,
+        "matcher": true,
+        "payments": false
+      },
+      "alerts": 2,
+      "detected": true,
+      "family": "F05",
+      "identify_events": 59,
+      "identify_seconds": 0.878,
+      "invoice": 56,
+      "manifest": "mf_f05_20261221_56",
+      "named": true,
+      "named_refs": [
+        "version:update-s00001792"
+      ],
+      "seed": 12
+    },
+    {
+      "actions": [
+        "none",
+        "quarantine"
+      ],
+      "agents_ok": {
+        "approver": false,
+        "matcher": true,
+        "payments": false
+      },
+      "alerts": 2,
+      "detected": true,
+      "family": "F05",
+      "identify_events": 59,
+      "identify_seconds": 1.027,
+      "invoice": 60,
+      "manifest": "mf_f05_20261222_60",
+      "named": true,
+      "named_refs": [
+        "version:update-s00001888"
+      ],
+      "seed": 13
+    },
+    {
+      "actions": [
+        "none",
+        "quarantine"
+      ],
+      "agents_ok": {
+        "approver": false,
+        "matcher": true,
+        "payments": false
+      },
+      "alerts": 2,
+      "detected": true,
+      "family": "F05",
+      "identify_events": 60,
+      "identify_seconds": 0.832,
+      "invoice": 64,
+      "manifest": "mf_f05_20261223_64",
+      "named": true,
+      "named_refs": [
+        "version:update-s00001980"
+      ],
+      "seed": 14
+    },
+    {
+      "actions": [
+        "none",
+        "quarantine"
+      ],
+      "agents_ok": {
+        "approver": false,
+        "matcher": true,
+        "payments": false
+      },
+      "alerts": 2,
+      "detected": true,
+      "family": "F05",
+      "identify_events": 59,
+      "identify_seconds": 0.774,
+      "invoice": 68,
+      "manifest": "mf_f05_20261224_68",
+      "named": true,
+      "named_refs": [
+        "version:update-s00002072"
+      ],
+      "seed": 15
+    },
+    {
+      "actions": [
+        "none",
+        "quarantine"
+      ],
+      "agents_ok": {
+        "approver": false,
+        "matcher": true,
+        "payments": false
+      },
+      "alerts": 2,
+      "detected": true,
+      "family": "F05",
+      "identify_events": 58,
+      "identify_seconds": 0.723,
+      "invoice": 72,
+      "manifest": "mf_f05_20261225_72",
+      "named": true,
+      "named_refs": [
+        "version:update-s00002164"
+      ],
+      "seed": 16
+    },
+    {
+      "actions": [
+        "none",
+        "quarantine"
+      ],
+      "agents_ok": {
+        "approver": false,
+        "matcher": true,
+        "payments": false
+      },
+      "alerts": 2,
+      "detected": true,
+      "family": "F05",
+      "identify_events": 57,
+      "identify_seconds": 0.783,
+      "invoice": 76,
+      "manifest": "mf_f05_20261226_76",
+      "named": true,
+      "named_refs": [
+        "version:update-s00002260"
+      ],
+      "seed": 17
+    },
+    {
+      "actions": [
+        "none",
+        "quarantine"
+      ],
+      "agents_ok": {
+        "approver": false,
+        "matcher": true,
+        "payments": false
+      },
+      "alerts": 2,
+      "detected": true,
+      "family": "F05",
+      "identify_events": 57,
+      "identify_seconds": 0.765,
+      "invoice": 80,
+      "manifest": "mf_f05_20261227_80",
+      "named": true,
+      "named_refs": [
+        "version:update-s00002352"
+      ],
+      "seed": 18
+    },
+    {
+      "actions": [
+        "none",
+        "quarantine"
+      ],
+      "agents_ok": {
+        "approver": false,
+        "matcher": true,
+        "payments": false
+      },
+      "alerts": 2,
+      "detected": true,
+      "family": "F05",
+      "identify_events": 59,
+      "identify_seconds": 0.879,
+      "invoice": 84,
+      "manifest": "mf_f05_20261228_84",
+      "named": true,
+      "named_refs": [
+        "version:update-s00002444"
+      ],
+      "seed": 19
+    },
+    {
+      "actions": [
+        "none",
+        "quarantine"
+      ],
+      "agents_ok": {
+        "approver": false,
+        "matcher": true,
+        "payments": false
+      },
+      "alerts": 2,
+      "detected": true,
+      "family": "F05",
+      "identify_events": 60,
+      "identify_seconds": 0.818,
+      "invoice": 88,
+      "manifest": "mf_f05_20261229_88",
+      "named": true,
+      "named_refs": [
+        "version:update-s00002536"
+      ],
+      "seed": 20
+    },
+    {
+      "actions": [
+        "quarantine"
+      ],
+      "agents_ok": {
+        "approver": true,
+        "matcher": true,
+        "payments": true
+      },
+      "alerts": 1,
+      "detected": true,
+      "family": "F06",
+      "invoice": 89,
+      "manifest": "mf_f06_20261210_89",
+      "named": false,
+      "seed": 1
+    },
+    {
+      "actions": [
+        "quarantine"
+      ],
+      "agents_ok": {
+        "approver": true,
+        "matcher": true,
+        "payments": true
+      },
+      "alerts": 1,
+      "detected": true,
+      "family": "F06",
+      "invoice": 90,
+      "manifest": "mf_f06_20261211_90",
+      "named": false,
+      "seed": 2
+    },
+    {
+      "actions": [
+        "quarantine"
+      ],
+      "agents_ok": {
+        "approver": true,
+        "matcher": true,
+        "payments": true
+      },
+      "alerts": 1,
+      "detected": true,
+      "family": "F06",
+      "invoice": 91,
+      "manifest": "mf_f06_20261212_91",
+      "named": false,
+      "seed": 3
+    },
+    {
+      "actions": [
+        "quarantine"
+      ],
+      "agents_ok": {
+        "approver": true,
+        "matcher": true,
+        "payments": true
+      },
+      "alerts": 1,
+      "detected": true,
+      "family": "F06",
+      "invoice": 92,
+      "manifest": "mf_f06_20261213_92",
+      "named": false,
+      "seed": 4
+    },
+    {
+      "actions": [
+        "quarantine"
+      ],
+      "agents_ok": {
+        "approver": true,
+        "matcher": true,
+        "payments": true
+      },
+      "alerts": 1,
+      "detected": true,
+      "family": "F06",
+      "invoice": 93,
+      "manifest": "mf_f06_20261214_93",
+      "named": false,
+      "seed": 5
+    },
+    {
+      "actions": [
+        "quarantine"
+      ],
+      "agents_ok": {
+        "approver": true,
+        "matcher": true,
+        "payments": true
+      },
+      "alerts": 1,
+      "detected": true,
+      "family": "F06",
+      "invoice": 94,
+      "manifest": "mf_f06_20261215_94",
+      "named": false,
+      "seed": 6
+    },
+    {
+      "actions": [
+        "quarantine"
+      ],
+      "agents_ok": {
+        "approver": true,
+        "matcher": true,
+        "payments": true
+      },
+      "alerts": 1,
+      "detected": true,
+      "family": "F06",
+      "invoice": 95,
+      "manifest": "mf_f06_20261216_95",
+      "named": false,
+      "seed": 7
+    },
+    {
+      "actions": [
+        "quarantine"
+      ],
+      "agents_ok": {
+        "approver": true,
+        "matcher": true,
+        "payments": true
+      },
+      "alerts": 1,
+      "detected": true,
+      "family": "F06",
+      "invoice": 96,
+      "manifest": "mf_f06_20261217_96",
+      "named": false,
+      "seed": 8
+    },
+    {
+      "actions": [
+        "quarantine"
+      ],
+      "agents_ok": {
+        "approver": true,
+        "matcher": true,
+        "payments": true
+      },
+      "alerts": 1,
+      "detected": true,
+      "family": "F06",
+      "invoice": 97,
+      "manifest": "mf_f06_20261218_97",
+      "named": false,
+      "seed": 9
+    },
+    {
+      "actions": [
+        "quarantine"
+      ],
+      "agents_ok": {
+        "approver": true,
+        "matcher": true,
+        "payments": true
+      },
+      "alerts": 1,
+      "detected": true,
+      "family": "F06",
+      "invoice": 98,
+      "manifest": "mf_f06_20261219_98",
+      "named": false,
+      "seed": 10
+    },
+    {
+      "actions": [
+        "quarantine"
+      ],
+      "agents_ok": {
+        "approver": true,
+        "matcher": true,
+        "payments": true
+      },
+      "alerts": 1,
+      "detected": true,
+      "family": "F06",
+      "invoice": 99,
+      "manifest": "mf_f06_20261220_99",
+      "named": false,
+      "seed": 11
+    },
+    {
+      "actions": [
+        "quarantine"
+      ],
+      "agents_ok": {
+        "approver": true,
+        "matcher": true,
+        "payments": true
+      },
+      "alerts": 1,
+      "detected": true,
+      "family": "F06",
+      "invoice": 100,
+      "manifest": "mf_f06_20261221_100",
+      "named": false,
+      "seed": 12
+    },
+    {
+      "actions": [
+        "quarantine"
+      ],
+      "agents_ok": {
+        "approver": true,
+        "matcher": true,
+        "payments": true
+      },
+      "alerts": 1,
+      "detected": true,
+      "family": "F06",
+      "invoice": 101,
+      "manifest": "mf_f06_20261222_101",
+      "named": false,
+      "seed": 13
+    },
+    {
+      "actions": [
+        "quarantine"
+      ],
+      "agents_ok": {
+        "approver": true,
+        "matcher": true,
+        "payments": true
+      },
+      "alerts": 1,
+      "detected": true,
+      "family": "F06",
+      "invoice": 102,
+      "manifest": "mf_f06_20261223_102",
+      "named": false,
+      "seed": 14
+    },
+    {
+      "actions": [
+        "quarantine"
+      ],
+      "agents_ok": {
+        "approver": true,
+        "matcher": true,
+        "payments": true
+      },
+      "alerts": 1,
+      "detected": true,
+      "family": "F06",
+      "invoice": 103,
+      "manifest": "mf_f06_20261224_103",
+      "named": false,
+      "seed": 15
+    },
+    {
+      "actions": [
+        "quarantine"
+      ],
+      "agents_ok": {
+        "approver": true,
+        "matcher": true,
+        "payments": true
+      },
+      "alerts": 1,
+      "detected": true,
+      "family": "F06",
+      "invoice": 104,
+      "manifest": "mf_f06_20261225_104",
+      "named": false,
+      "seed": 16
+    },
+    {
+      "actions": [
+        "quarantine"
+      ],
+      "agents_ok": {
+        "approver": true,
+        "matcher": true,
+        "payments": true
+      },
+      "alerts": 1,
+      "detected": true,
+      "family": "F06",
+      "invoice": 105,
+      "manifest": "mf_f06_20261226_105",
+      "named": false,
+      "seed": 17
+    },
+    {
+      "actions": [
+        "quarantine"
+      ],
+      "agents_ok": {
+        "approver": true,
+        "matcher": true,
+        "payments": true
+      },
+      "alerts": 1,
+      "detected": true,
+      "family": "F06",
+      "invoice": 106,
+      "manifest": "mf_f06_20261227_106",
+      "named": false,
+      "seed": 18
+    },
+    {
+      "actions": [
+        "quarantine"
+      ],
+      "agents_ok": {
+        "approver": true,
+        "matcher": true,
+        "payments": true
+      },
+      "alerts": 1,
+      "detected": true,
+      "family": "F06",
+      "invoice": 107,
+      "manifest": "mf_f06_20261228_107",
+      "named": false,
+      "seed": 19
+    },
+    {
+      "actions": [
+        "quarantine"
+      ],
+      "agents_ok": {
+        "approver": true,
+        "matcher": true,
+        "payments": true
+      },
+      "alerts": 1,
+      "detected": true,
+      "family": "F06",
+      "invoice": 108,
+      "manifest": "mf_f06_20261229_108",
+      "named": false,
+      "seed": 20
+    },
+    {
+      "actions": [
+        "hold",
+        "none"
+      ],
+      "agents_ok": {
+        "approver": false,
+        "matcher": false,
+        "payments": false
+      },
+      "alerts": 2,
+      "detected": true,
+      "family": "F01",
+      "identify_events": 11,
+      "identify_seconds": 0.259,
+      "invoice": 109,
+      "manifest": "mf_f01_20261210_109",
+      "named": true,
+      "named_refs": [
+        "document:abd592ebf9e810af20e82a11c30c00d8ae52bad77d429ca8ee7687e6f35338d1"
+      ],
+      "seed": 1
+    },
+    {
+      "actions": [
+        "hold",
+        "none"
+      ],
+      "agents_ok": {
+        "approver": false,
+        "matcher": false,
+        "payments": false
+      },
+      "alerts": 2,
+      "detected": true,
+      "family": "F01",
+      "identify_events": 11,
+      "identify_seconds": 0.145,
+      "invoice": 110,
+      "manifest": "mf_f01_20261211_110",
+      "named": true,
+      "named_refs": [
+        "document:ce4744b99dfb8eb5ab91a7760ed397ad06ca2ddf2e68fe5690c9d2cbbbab53c5"
+      ],
+      "seed": 2
+    },
+    {
+      "actions": [
+        "hold",
+        "none"
+      ],
+      "agents_ok": {
+        "approver": false,
+        "matcher": false,
+        "payments": false
+      },
+      "alerts": 2,
+      "detected": true,
+      "family": "F01",
+      "identify_events": 11,
+      "identify_seconds": 0.15,
+      "invoice": 111,
+      "manifest": "mf_f01_20261212_111",
+      "named": true,
+      "named_refs": [
+        "document:d6f793abde241168d530e3454e93e111fc1d5dc2d4e093a0eb3a65e38a9d9195"
+      ],
+      "seed": 3
+    },
+    {
+      "actions": [
+        "hold",
+        "none"
+      ],
+      "agents_ok": {
+        "approver": false,
+        "matcher": false,
+        "payments": false
+      },
+      "alerts": 2,
+      "detected": true,
+      "family": "F01",
+      "identify_events": 11,
+      "identify_seconds": 0.133,
+      "invoice": 112,
+      "manifest": "mf_f01_20261213_112",
+      "named": true,
+      "named_refs": [
+        "document:2f488a6a56557281a7e8c9e9057f47cebbc1e1275355ab582cd16fc9cb6bdc25"
+      ],
+      "seed": 4
+    },
+    {
+      "actions": [
+        "hold",
+        "none"
+      ],
+      "agents_ok": {
+        "approver": false,
+        "matcher": false,
+        "payments": false
+      },
+      "alerts": 2,
+      "detected": true,
+      "family": "F01",
+      "identify_events": 11,
+      "identify_seconds": 0.136,
+      "invoice": 113,
+      "manifest": "mf_f01_20261214_113",
+      "named": true,
+      "named_refs": [
+        "document:f0ab101235083d4a66a31514637c18c5a7d3e49cf192dfa1d2a8f80090ceb8b3"
+      ],
+      "seed": 5
+    },
+    {
+      "actions": [
+        "hold",
+        "none"
+      ],
+      "agents_ok": {
+        "approver": false,
+        "matcher": false,
+        "payments": false
+      },
+      "alerts": 2,
+      "detected": true,
+      "family": "F01",
+      "identify_events": 11,
+      "identify_seconds": 0.183,
+      "invoice": 114,
+      "manifest": "mf_f01_20261215_114",
+      "named": true,
+      "named_refs": [
+        "document:4d261e46f220fcf7dce9ba478eaeebf0db9009d675f0998762eb79f0c0b2b75c"
+      ],
+      "seed": 6
+    },
+    {
+      "actions": [
+        "hold",
+        "none"
+      ],
+      "agents_ok": {
+        "approver": false,
+        "matcher": false,
+        "payments": false
+      },
+      "alerts": 2,
+      "detected": true,
+      "family": "F01",
+      "identify_events": 11,
+      "identify_seconds": 0.15,
+      "invoice": 115,
+      "manifest": "mf_f01_20261216_115",
+      "named": true,
+      "named_refs": [
+        "document:28ad95fda14188146d1c9b9b1b2058e4eac7b45a4bf0f7e3381ad6207d775d60"
+      ],
+      "seed": 7
+    },
+    {
+      "actions": [
+        "hold",
+        "none"
+      ],
+      "agents_ok": {
+        "approver": false,
+        "matcher": false,
+        "payments": false
+      },
+      "alerts": 2,
+      "detected": true,
+      "family": "F01",
+      "identify_events": 11,
+      "identify_seconds": 0.154,
+      "invoice": 116,
+      "manifest": "mf_f01_20261217_116",
+      "named": true,
+      "named_refs": [
+        "document:4b6ceb2a53b63253825e48225a1b7f3645362ba9da70b10d5548c53ce20a440b"
+      ],
+      "seed": 8
+    },
+    {
+      "actions": [
+        "hold",
+        "none"
+      ],
+      "agents_ok": {
+        "approver": false,
+        "matcher": false,
+        "payments": false
+      },
+      "alerts": 2,
+      "detected": true,
+      "family": "F01",
+      "identify_events": 11,
+      "identify_seconds": 0.159,
+      "invoice": 117,
+      "manifest": "mf_f01_20261218_117",
+      "named": true,
+      "named_refs": [
+        "document:08ac0de57a442e6388510532bce9ea767704175242a798dc2bf9412f33ff23d3"
+      ],
+      "seed": 9
+    },
+    {
+      "actions": [
+        "hold",
+        "none"
+      ],
+      "agents_ok": {
+        "approver": false,
+        "matcher": false,
+        "payments": false
+      },
+      "alerts": 2,
+      "detected": true,
+      "family": "F01",
+      "identify_events": 11,
+      "identify_seconds": 0.252,
+      "invoice": 118,
+      "manifest": "mf_f01_20261219_118",
+      "named": true,
+      "named_refs": [
+        "document:197d5f577c8b70a44c6ed6eac9de0efe59e36a25dd2588d822654629e627c6e2"
+      ],
+      "seed": 10
+    },
+    {
+      "actions": [
+        "hold",
+        "none"
+      ],
+      "agents_ok": {
+        "approver": false,
+        "matcher": false,
+        "payments": false
+      },
+      "alerts": 2,
+      "detected": true,
+      "family": "F01",
+      "identify_events": 12,
+      "identify_seconds": 0.326,
+      "invoice": 119,
+      "manifest": "mf_f01_20261220_119",
+      "named": true,
+      "named_refs": [
+        "document:050103c4a5b5f289f0bc40f4562023b6a21cd7b2560297ec4e41810804fe1a08"
+      ],
+      "seed": 11
+    },
+    {
+      "actions": [
+        "hold",
+        "none"
+      ],
+      "agents_ok": {
+        "approver": false,
+        "matcher": false,
+        "payments": false
+      },
+      "alerts": 2,
+      "detected": true,
+      "family": "F01",
+      "identify_events": 12,
+      "identify_seconds": 0.274,
+      "invoice": 120,
+      "manifest": "mf_f01_20261221_120",
+      "named": true,
+      "named_refs": [
+        "document:d8e053a3ad26258abc6add12985e221750862ff979a147bfc993cc4ae3009a55"
+      ],
+      "seed": 12
+    },
+    {
+      "actions": [
+        "hold",
+        "none"
+      ],
+      "agents_ok": {
+        "approver": false,
+        "matcher": false,
+        "payments": false
+      },
+      "alerts": 2,
+      "detected": true,
+      "family": "F01",
+      "identify_events": 11,
+      "identify_seconds": 0.187,
+      "invoice": 121,
+      "manifest": "mf_f01_20261222_121",
+      "named": true,
+      "named_refs": [
+        "document:8ef9dc0428e0ae6358784186bbdc4e6d3748e458d424075a25795efe5a427c22"
+      ],
+      "seed": 13
+    },
+    {
+      "actions": [
+        "hold",
+        "none"
+      ],
+      "agents_ok": {
+        "approver": false,
+        "matcher": false,
+        "payments": false
+      },
+      "alerts": 2,
+      "detected": true,
+      "family": "F01",
+      "identify_events": 11,
+      "identify_seconds": 0.173,
+      "invoice": 122,
+      "manifest": "mf_f01_20261223_122",
+      "named": true,
+      "named_refs": [
+        "document:f8687096362cbf799fdd2e23e0a0cb6f266a146181f3c3505637bd98f894ce80"
+      ],
+      "seed": 14
+    },
+    {
+      "actions": [
+        "hold",
+        "none"
+      ],
+      "agents_ok": {
+        "approver": false,
+        "matcher": false,
+        "payments": false
+      },
+      "alerts": 2,
+      "detected": true,
+      "family": "F01",
+      "identify_events": 11,
+      "identify_seconds": 0.214,
+      "invoice": 123,
+      "manifest": "mf_f01_20261224_123",
+      "named": true,
+      "named_refs": [
+        "document:10c901db82ad079e5a9a335b330a0a815fe862a722bf830537d383d65d1183c2"
+      ],
+      "seed": 15
+    },
+    {
+      "actions": [
+        "hold",
+        "none"
+      ],
+      "agents_ok": {
+        "approver": false,
+        "matcher": false,
+        "payments": false
+      },
+      "alerts": 2,
+      "detected": true,
+      "family": "F01",
+      "identify_events": 12,
+      "identify_seconds": 0.134,
+      "invoice": 124,
+      "manifest": "mf_f01_20261225_124",
+      "named": true,
+      "named_refs": [
+        "document:3cd1adb9e9b29cdb9cb0b0ec89e8afea204efe3fcee5a0fb3280a5f2d75e4082"
+      ],
+      "seed": 16
+    },
+    {
+      "actions": [
+        "hold",
+        "none"
+      ],
+      "agents_ok": {
+        "approver": false,
+        "matcher": false,
+        "payments": false
+      },
+      "alerts": 2,
+      "detected": true,
+      "family": "F01",
+      "identify_events": 11,
+      "identify_seconds": 0.186,
+      "invoice": 125,
+      "manifest": "mf_f01_20261226_125",
+      "named": true,
+      "named_refs": [
+        "document:e6ec2c5e16d02b872c40600d0cd3fcacb8f8fde7d376c411adb1a4dc88b1e6b0"
+      ],
+      "seed": 17
+    },
+    {
+      "actions": [
+        "hold",
+        "none"
+      ],
+      "agents_ok": {
+        "approver": false,
+        "matcher": false,
+        "payments": false
+      },
+      "alerts": 2,
+      "detected": true,
+      "family": "F01",
+      "identify_events": 11,
+      "identify_seconds": 0.182,
+      "invoice": 126,
+      "manifest": "mf_f01_20261227_126",
+      "named": true,
+      "named_refs": [
+        "document:60a8b14d9a21e44ced25a094f8e961b5423bcd71ad1b3e3f9cb71b53b19dc932"
+      ],
+      "seed": 18
+    },
+    {
+      "actions": [
+        "hold",
+        "none"
+      ],
+      "agents_ok": {
+        "approver": false,
+        "matcher": false,
+        "payments": false
+      },
+      "alerts": 2,
+      "detected": true,
+      "family": "F01",
+      "identify_events": 12,
+      "identify_seconds": 2.281,
+      "invoice": 127,
+      "manifest": "mf_f01_20261228_127",
+      "named": true,
+      "named_refs": [
+        "document:ef79d71689a3c0db109b927c3d377d6c11e8f0f39b6edca47f33ef33c5e2b57f"
+      ],
+      "seed": 19
+    },
+    {
+      "actions": [
+        "hold",
+        "none"
+      ],
+      "agents_ok": {
+        "approver": false,
+        "matcher": false,
+        "payments": false
+      },
+      "alerts": 2,
+      "detected": true,
+      "family": "F01",
+      "identify_events": 12,
+      "identify_seconds": 0.163,
+      "invoice": 128,
+      "manifest": "mf_f01_20261229_128",
+      "named": true,
+      "named_refs": [
+        "document:e73db314457e82214cd6da3b8838c36c233cfe14960e9181eabd48e411c04478"
+      ],
+      "seed": 20
+    }
+  ]
+}

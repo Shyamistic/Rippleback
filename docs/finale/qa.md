@@ -109,9 +109,9 @@ code on a simulated world with scripted agents.
 
 ### 16. How fast do you detect a fault, and how many false alarms do you raise?
 
-**Answer.** We have no measured value on the real stack: detection rate and time to identify for F01, F05 and F06 are not measured [1]. Our targets are a median under 10 s to identify, containment within 5 s after identification, and under 1 false alarm per 100 clean tasks [2]. The identification time on a simulated receipt equals the fenced time, because the operator named the root, so it says nothing about detection speed [3].
+**Answer.** On the real stack, `make detect` injected F01, F05 and F06 through the real gateway, 20 seeds each, and the monitor detected every one [1]. The alert named the root for F01 and F05, with medians of 0.18 s and 0.91 s from injection to the alert, and for none of the 20 F06 duplicate payments [1]. Containment time and the false-alarm rate are not measured, and our targets are a median under 10 s to identify, containment within 5 s after identification, and under 1 false alarm per 100 clean tasks [2]. The identification time on a simulated receipt equals the fenced time, because the operator named the root [3].
 
-**Sources.** [1] docs/LIMITS.md rows 13 and 32 (reports/R2b.md is not yet written). [2] abstract_draft.txt, Expected Outcomes. [3] docs/CONNECT.md, "Things to know".
+**Sources.** [1] docs/finale/evidence/detect-20261205T163735Z.json; reports/R2b.md, 'make detect'. [2] abstract_draft.txt, Expected Outcomes. [3] docs/CONNECT.md, "Things to know".
 
 ### 17. Is the proof of the repair rule complete?
 
@@ -196,7 +196,7 @@ code on a simulated world with scripted agents.
 ## What we do not claim
 
 - That the public endpoint is the real system. It is a simulation.
-- That we detect every fault, or that detection speed, containment time or false-alarm rate has been measured on the real stack. They are not measured yet; `reports/R2b.md` will back them.
+- That we detect every fault, or that containment time or the false-alarm rate has been measured on the real stack. Detection was measured for F01, F05 and F06 only (`reports/R2b.md`).
 - That the end-to-end core proof is more than one fault in one run. `make cp3` passed all 11 verdicts on the real stack, with 7 wrong records left by agent-only undo, 46 by snapshot restore and 0 by Rippleback, in one scenario.
 - That the public endpoint runs on the real stack: it is a simulation today. Or that the baselines (simulation) and the stop probes (gateway code in one process, not Docker) measure a live system.
 - That a model check of 15 prompts in one run, 14 right, shows how reliable a model is in the network.

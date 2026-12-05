@@ -19,7 +19,7 @@
 meta:
   title: "Rippleback"
   team: "Team Ship of Theseus"
-  state: "Draft 3, 6 Dec 2026. Every value on a slide is backed by a report or a run; detection numbers wait for R2b."
+  state: "Draft 4, 6 Dec 2026. Every value on a slide is backed by a report or a run."
 
 links:
   endpoint: "https://rippleback-35-154-156-136.sslip.io/mcp"
@@ -461,6 +461,43 @@ metrics:
     ran_on: "real stack in Docker (the dev compose stack, project rb-r2b), make cp3, one F05 fault, run of 4 Dec 2026"
     source: "docs/finale/evidence/cp3_20261204T172958Z.json (copied from the R2b worktree, runs/cp3/); git tag cp3-core-proof, check 'the repaired state equals the twin on every record' is true"
 
+    # ---- Detection on the real stack (R2b, make detect) ----
+  det_seeds:
+    value: "20"
+    kind: measured
+    ran_on: "real stack in Docker (compose project rb-r2b) through the real gateway, make detect, 20 seeds per family, monitor unchanged, run of 5 Dec 2026"
+    source: "docs/finale/evidence/detect-20261205T163735Z.json (copied from the R2b worktree, runs/detect/); reports/R2b.md, 'make detect', summary (seeds per family)"
+  det_f01:
+    value: "20"
+    kind: measured
+    ran_on: "real stack in Docker (compose project rb-r2b) through the real gateway, make detect, 20 seeds per family, monitor unchanged, run of 5 Dec 2026"
+    source: "docs/finale/evidence/detect-20261205T163735Z.json (copied from the R2b worktree, runs/detect/); reports/R2b.md, 'make detect', summary (F01 detected)"
+  det_f05:
+    value: "20"
+    kind: measured
+    ran_on: "real stack in Docker (compose project rb-r2b) through the real gateway, make detect, 20 seeds per family, monitor unchanged, run of 5 Dec 2026"
+    source: "docs/finale/evidence/detect-20261205T163735Z.json (copied from the R2b worktree, runs/detect/); reports/R2b.md, 'make detect', summary (F05 detected)"
+  det_f06:
+    value: "20"
+    kind: measured
+    ran_on: "real stack in Docker (compose project rb-r2b) through the real gateway, make detect, 20 seeds per family, monitor unchanged, run of 5 Dec 2026"
+    source: "docs/finale/evidence/detect-20261205T163735Z.json (copied from the R2b worktree, runs/detect/); reports/R2b.md, 'make detect', summary (F06 detected, detected_but_not_named lists all 20)"
+  named_f06:
+    value: "0"
+    kind: measured
+    ran_on: "real stack in Docker (compose project rb-r2b) through the real gateway, make detect, 20 seeds per family, monitor unchanged, run of 5 Dec 2026"
+    source: "docs/finale/evidence/detect-20261205T163735Z.json (copied from the R2b worktree, runs/detect/); reports/R2b.md, 'make detect', summary (F06 named_the_root)"
+  ident_f01:
+    value: "0.18 s"
+    kind: measured
+    ran_on: "real stack in Docker (compose project rb-r2b) through the real gateway, make detect, 20 seeds per family, monitor unchanged, run of 5 Dec 2026"
+    source: "docs/finale/evidence/detect-20261205T163735Z.json (copied from the R2b worktree, runs/detect/); reports/R2b.md, 'make detect', summary (F01 identify_seconds_median 0.177)"
+  ident_f05:
+    value: "0.91 s"
+    kind: measured
+    ran_on: "real stack in Docker (compose project rb-r2b) through the real gateway, make detect, 20 seeds per family, monitor unchanged, run of 5 Dec 2026"
+    source: "docs/finale/evidence/detect-20261205T163735Z.json (copied from the R2b worktree, runs/detect/); reports/R2b.md, 'make detect', summary (F05 identify_seconds_median 0.91)"
+
   # ---- Baselines (R4, simulation) ----
   bl_runs:
     value: "1,600"
@@ -646,7 +683,7 @@ slides:
       - "Witness: a separate process signs ledger checkpoints. An honest bundle passes rb-verify (exit {witness_exit_honest}); a rewrite after a checkpoint fails (exit {witness_exit_edit})."
       - "Exhaustive check of the damage-set rule on every log of three and four events ({s4_logs} four-event logs): {exh_soundness_violations} soundness violations."
       - "Held-out check on live Amazon Nova 2 Lite: {heldout_right} of {heldout_total} prompts right on end state, prompts written before the run."
-      - "Detection rate and time to identify on the real stack: not yet measured."
+      - "Detection on the real stack, {det_seeds} seeds each: F01 {det_f01} and F05 {det_f05} detected, root named, median {ident_f01} and {ident_f05} to identify. F06 {det_f06} detected, root named in {named_f06}."
     notes: >-
       Six results, each with what it ran on. Baselines: the simulation campaign of {bl_runs} runs, where every
       strategy is given the true root, so it measures repair and not detection. Rippleback has recall
@@ -662,9 +699,7 @@ slides:
       events on one host. Exhaustive check: every log of three and four events at revision 2.2, with every
       behaviour consistent with it; a bounded check, not a proof for all logs, and the five-event bound has
       not been re-run. Nova: {heldout_total} prompts written and committed before one run, no tuning, one
-      miss, a refusal to pay an invoice twice; fifteen prompts is a small sample. If the detection line has
-      been filled by the time you present, read it; if not, say plainly that detection on the real stack is
-      not yet measured.
+      miss, a refusal to pay an invoice twice; fifteen prompts is a small sample. Detection: make detect injected F01, F05 and F06 through the real gateway on the real stack, {det_seeds} seeds each, with the monitor unchanged. Every injection was detected. The alert named the root every time for F01 and F05, with medians of {ident_f01} and {ident_f05} from injection to the alert. For F06, a duplicate payment, no alert names a root, so a repair cannot start from the alert. Containment time is not measured. The fault families were written by a coding agent.
 
   # 6 ---------------------------------------------------------------------------------------------
   - id: new
@@ -711,7 +746,7 @@ slides:
     bullets:
       - "Team Ship of Theseus: Shyam Sharma (IIT Patna) and Agnibha Paul (JIMS Rohini)."
       - "Limits: the public endpoint is a simulation today. Bank and mail are mocks. The fault families were written by a coding agent; a held-out set from Agnibha is still to come."
-      - "We do not claim to detect every fault, to unsend an email or to recall settled money. Detection speed on the real stack is not yet measured: our targets, identify in under {target_identify_s} s and contain within {target_contain_s} s, are targets, not results."
+      - "We do not claim to detect every fault, to unsend an email or to recall settled money. Containment time on the real stack is not yet measured, and F06's alerts name no root. Our targets, identify in under {target_identify_s} s and contain within {target_contain_s} s after identification, stay targets: identification was measured for two families only."
       - "Next: the public endpoint on the real stack, the held-out faults, and the research paper, aimed at ICML 2027."
     notes: >-
       Close with the limits, because they protect the rest. These limits are written out in docs/LIMITS.md
@@ -789,8 +824,7 @@ full_slides:
     notes: >-
       Five pieces in everyday words. A doorway that sees everything. A warning step. A way to stop one agent
       without stopping the rest. A repair that follows the damage and leaves the rest alone. A receipt.
-      Be honest about one thing: detection is heuristic and is the part we have not yet measured on the
-      real stack. Repair, once a root is named, is the part the proofs and checks cover. Money that has
+      Be honest about one thing: detection is heuristic, and its measurements are on the detection slide. Repair, once a root is named, is the part the proofs and checks cover. Money that has
       already left the bank can only be refunded, and an email that was delivered cannot be unsent; the
       receipt lists those as open items.
 
@@ -907,12 +941,11 @@ full_slides:
     title: "Detection and containment: what is measured"
     bullets:
       - "Real stack: in the make cp3 run, the monitor raised an alert that names the root of the F05 fault, and the fence came back with the same damage set after a gateway restart. That is one fault in one run."
-      - "Not yet measured on the real stack: detection rate over many seeds, time to identify, containment time."
+      - "make detect on the real stack, {det_seeds} seeds per family: F01 {det_f01} and F05 {det_f05} detected, root named, median {ident_f01} and {ident_f05} to identify. F06 {det_f06} detected, root named in {named_f06}. Containment time is not yet measured."
       - "In simulation the monitor alerted on all {attack_flagged} variants of ONE attack family (a bank-detail change): evasion {attack_evaded} of {attack_variants}, Wilson 95% upper bound {attack_evasion_upper}. Not adaptive, one family."
       - "Our targets, not results: median identification under {target_identify_s} s, containment within {target_contain_s} s, under {target_false_alarms} false alarm per 100 clean tasks."
     notes: >-
-      The detection rate and the times are not measured on the real stack, so this slide gives no number for
-      them. Say that plainly and show the repair loop and the receipt, which do not depend on it. The three
+      make detect ran F01, F05 and F06 through the real gateway, {det_seeds} seeds each, without changing the monitor. Say that F06 is detected but its alert never names a root, and that containment time is not measured. The three
       targets come from our abstract and stay targets until measured. The attacker line is run R7b: all
       {attack_variants} candidates were deterministic variants of one family, F05, in the simulation, and the
       monitor alerted on every one (the upper confidence bound on evasion for this family is
@@ -926,7 +959,7 @@ full_slides:
     title: "What we do not claim"
     bullets:
       - "That the public endpoint is the real system. It is a simulation."
-      - "That we detect every fault, or that detection speed has been measured on the real stack."
+      - "That we detect every fault: F01, F05 and F06 were detected in every one of {det_seeds} seeds, and nothing is known about other faults."
       - "That a delivered email can be unsent or money that settled can be recalled. We refund, correct and list open items."
       - "That a language-model redo is identical byte for byte. Clean records are; redone ones are checked by invariants."
       - "That the fault families were written by someone who did not build the monitor. A held-out set from Agnibha is still to come."

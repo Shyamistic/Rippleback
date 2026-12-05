@@ -26,6 +26,7 @@ On the real stack in Docker (the bank and the mail are mocks), merged and tagged
   On forks of the same incident, agent-only undo leaves 7 wrong records, a snapshot restore 46, Rippleback 0.
 - 200 invoices as 800 tasks with 0 failed and a ledger of 19,600 events; eight agents, 1,410 tasks, 0 failed.
   The agents in these runs are scripted.
+- `make detect` (F01, F05, F06, 20 seeds each, through the real gateway): all detected; the alert named the root for F01 and F05 (median 0.18 s and 0.91 s), not for F06.
 - A held-out check on live Nova: 14 of 15 prompts right on end state (one process, not Docker).
 On the simulation (real closure, fence, repair and receipt code on a simulated world):
 - **The public MCP endpoint serves 20 of 29 tools and is a simulation.** `get_system_health.backend` says
@@ -36,7 +37,7 @@ On the simulation (real closure, fence, repair and receipt code on a simulated w
 Other checks: 500 stop probes on the gateway code in one process (23 violations, all in `timeout_zombie`), the
 head-hash witness, and an exhaustive check of the damage-set rule on every log of three and four events (0
 violations, revision 2.2).
-**Not done:** detection rate, time to identify and containment time on the real stack (`make detect`); the
+**Not done:** containment time on the real stack and root naming for F06 duplicate payments; the
 public endpoint on the real stack, with task submission and fault injection (built, not deployed); the
 five-event exhaustive re-run; held-out fault families; the typeset proof. [docs/LIMITS.md](docs/LIMITS.md)
 lists each with its run.
