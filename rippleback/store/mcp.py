@@ -34,6 +34,7 @@ from starlette.applications import Starlette
 from rippleback.gateway.repair_role import REPAIR_TOOLS, denial_reason, is_repair_caller
 
 from .server import Store, StoreError
+from .workspace import Workspace
 
 _STRING = {"type": "string"}
 _OBJECT = {"type": "object"}
@@ -97,6 +98,71 @@ TOOLS = [
         name="memory.put",
         input_schema=_schema({"key": _STRING, "value": _OBJECT}, ["key", "value"]),
     ),
+    types.Tool(
+        name="ws.create",
+        description="Create a workspace document or note. kind is document (default) or note.",
+        input_schema=_schema(
+            {"title": _STRING, "body": _STRING, "kind": _STRING, "doc_id": _STRING},
+            ["title", "body"],
+        ),
+    ),
+    types.Tool(
+        name="ws.read",
+        description="Read a workspace document or note by its id.",
+        input_schema=_schema({"doc_id": _STRING}, ["doc_id"]),
+    ),
+    types.Tool(
+        name="ws.update",
+        description="Replace (body), extend (append) or retitle a workspace document or note.",
+        input_schema=_schema(
+            {"doc_id": _STRING, "body": _STRING, "append": _STRING, "title": _STRING}, ["doc_id"]
+        ),
+    ),
+    types.Tool(
+        name="ws.delete",
+        description="Delete one workspace document or note (a new version, so it can be restored).",
+        input_schema=_schema({"doc_id": _STRING}, ["doc_id"]),
+    ),
+    types.Tool(
+        name="ws.list",
+        description="List workspace documents and notes, optionally of one kind.",
+        input_schema=_schema({"kind": _STRING}, []),
+    ),
+    types.Tool(
+        name="rec.put",
+        description="Create or update a structured record: collection, id, and its fields.",
+        input_schema=_schema(
+            {"collection": _STRING, "id": _STRING, "fields": _OBJECT},
+            ["collection", "id", "fields"],
+        ),
+    ),
+    types.Tool(
+        name="rec.get",
+        description="Read one structured record by collection and id.",
+        input_schema=_schema({"collection": _STRING, "id": _STRING}, ["collection", "id"]),
+    ),
+    types.Tool(
+        name="rec.list",
+        description="List the records of a collection, optionally where fields equal given values.",
+        input_schema=_schema({"collection": _STRING, "where": _OBJECT}, ["collection"]),
+    ),
+    types.Tool(
+        name="rec.delete",
+        description="Delete one structured record (a new version, so it can be restored).",
+        input_schema=_schema({"collection": _STRING, "id": _STRING}, ["collection", "id"]),
+    ),
+    types.Tool(
+        name="calc.eval",
+        description="Evaluate an arithmetic expression, for example '2450 * 0.18'.",
+        input_schema=_schema({"expression": _STRING}, ["expression"]),
+    ),
+    types.Tool(
+        name="calc.stats",
+        description="Count, sum, mean, median, min, max and standard deviation of numbers.",
+        input_schema=_schema(
+            {"values": {"type": "array", "items": {"type": "number"}}}, ["values"]
+        ),
+    ),
 ]
 
 
@@ -132,6 +198,7 @@ class StoreServer:
             "memory.get": self.store.memory_get,
             "memory.put": self.store.memory_put,
         }
+        self.methods.update(Workspace(self.store).methods)
         security = TransportSecuritySettings(
             enable_dns_rebinding_protection=bool(allowed_hosts),
             allowed_hosts=list(allowed_hosts or []),

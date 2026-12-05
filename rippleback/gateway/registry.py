@@ -82,6 +82,17 @@ CONTRACT_TOOLS: Final[Mapping[str, ToolClass]] = MappingProxyType(
         "bank.refund": ToolClass(EffectClass.IDEMPOTENT, False, Risk.HIGH),
         "mail.send": ToolClass(_IRR, False, Risk.HIGH),
         "report.publish": ToolClass(EffectClass.COMPENSABLE, False),
+        "ws.create": ToolClass(_REV, False),
+        "ws.read": ToolClass(_NONE, True, read_primitive="key_lookup"),
+        "ws.update": ToolClass(_REV, False, read_primitive="key_lookup"),
+        "ws.delete": ToolClass(_REV, False, read_primitive="key_lookup"),
+        "ws.list": ToolClass(_NONE, True),
+        "rec.put": ToolClass(_REV, False, read_primitive="key_lookup"),
+        "rec.get": ToolClass(_NONE, True, read_primitive="key_lookup"),
+        "rec.list": ToolClass(_NONE, True),
+        "rec.delete": ToolClass(_REV, False, read_primitive="key_lookup"),
+        "calc.eval": ToolClass(_NONE, True),
+        "calc.stats": ToolClass(_NONE, True),
     }
 )
 """Effect classes fixed by contracts/tools.md sections 4 to 6 and plan section 3.9."""

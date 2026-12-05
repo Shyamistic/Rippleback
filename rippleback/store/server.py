@@ -41,6 +41,8 @@ KEY_FIELDS = {
     "ledger_entry": "entry_id",
     "report": "report_id",
     "memory": "key",
+    "workspace_doc": "doc_id",
+    "workspace_record": "record_id",
 }
 
 
