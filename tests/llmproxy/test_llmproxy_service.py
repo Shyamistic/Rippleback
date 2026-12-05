@@ -310,3 +310,23 @@ def test_the_call_log_is_content_addressed() -> None:
             json.dumps(list(r.service.log))
 
     asyncio.run(scenario())
+
+
+def test_one_task_cannot_spend_past_its_own_cap_and_other_tasks_are_unaffected() -> None:
+    async def scenario() -> None:
+        async with rig(cap_minor=100, provider=BigProvider(40_000), task_cap_minor=1) as r:
+            first = await r.chat("assistant", "task-a", "write a long document")
+            assert first.status_code == 200  # the call that crossed the cap was already paid for
+            second = await r.chat("assistant", "task-a", "and another one")
+            assert second.status_code == 402
+            error = second.json()["error"]
+            assert error["code"] == "limit_reached"
+            assert "model budget of 1 cents" in error["message"]
+            other = await r.chat("assistant", "task-b", "a different request")
+            assert other.status_code == 200
+            snapshot = r.service.spend()
+            assert snapshot["task_cap_minor"] == 1
+            assert snapshot["tasks"]["task-a"] == 40_000 * 300 + usage_of(first)[0] * 70
+            assert set(snapshot["tasks"]) == {"task-a", "task-b"}
+
+    asyncio.run(scenario())

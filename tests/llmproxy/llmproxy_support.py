@@ -83,11 +83,13 @@ async def rig(
     provider: FakeProvider | None = None,
     cache_dir: str | None = None,
     api_key: str | None = None,
+    task_cap_minor: int = 0,
 ) -> AsyncIterator[Rig]:
     key = Ed25519PrivateKey.generate()
     config = ProxyConfig(
         provider="fake",
         spend_cap_minor=cap_minor,
+        task_cap_minor=task_cap_minor,
         gateway_id=GATEWAY_ID,
         token_public_key=public_b64(key),
         admin_token=ADMIN,

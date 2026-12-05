@@ -17,6 +17,8 @@ from typing import Any
 
 from .config import NANO_PER_MINOR
 
+MAX_TASKS = 5000
+
 
 @dataclass(slots=True)
 class AgentUsage:
@@ -49,6 +51,9 @@ class Meter:
     spent_nano: int = 0
     reserved_nano: int = 0
     agents: dict[str, AgentUsage] = field(default_factory=dict)
+    task_cap_nano: int = 0
+    tasks: dict[str, int] = field(default_factory=dict)
+    """Spend per task in nano-USD, the newest `MAX_TASKS` tasks (the ops layer sums a session)."""
 
     def usage(self, agent_id: str) -> AgentUsage:
         return self.agents.setdefault(agent_id, AgentUsage())
@@ -64,7 +69,18 @@ class Meter:
         self.reserved_nano += worst
         return worst
 
-    def settle(self, agent_id: str, reserved: int, input_tokens: int, output_tokens: int) -> int:
+    def task_over(self, task_id: str, worst: int) -> bool:
+        """Whether one more call of at most `worst` would take the task over its own cap."""
+        return self.task_cap_nano > 0 and self.tasks.get(task_id, 0) + worst > self.task_cap_nano
+
+    def settle(
+        self,
+        agent_id: str,
+        reserved: int,
+        input_tokens: int,
+        output_tokens: int,
+        task_id: str = "",
+    ) -> int:
         """Replace a reservation with the real cost and charge the agent."""
         self.reserved_nano -= reserved
         cost = self.cost(input_tokens, output_tokens)
@@ -74,6 +90,10 @@ class Meter:
         usage.input_tokens += input_tokens
         usage.output_tokens += output_tokens
         usage.cost_nano += cost
+        if task_id:
+            self.tasks[task_id] = self.tasks.pop(task_id, 0) + cost
+            while len(self.tasks) > MAX_TASKS:
+                del self.tasks[next(iter(self.tasks))]
         return cost
 
     def release(self, reserved: int) -> None:
@@ -88,4 +108,6 @@ class Meter:
             "spent_nano": self.spent_nano,
             "reserved_nano": self.reserved_nano,
             "agents": {name: use.as_dict() for name, use in sorted(self.agents.items())},
+            "task_cap_minor": self.task_cap_nano // NANO_PER_MINOR,
+            "tasks": dict(self.tasks),
         }

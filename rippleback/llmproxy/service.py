@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any
 
 from .cache import ResponseCache
-from .config import ProxyConfig
+from .config import NANO_PER_MINOR, ProxyConfig
 from .hygiene import HygieneReport, PayloadRegistry, message_spans, normalise
 from .meter import Meter
 from .providers import Provider
@@ -91,6 +91,7 @@ class ProxyService:
             config.input_nano_per_token,
             config.output_nano_per_token,
             config.currency,
+            task_cap_nano=config.task_cap_nano,
         )
         log_path = Path(config.cache_dir) / "calls.jsonl" if config.cache_dir else None
         return cls(
@@ -144,6 +145,12 @@ class ProxyService:
             self._remember(caller.task_id, hit)
             done = Completed(hit, True, key, sha256_hex(hit), 0, 0, 0)
             return self._finish(caller, key, "cache_hit", done)
+        worst = self.meter.cost(
+            request.input_estimate(), request.output_limit(self.config.default_max_output_tokens)
+        )
+        if self.meter.task_over(caller.task_id, worst):
+            usage.limit_reached += 1
+            return self._finish(caller, key, "limit_reached", self._task_limit(caller.task_id))
         reserved = self.meter.reserve(
             request.input_estimate(), request.output_limit(self.config.default_max_output_tokens)
         )
@@ -165,7 +172,9 @@ class ProxyService:
             body = first
         else:
             self.cache.put(key, canonical(request.body), body)
-        cost = self.meter.settle(caller.agent_id, reserved, reply.input_tokens, reply.output_tokens)
+        cost = self.meter.settle(
+            caller.agent_id, reserved, reply.input_tokens, reply.output_tokens, caller.task_id
+        )
         self._remember(caller.task_id, body)
         done = Completed(
             body, False, key, sha256_hex(body), reply.input_tokens, reply.output_tokens, cost
@@ -185,6 +194,17 @@ class ProxyService:
         )
         return LimitReached(
             f"limit_reached: {detail}", cap, int(snapshot["spent_minor"]), self.config.currency
+        )
+
+    def _task_limit(self, task_id: str) -> LimitReached:
+        cap = self.config.task_cap_minor
+        spent = -(-self.meter.tasks.get(task_id, 0) // NANO_PER_MINOR)
+        return LimitReached(
+            f"limit_reached: this request used up its model budget of {cap} cents; "
+            "it stopped instead of spending more",
+            cap,
+            spent,
+            self.config.currency,
         )
 
     def _remember(self, task_id: str, body: bytes) -> None:

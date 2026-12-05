@@ -74,6 +74,8 @@ class ProxyConfig:
     service_tier: Literal["default", "flex"] = "default"
     api_key: str | None = field(default=None, repr=False)
     spend_cap_minor: int = 0
+    task_cap_minor: int = 0
+    """The most one task may spend, in minor units; 0 means no per-task cap (R9)."""
     currency: str = "USD"
     input_nano_per_token: int = STANDARD_INPUT_NANO
     output_nano_per_token: int = STANDARD_OUTPUT_NANO
@@ -92,6 +94,10 @@ class ProxyConfig:
     @property
     def cap_nano(self) -> int:
         return self.spend_cap_minor * NANO_PER_MINOR
+
+    @property
+    def task_cap_nano(self) -> int:
+        return self.task_cap_minor * NANO_PER_MINOR
 
     @classmethod
     def from_env(cls, env: Mapping[str, str]) -> ProxyConfig:
@@ -113,6 +119,12 @@ class ProxyConfig:
             raise ConfigError("RB_GLOBAL_LLM_SPEND_CAP must be an integer") from error
         if cap < 0:
             raise ConfigError("RB_GLOBAL_LLM_SPEND_CAP must not be negative")
+        try:
+            task_cap = int(env.get("RB_TASK_LLM_SPEND_CAP", "0") or "0")
+        except ValueError as error:
+            raise ConfigError("RB_TASK_LLM_SPEND_CAP must be an integer") from error
+        if task_cap < 0:
+            raise ConfigError("RB_TASK_LLM_SPEND_CAP must not be negative")
         key = env.get("RB_LLM_API_KEY") or None
         if provider != "fake" and key is None:
             raise ConfigError(f"RB_LLM_PROVIDER={provider} needs RB_LLM_API_KEY in the proxy")
@@ -131,6 +143,7 @@ class ProxyConfig:
             service_tier=tier,  # type: ignore[arg-type]
             api_key=key,
             spend_cap_minor=cap,
+            task_cap_minor=task_cap,
             currency=currency,
             input_nano_per_token=dearest_in,
             output_nano_per_token=dearest_out,
