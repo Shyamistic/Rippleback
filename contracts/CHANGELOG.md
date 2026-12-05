@@ -4,6 +4,9 @@ Newest first. A revision is approved by the owners named in `RULES.md` section 3
 what changed and which work items must change code or tests because of it.
 
 ---
+## tools.md section 10: a call whose client gave up is recorded or has no effect, R2b, 6 Dec 2026
+Decision D00-68 (owner: Shyam). A call whose client gave up either has no effect at all, or is fully recorded (its `tool_call`, its `write` and `effect_submit` events and its `tool_result`) before any later stop returns. Nothing commits after a hold, quarantine, freeze or halt returns. The gateway shields forward-and-commit from client cancellation and every stop drains such calls through the commit lock; the effect release loop fails closed on an outbox item with no `effect_submit` and raises an `alert` event (signal detector `gateway.unrecorded_effect`, action `none`, no schema change). Work items: any test that cancels a client call may now see the call complete after the client left; R4's `timeout_zombie` probe checks the restated invariant (docs/STOP_PROBES.md).
+
 ## bundle.md section 4 and tools.md section 10: concurrent clean keys, and repair epochs outside a quarantine, R2b, 2 Dec 2026
 Decisions D00-67 and D00-62 (owner: Shyam).
 - D00-62, `bundle.md` section 4 and `receipt.schema.json`. Records that a clean lane writes while

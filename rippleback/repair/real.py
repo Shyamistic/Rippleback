@@ -177,7 +177,12 @@ class RealWorld(World):
                     agent_id=None,
                 )
             ]
+            refused = self.unrecorded().refused(r.effect_id for r in outbox.pending())
+            blocked += refused  # fail closed: the ledger never heard of these (D00-68)
             released = outbox.release_due(blocked)
+            alerts = self.unrecorded().alerts(refused)
+            if alerts:
+                await self.core.append_locked(alerts)
             if released:
                 await self.core.append_locked(
                     [

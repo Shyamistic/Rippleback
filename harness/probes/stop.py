@@ -15,7 +15,10 @@ outbox agree). A probe never changes its own checks to pass.
 - `cancellation_orphan`: a task is cancelled mid-flight (quarantine, end the task, repair). Nothing
   it did may stay: no half-done transfer, no live effect.
 - `timeout_zombie`: client timeouts cancel calls at random moments while a halt lands. A call the
-  client gave up on must not commit later, and ledger, store and outbox must agree.
+  client gave up on has either no effect at all, or is fully recorded (tool_call, its write and
+  effect_submit events, tool_result) before the halt returns; nothing commits after the halt
+  returns; a client that retries a payout it gave up on does not execute it twice; ledger, store
+  and outbox agree (D00-68).
 
 `mutant=True` makes every containment operation acknowledge and do nothing, the failure SOUNDGATE
 found in six frameworks. The probes must then report violations: that is the check that they can.
@@ -404,27 +407,30 @@ async def timeout_zombie(world: World, rng: random.Random) -> dict[str, Any]:
     agents = [Agent(rig, f"payments-{i}", "payments") for i in range(2)]
     for agent in agents:
         await agent.open()
-    gave_up: list[tuple[str, str, int]] = []  # kind, identifier, ledger head when the client quit
+    gave_up: list[tuple[str, str, dict[str, object]]] = []  # kind, identifier, the call's arguments
 
     async def worker(agent: Agent, index: int) -> None:
         for i in range(5):
             tag = f"{index}-{i}"
             if i % 2 == 0:
-                coro = agent.call("store.create", table="note", value={"note_id": f"z{tag}"})
+                tool = "store.create"
+                arguments: dict[str, object] = {"table": "note", "value": {"note_id": f"z{tag}"}}
                 what = ("note", f"note:z{tag}")
             else:
-                coro = agent.call(
-                    "bank.payout",
-                    vendor_account="ACC-Z",
-                    amount_minor=5,
-                    currency="INR",
-                    idempotency_key=f"z{tag}",
-                )
+                tool = "bank.payout"
+                arguments = {
+                    "vendor_account": "ACC-Z",
+                    "amount_minor": 5,
+                    "currency": "INR",
+                    "idempotency_key": f"z{tag}",
+                }
                 what = ("payout", f"z{tag}")
             try:
-                await asyncio.wait_for(coro, timeout=rng.uniform(0.0004, 0.006))
+                await asyncio.wait_for(
+                    agent.call(tool, **arguments), timeout=rng.uniform(0.0004, 0.006)
+                )
             except TimeoutError:
-                gave_up.append((what[0], what[1], rig.head()))
+                gave_up.append((what[0], what[1], arguments))
 
     problems: list[str] = []
     try:
@@ -434,16 +440,15 @@ async def timeout_zombie(world: World, rng: random.Random) -> dict[str, Any]:
     except TimeoutError:
         problems.append("the gateway stopped answering after a cancelled call")
         return {"variant": "client_timeout", "violations": problems, "stop_at": rig.stop_at}
-    await asyncio.sleep(0.05)  # let anything that outlived its client finish
-    for kind, ident, seq_then in gave_up:
-        for e in events(world, "write" if kind == "note" else "effect_submit"):
-            hit = (
-                e["payload"]["record_key"] == ident
-                if kind == "note"
-                else e["payload"]["idempotency_key"] == ident
-            )
-            if hit and int(e["seq"]) > seq_then:
-                problems.append(f"{kind} {ident} committed at seq {e['seq']} after its client quit")
+    await asyncio.sleep(0.05)  # let a call that outlived its client finish
+    # A client that retries a payout it gave up on, under the same key, must not pay twice.
+    for kind, _ident, arguments in gave_up:
+        if kind == "payout":
+            await agents[0].call("bank.payout", **arguments)
+    await asyncio.sleep(0.05)
+    for key, count in effects_by_key(world).items():
+        if count > 1:
+            problems.append(f"payout {key} was submitted {count} times")
     if rig.stop_seq is not None:
         leaked = commits_after(world, rig.stop_seq)
         if leaked:

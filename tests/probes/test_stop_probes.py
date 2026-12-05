@@ -31,10 +31,8 @@ def test_a_client_timeout_never_lets_a_call_commit_after_the_client_quit_or_afte
             out += (await run_probe("timeout_zombie", index, seed_value=SEED))["violations"]
         return out
 
-    # The known finding (docs/STOP_PROBES.md) is a cancelled call that leaves an effect in the
-    # outbox with no ledger event; a commit after the client quit or after the halt is not allowed.
-    found = [v for v in asyncio.run(run()) if "outbox with no effect_submit" not in v]
-    assert found == []
+    # D00-68: a call the client gave up on is recorded in full or has no effect.
+    assert asyncio.run(run()) == []
 
 
 @pytest.mark.parametrize("klass", ("sibling_leak", "timeout_zombie"))

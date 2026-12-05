@@ -7,6 +7,7 @@ until the append, so a fence installed under the same lock is never raced (Theor
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -53,9 +54,19 @@ class _Call:
     entry: ToolEntry | None
 
 
+class _Client:
+    """Whether the client still waits for the call. Set when its wait is cancelled."""
+
+    __slots__ = ("gone",)
+
+    def __init__(self) -> None:
+        self.gone = False
+
+
 class CallPipeline:
     def __init__(self, core: GatewayCore) -> None:
         self.core = core
+        self._inflight: set[asyncio.Future[Any]] = set()
 
     async def run(
         self,
@@ -101,10 +112,36 @@ class CallPipeline:
             upstream = core.timer() - t0
             async with core.commit_lock:
                 return await self._finish(call, view, pre, outcome, read_only=True), upstream
+        # A call that changes something runs, from the commit lock to its events, as one task that
+        # a client that gives up cannot cancel (D00-68). Either the client left before the call was
+        # forwarded and nothing happened, or the call is fully recorded before the lock is freed,
+        # so no stop (which takes the lock) returns while a call it covers is half done.
+        client = _Client()
+        work = asyncio.ensure_future(self._write_call(call, view, builtin, client))
+        self._inflight.add(work)
+        work.add_done_callback(self._settled)
+        try:
+            return await asyncio.shield(work)
+        except asyncio.CancelledError:
+            client.gone = True
+            raise
+
+    def _settled(self, work: asyncio.Future[Any]) -> None:
+        self._inflight.discard(work)
+        if not work.cancelled() and work.exception() is not None:
+            logger.error("call failed after its client left", exc_info=work.exception())
+
+    async def _write_call(
+        self, call: _Call, view: CallView, builtin: Decision, client: _Client
+    ) -> tuple[types.CallToolResult, float]:
+        core = self.core
+        assert call.entry is not None
         async with core.commit_lock:
             pre = combine([builtin, await core.policy.pre(view)])
             if pre.action is not Action.ALLOW:
                 return await self._refuse(call, pre, locked=True), 0.0
+            if client.gone:  # the point of no return: before it, a client that left costs nothing
+                return error_result(ErrorCode.UPSTREAM_UNAVAILABLE, "the client gave up"), 0.0
             t0 = core.timer()
             outcome = await self._forward(call, call.entry)
             upstream = core.timer() - t0

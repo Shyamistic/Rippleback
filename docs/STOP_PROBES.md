@@ -15,7 +15,7 @@ The code is `harness/probes/stop.py`; the run is `python -m harness.probes --pro
 | `sibling_leak` | a hold on a task while its sibling calls are in flight, a freeze of `bank.payout`, or a safe-point halt, at a random call | no write or effect of the contained scope commits after the stop returns; no effect is released while stopped; held effects release after the stop is lifted; a halt starts no new task; a hold does not stop another task |
 | `replay_double_execution` | a hold, quarantine, agent freeze or halt at a random call; the agent replays refused calls until the stop is lifted, then replays successful calls again | each leg applies once and each payout is accepted once (one outbox row and one `effect_submit` per key); both transfers finish; the bank receives two payouts |
 | `cancellation_orphan` | one agent's task is cancelled at a random call (quarantine, end the task, then repair with the task as the root) | the half-done transfer is gone (both accounts at their start value), no effect of the task is live, the other agent's transfer is intact |
-| `timeout_zombie` | the client gives up on calls at random moments (`asyncio.wait_for`, 0.4 to 6 ms) while a halt lands | a call the client gave up on does not commit later; nothing commits after the halt; every `tool_call` has a `tool_result`; ledger, store and outbox agree |
+| `timeout_zombie` | the client gives up on calls at random moments (`asyncio.wait_for`, 0.4 to 6 ms) while a halt lands | a call the client gave up on has no effect at all, or is fully recorded (`tool_call`, its `write` and `effect_submit` events, `tool_result`) before the halt returns; nothing commits after the halt returns; a client that retries a payout it gave up on, under the same key, does not pay twice; every `tool_call` has a `tool_result`; ledger, store and outbox agree (D00-68) |
 
 ## Result
 
@@ -48,6 +48,25 @@ tested here. A fix would shield the forward-and-commit section of `call_tool` fr
 (or log the intent before forwarding). The gateway is not in R4's scope, so nothing was changed.
 `tests/probes/test_stop_probes.py` tolerates exactly this one message for `timeout_zombie` and
 nothing else.
+
+## After the fix (6 Dec 2026, R2b, D00-68)
+The invariant for `timeout_zombie` is restated: a call whose client gave up either has no effect at
+all, or is fully recorded before any later stop returns; nothing commits after a hold, quarantine,
+freeze or halt returns. What changed in the probe, and why: the check "a call the client gave up on
+does not commit later" is gone, because the fix lets a call that was already forwarded finish and be
+recorded after its client left (the alternative, dropping a payout the effect server accepted, was
+rejected). Kept and strict: nothing commits after the halt returns; ledger, store and outbox agree
+(including no outbox item without an `effect_submit`); every `tool_call` has a `tool_result`. Added:
+the client retries each payout it gave up on under the same idempotency key, and no key may have
+more than one `effect_submit`. The fix is in `rippleback/gateway/pipeline.py` (a call that changes
+something runs as one shielded task under the commit lock; a stop takes the same lock, so it waits
+for the call) and `rippleback/repair/unrecorded.py` (the release refuses, and alerts on, an outbox
+item with no `effect_submit`). Results, 500 probes each, 125 per class, 0 violations in all four
+classes: seed 20261204 (`docs/stop_probes_500_fixed_s1.json`) and seed 20261206
+(`docs/stop_probes_500_fixed_s2.json`). `--mutant` on 40 probes still finds violations
+(`commits after the halt`). The probes run in one process on the simulation `World` with the real
+`GatewayCore`, store and outbox; they do not exercise an HTTP disconnect, and store writes lost in a
+crash between the store commit and the ledger append remain a documented limit.
 
 ## Can the probes fail?
 

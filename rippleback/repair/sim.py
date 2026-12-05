@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator, Mapping
 from contextlib import AsyncExitStack, asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -35,6 +35,7 @@ from rippleback.ledger import InMemoryLedger
 from rippleback.store import Store, StoreServer
 
 from .runtime import PROTOCOL, CallRecord, Program, Reply, TaskBook, TaskRun
+from .unrecorded import Unrecorded
 
 START = datetime(2026, 11, 27, 9, 0, 0, tzinfo=UTC)
 
@@ -93,6 +94,7 @@ class World:
     book: TaskBook
     ledger: InMemoryLedger
     signing_key: Ed25519PrivateKey
+    _unrecorded: Unrecorded | None = field(default=None, init=False, repr=False)
 
     # ----- setup -----------------------------------------------------------------------------
     @classmethod
@@ -184,10 +186,20 @@ class World:
         return run
 
     # ----- effects ---------------------------------------------------------------------------
+    def unrecorded(self) -> Unrecorded:
+        """The held effects the ledger has no `effect_submit` for are never released (D00-68)."""
+        if self._unrecorded is None:
+            self._unrecorded = Unrecorded(self.core.ledger)
+        return self._unrecorded
+
     async def release_due(self) -> list[EffectRecord]:
         """Release held effects whose window ended and the fence allows; log each release."""
-        released = self.outbox.release_due()
         async with self.core.commit_lock:
+            refused = self.unrecorded().refused(r.effect_id for r in self.outbox.pending())
+            alerts = self.unrecorded().alerts(refused)  # fail closed (D00-68)
+            if alerts:
+                await self.core.append_locked(alerts)
+            released = self.outbox.release_due(lambda record: record.effect_id not in refused)
             for record in released:
                 await self.core.append_locked(
                     [
