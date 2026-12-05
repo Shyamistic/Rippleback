@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any, NoReturn
 from urllib.request import urlopen
 
+from .freshness import FreshnessUsageError, check_usage
 from .models import JsonObject, VerificationReport
 from .verifier import VERSION, load_and_verify
 
@@ -31,6 +32,12 @@ def main(argv: list[str] | None = None) -> int:
         print(f"rb-verify: {exc}", file=sys.stderr)
         return 3
     try:
+        check_usage(args.current_head, args.fresh_from_witness, args.max_lag)
+    except FreshnessUsageError as exc:
+        parser.print_usage(sys.stderr)
+        print(f"rb-verify: {exc}", file=sys.stderr)
+        return 3
+    try:
         bank_statement = _read_external_json(args.bank_statement)
         witness = _read_witness_url(args.witness)
     except (OSError, UnicodeDecodeError, json.JSONDecodeError, TypeError, ValueError) as exc:
@@ -44,6 +51,9 @@ def main(argv: list[str] | None = None) -> int:
         run_twin=args.twin,
         strict_warnings=args.strict_warnings,
         witness_pubkey=args.witness_pubkey,
+        current_head=args.current_head,
+        fresh_from_witness=args.fresh_from_witness,
+        max_lag=args.max_lag or 0,
     )
     _print_report(report)
     if args.json_report is not None:
@@ -62,6 +72,17 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--witness", help="witness checkpoint URL")
     parser.add_argument(
         "--witness-pubkey", help="pinned base64 raw Ed25519 witness key or key file"
+    )
+    parser.add_argument(
+        "--current-head", help="reference ledger head SEQ:HASH for the freshness check"
+    )
+    parser.add_argument(
+        "--fresh-from-witness",
+        action="store_true",
+        help="use the newest signed witness checkpoint as the freshness reference",
+    )
+    parser.add_argument(
+        "--max-lag", type=int, help="events the reference may be ahead of the receipt (default 0)"
     )
     parser.add_argument("--bank-statement", type=Path, help="external bank statement JSON")
     parser.add_argument("--twin", action="store_true", help="run the optional twin check")

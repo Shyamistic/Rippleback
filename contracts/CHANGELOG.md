@@ -4,6 +4,12 @@ Newest first. A revision is approved by the owners named in `RULES.md` section 3
 what changed and which work items must change code or tests because of it.
 
 ---
+## bundle.md section 6.1: receipt freshness, R11, 6 Dec 2026
+Decision D00-72 (owner: Shyam).
+- `rb-verify` takes `--current-head SEQ:HASH` or `--fresh-from-witness` (with `--witness` and `--witness-pubkey`) and `--max-lag N`. It compares the receipt's `chain.head_seq` and `head_hash` with that reference and reports a top-level `freshness` object, outside the eight checks. A receipt more than N events behind the reference fails with `E_RECEIPT_STALE`; a same-`seq` hash that differs fails with `E_RECEIPT_FORK`; a reference older than the receipt fails with `E_RECEIPT_AHEAD` when the caller read it from the live ledger; a reference that cannot be authenticated fails with `E_FRESHNESS_UNVERIFIABLE`. A failed freshness result fails the verdict. The receipt, its schema and its signature are unchanged. A nonce challenge is not added (no second signature exists to carry it).
+- The ops tool `verify_receipt` takes `max_lag_events` and `current_head` and returns `freshness` beside the checks (`ops_mcp.md` OPS-24). With `max_lag_events` alone, the reference is the live ledger head of the real-stack backend; the simulation has no live head and asks for `current_head`.
+- Who acts: nothing. This is AgenTrust case 3 (an old signed receipt passing as current).
+---
 ## ops_mcp.md OPS-23: the three scored times and a declared root, R9, 6 Dec 2026
 Decision D00-71 (owner: Shyam).
 - Incidents and the console API return `timings` (`t_identify_s`, `t_contain_s`, `t_recover_s`, `approval_wait_s`) and `verify_summary`, computed from ledger timestamps; `get_receipt` adds them as `ops_summary`. The receipt and its signature are unchanged.

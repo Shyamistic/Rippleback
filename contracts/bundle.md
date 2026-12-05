@@ -184,6 +184,40 @@ Without `--witness-pubkey`, check 1 still matches every checkpoint's head hash a
 cannot verify signatures, and adds the warning "witness key not pinned"; with `--strict-warnings`
 that warning fails the run.
 
+### 6.1 Freshness (decision D00-72)
+A signature does not expire. A receipt is true of the ledger as of `receipt.chain.head_seq`, so an old
+signed receipt still verifies after the ledger has moved on. A caller who needs "current" supplies a
+reference head and `rb-verify` compares the receipt with it. The comparison is reported in a separate
+`freshness` object and is not a ninth check: the table of section 7 keeps eight checks. It runs only
+when the caller asks for it.
+- `--current-head SEQ:HASH`: the head the caller read from the live ledger, or from a witness, just
+  now. `SEQ` is a positive integer and `HASH` is 64 lowercase hex characters.
+- `--fresh-from-witness`: the reference is the checkpoint with the highest `seq` among those the
+  `--witness URL` host serves for this bundle's `gateway_id`, **before** the log-range filter of
+  section 8, counting only checkpoints whose signature verifies under `--witness-pubkey`. It needs both
+  options.
+- `--max-lag N` (default 0): how many events the reference may be ahead of the receipt's head.
+Exactly one of `--current-head` and `--fresh-from-witness` may be given. `--max-lag` without one of
+them, or both sources together, is a usage error (exit code 3).
+Let R be `receipt.chain.head_seq` and C the reference `seq`.
+1. C greater than R: the lag is C - R. The receipt is **stale** (`E_RECEIPT_STALE`) when the lag is
+   greater than N.
+2. C equal to R: the reference hash must equal `receipt.chain.head_hash`, otherwise `E_RECEIPT_FORK`.
+3. C less than R, with C at or above `log_range.from_seq`: the reference hash must equal the
+   recomputed chain hash at C, otherwise `E_RECEIPT_FORK`. For `--current-head` this case is also
+   `E_RECEIPT_AHEAD`: a head read now cannot be behind a receipt that is genuine. For a witness
+   reference it passes with lag 0, because a checkpoint is older than the newest events.
+4. C less than R and below `log_range.from_seq`: `E_RECEIPT_AHEAD` for `--current-head`; for a witness
+   reference it passes with lag 0 and the detail says the hash could not be compared.
+5. A malformed `--current-head`, a witness source with no pinned key, no checkpoint of this gateway
+   whose signature verifies, or a chain that check 1 could not recompute: `E_FRESHNESS_UNVERIFIABLE`.
+The object is `{ "requested": true, "source": "current_head" | "witness", "result": "pass" | "fail",
+"receipt_head_seq": R, "reference_seq": C, "lag": n, "max_lag": N, "detail": "...", "code": "E_..." }`
+(`code` only on failure). When nothing was asked, it is `{ "requested": false, "result": "skipped" }`.
+A failed freshness result makes the verdict `fail` (exit code 1) even when the eight checks pass.
+A nonce challenge is not part of this revision. A receipt is signed once, so a nonce could be echoed
+beside it but not signed into it; a signed freshness statement would need a second signature from the
+gateway. The head comparison needs none, and its reference can come from the independent witness.
 ## 7. The eight checks
 
 | # | Check | Inputs | Failure code |
@@ -408,6 +442,7 @@ for `unclaimed`. `rb-verify` never reports unconditional soundness (`closure_spe
 ```
 rb-verify BUNDLE.zip --pubkey KEY [--witness URL] [--witness-pubkey KEY]
                      [--bank-statement FILE] [--twin] [--json REPORT.json] [--strict-warnings]
+                     [--current-head SEQ:HASH | --fresh-from-witness] [--max-lag N]
 ```
 
 - `--pubkey` takes a base64 raw Ed25519 key or a path to a file containing one. Required: a verifier
@@ -423,6 +458,7 @@ rb-verify BUNDLE.zip --pubkey KEY [--witness URL] [--witness-pubkey KEY]
 - `--witness-pubkey` takes the witness's base64 raw Ed25519 key, or a path to a file containing one,
   pinned out of band (section 6). Without it, checkpoint signatures are not verified and the report
   warns.
+- `--current-head`, `--fresh-from-witness` and `--max-lag N` ask for the freshness comparison of section 6.1.
 - `--bank-statement FILE` uses an externally supplied statement instead of `bank/statement.json`.
 - `--twin` runs check 8; without it check 8 is `skipped`.
 - Exit codes: `0` all checks passed (warnings allowed unless `--strict-warnings`), `1` at least one
@@ -441,6 +477,7 @@ Output is a human-readable table on stdout and, with `--json`, this report:
   "warnings": ["no witness checkpoints in bundle"] }
 ```
 
+The report also carries a top-level `freshness` object (section 6.1).
 `verdict` is `pass`, `fail` or `unreadable`. Every check appears exactly once with result `pass`,
 `fail`, `skipped` or `warn`.
 
@@ -462,6 +499,7 @@ can be read next to the plan.
 | forge the signature | `E_SIGNATURE_INVALID` |
 | truncate the chain below the last checkpoint | `E_WITNESS_MISMATCH` |
 | make the bank statement disagree | `E_BANK_MISMATCH` or `E_BANK_EXTRA_ENTRY` |
+Two more mutants test section 6.1 (D00-72): an honest receipt checked against a reference head more than `--max-lag` events ahead fails with `E_RECEIPT_STALE`, and one checked against a reference with the same `seq` and a different hash fails with `E_RECEIPT_FORK`.
 
 ## 10. `rb-check`
 

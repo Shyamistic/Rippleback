@@ -39,6 +39,7 @@ class VerificationReport:
     warnings: list[str]
     verifier_version: str
     checked_at: str
+    freshness: JsonObject = field(default_factory=lambda: {"requested": False, "result": "skipped"})
 
     def as_json(self) -> JsonObject:
         return {
@@ -49,4 +50,5 @@ class VerificationReport:
             "checked_at": self.checked_at,
             "checks": [check.as_json() for check in self.checks],
             "warnings": self.warnings,
+            "freshness": self.freshness,
         }

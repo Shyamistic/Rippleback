@@ -13,6 +13,7 @@ from .bundle import Bundle, BundleError
 from .canonical import sha256_jcs
 from .chain import ChainView, check_chain
 from .closure import Attribution, closure
+from .freshness import evaluate as evaluate_freshness
 from .invariants import State, build_state, evaluate
 from .merkle import leaf_key, merkle_root
 from .models import CheckResult, JsonObject, VerificationReport
@@ -30,6 +31,9 @@ def verify_bundle(
     run_twin: bool = False,
     strict_warnings: bool = False,
     witness_pubkey: str | None = None,
+    current_head: str | None = None,
+    fresh_from_witness: bool = False,
+    max_lag: int = 0,
 ) -> VerificationReport:
     """Verify a loaded bundle without consulting a gateway or project package."""
     try:
@@ -65,7 +69,23 @@ def verify_bundle(
         invariant_result,
         twin_result,
     ]
-    failed = any(check.result == "fail" for check in checks)
+    freshness: JsonObject = {"requested": False, "result": "skipped"}
+    if current_head is not None or fresh_from_witness:
+        log_range = receipt.get("log_range")
+        first = log_range.get("from_seq") if isinstance(log_range, dict) else None
+        freshness = evaluate_freshness(
+            receipt,
+            chain_view,
+            bundle.metadata.get("gateway_id"),
+            chain_ok=chain_result.result != "fail",
+            current_head=current_head,
+            from_witness=fresh_from_witness,
+            witness=witness,
+            witness_pubkey=witness_pubkey,
+            max_lag=max_lag,
+            from_seq=first if isinstance(first, int) else None,
+        )
+    failed = any(check.result == "fail" for check in checks) or freshness["result"] == "fail"
     if strict_warnings and warnings:
         failed = True
     verdict: Literal["pass", "fail"] = "fail" if failed else "pass"
@@ -76,6 +96,7 @@ def verify_bundle(
         warnings=warnings,
         verifier_version=VERSION,
         checked_at=datetime.now(UTC).isoformat().replace("+00:00", "Z"),
+        freshness=freshness,
     )
 
 
@@ -1008,6 +1029,9 @@ def load_and_verify(
     run_twin: bool = False,
     strict_warnings: bool = False,
     witness_pubkey: str | None = None,
+    current_head: str | None = None,
+    fresh_from_witness: bool = False,
+    max_lag: int = 0,
 ) -> VerificationReport:
     try:
         bundle = Bundle.load(Path(path))
@@ -1021,4 +1045,7 @@ def load_and_verify(
         run_twin=run_twin,
         strict_warnings=strict_warnings,
         witness_pubkey=witness_pubkey,
+        current_head=current_head,
+        fresh_from_witness=fresh_from_witness,
+        max_lag=max_lag,
     )
