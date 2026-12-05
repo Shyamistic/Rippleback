@@ -155,7 +155,21 @@ def _ending(result: dict[str, Any] | None) -> tuple[str, str]:
     if result is None or "outcome" not in result:
         return "ok", ""
     status = "error" if result["outcome"] == "error" else "ok"
-    detail = json.dumps(
-        {"outcome": result["outcome"], "answer": str(result.get("answer", ""))}, sort_keys=True
-    )
-    return status, detail[:DETAIL_LIMIT]
+    return status, _detail(str(result["outcome"]), str(result.get("answer", "")))
+
+
+RECORDED = "\n\nRecorded by the system:"
+
+
+def _detail(outcome: str, answer: str) -> str:
+    """The detail as JSON that always parses: a long answer is cut and says so, and the list of
+    records the system wrote (the answer's tail) is kept."""
+    base, mark, rest = answer.partition(RECORDED)
+    tail = (mark + rest)[:260]
+    cut = ""
+    while True:
+        text = json.dumps({"outcome": outcome, "answer": base + cut + tail}, sort_keys=True)
+        if len(text) <= DETAIL_LIMIT or not base:
+            return text[:DETAIL_LIMIT]
+        base = base[: max(0, len(base) - max(20, len(text) - DETAIL_LIMIT))].rstrip()
+        cut = " [...]"

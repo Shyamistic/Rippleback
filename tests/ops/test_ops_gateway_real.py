@@ -102,7 +102,7 @@ def test_alerts_tasks_documents_and_sandbox_tools_work_on_the_real_control_api()
                 server = OpsServer(CONFIG, backend)
                 async with server.jobs.running():
                     agents = (await server.call("list_agents", {})).structured_content["agents"]
-                    assert len(agents) == 8 and all(a["state"] == "running" for a in agents)
+                    assert len(agents) == 9 and all(a["state"] == "running" for a in agents)
 
                     # An alert the monitor's hook would have appended.
                     stack.gateway.core.ledger.append(

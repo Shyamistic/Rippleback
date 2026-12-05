@@ -175,3 +175,17 @@ def test_the_calculator_does_arithmetic_and_nothing_else() -> None:
     assert stats["mean"] == 248 and stats["max"] == 410 and stats["median"] == 275
     with pytest.raises(StoreError):
         calc_stats(["a"])  # type: ignore[list-item]
+
+
+def test_a_long_answer_still_ends_the_task_with_json_that_parses_and_keeps_the_record_list() -> (
+    None
+):
+    from agents.network.tasks import DETAIL_LIMIT, _detail
+
+    answer = "word " * 600 + "\n\nRecorded by the system: ws.create workspace_doc:memo."
+    text = _detail("done", answer)
+    parsed = json.loads(text)
+    assert len(text) <= DETAIL_LIMIT and parsed["outcome"] == "done"
+    assert parsed["answer"].endswith("workspace_doc:memo.") and "[...]" in parsed["answer"]
+    short = json.loads(_detail("done", "All done."))
+    assert short["answer"] == "All done."
