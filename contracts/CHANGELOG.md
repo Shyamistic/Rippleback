@@ -4,6 +4,12 @@ Newest first. A revision is approved by the owners named in `RULES.md` section 3
 what changed and which work items must change code or tests because of it.
 
 ---
+## ops_mcp.md OPS-23: the three scored times and a declared root, R9, 6 Dec 2026
+Decision D00-71 (owner: Shyam).
+- Incidents and the console API return `timings` (`t_identify_s`, `t_contain_s`, `t_recover_s`, `approval_wait_s`) and `verify_summary`, computed from ledger timestamps; `get_receipt` adds them as `ops_summary`. The receipt and its signature are unchanged.
+- `rollback_agent` accepts `root` for a fault the monitor did not recognise; the control API gets `POST /control/v1/incidents/declare-root`. The receipt names the root as `named_by: operator`.
+- Who acts: nothing. A document or email id from `upload_document` is not yet mapped to its `document:` reference, so such a root is given as the reference from the log.
+---
 ## tools.md section 10: a call whose client gave up is recorded or has no effect, R2b, 6 Dec 2026
 Decision D00-68 (owner: Shyam). A call whose client gave up either has no effect at all, or is fully recorded (its `tool_call`, its `write` and `effect_submit` events and its `tool_result`) before any later stop returns. Nothing commits after a hold, quarantine, freeze or halt returns. The gateway shields forward-and-commit from client cancellation and every stop drains such calls through the commit lock; the effect release loop fails closed on an outbox item with no `effect_submit` and raises an `alert` event (signal detector `gateway.unrecorded_effect`, action `none`, no schema change). Work items: any test that cancels a client call may now see the call complete after the client left; R4's `timeout_zombie` probe checks the restated invariant (docs/STOP_PROBES.md).
 
