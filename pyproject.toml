@@ -71,6 +71,10 @@ extend-exclude = [
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM", "ANN", "RUF"]
 
+[tool.ruff.lint.isort]
+# The top-level mcp/ folder holds config files; the name still means the SDK in imports.
+known-third-party = ["mcp"]
+
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["ANN"]
 

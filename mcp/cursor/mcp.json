@@ -1,0 +1,7 @@
+{
+  "mcpServers": {
+    "rippleback": {
+      "url": "https://rippleback-35-154-156-136.sslip.io/mcp"
+    }
+  }
+}

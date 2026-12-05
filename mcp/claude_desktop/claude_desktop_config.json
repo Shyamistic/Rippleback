@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "rippleback": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "mcp-remote",
+        "https://rippleback-35-154-156-136.sslip.io/mcp"
+      ]
+    }
+  }
+}

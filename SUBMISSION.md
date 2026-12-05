@@ -1,0 +1,65 @@
+# Rippleback: SEED Hackathon 2026 final submission
+
+Team Ship of Theseus (Shyam Sharma, Agnibha Paul), sub-theme The Kill Switch. Deadline: Tue 8 Dec 2026, 18:00 IST.
+Rippleback is a gateway that records what every agent in a network read and changed, so that when one agent
+goes wrong it repairs exactly the damage that spread from it, leaves healthy work alone, and gives a receipt a
+separate program checks.
+
+## What we submit
+
+| Item | Where |
+|---|---|
+| GitHub | <https://github.com/Shyamistic/Rippleback> (public; collaborator Seed-Tech-New-SetUp, tech@seedglobaleducation.com) |
+| Endpoint | `https://rippleback-35-154-156-136.sslip.io/mcp`: Streamable HTTP, no key, no login |
+| MCP config file | [`mcp/mcp.json`](mcp/mcp.json). Also [Claude Desktop](mcp/claude_desktop/claude_desktop_config.json), [VS Code](mcp/vscode/mcp.json), [Cursor](mcp/cursor/mcp.json), and steps for Claude.ai and ChatGPT in [mcp/README.md](mcp/README.md) |
+| Pitch deck (8 slides) | [`docs/finale/pitch_deck.pptx`](docs/finale/pitch_deck.pptx), built from `docs/finale/deck.yaml` by `python docs/finale/build_deck.py`. The long deck for questions is [`docs/finale/deck_full.pptx`](docs/finale/deck_full.pptx) |
+| Demo video (optional, 3 minutes) | Script: [docs/finale/video_script.md](docs/finale/video_script.md). Link: **to be added by the team after recording** |
+| For judges and their AI agents | [docs/JUDGE_GUIDE.md](docs/JUDGE_GUIDE.md) |
+
+The config file holds exactly this:
+
+```json
+{"mcpServers": {"rippleback": {"type": "http", "url": "https://rippleback-35-154-156-136.sslip.io/mcp"}}}
+```
+
+`python mcp/check_endpoint.py` checks the live URL with the MCP Inspector CLI and the Python SDK in both
+protocol eras, with read-only calls only. The result of the last run is in [mcp/MCP_CHECK.md](mcp/MCP_CHECK.md).
+`tests/test_mcp_configs.py` fails when a config or a guide names another URL.
+
+## Reproduce the core proof
+
+`make cp3` (Windows: `.\make.ps1 cp3`) needs Docker, Python 3.13 and about 4 GB of free RAM. It starts the real
+stack (PostgreSQL, the gateway, the effects server, agent containers), runs 200 clean invoices, injects one
+fault (F05, a forged bank-detail change), and checks 11 verdicts: the monitor's alert names the root, the fence
+survives a gateway restart, the repair finishes, `rb-verify` exits 0, the repaired state equals the fault-free
+twin on every record, and agent-only undo (B1) and snapshot restore (B2) are executed on forks and scored.
+Result of the run of 4 Dec, with the file that holds it ([docs/finale/evidence/cp3_20261204T172958Z.json](docs/finale/evidence/cp3_20261204T172958Z.json)):
+11 of 11 verdicts pass; damage set 6, 3 records restored, 2 tasks redone, 0 open items; wrong records left:
+B1 7, B2 46, Rippleback 0. Without Docker: `.\make.ps1 check` runs the unit, property and verifier tests and the
+quick exhaustive check of the damage-set rule.
+
+## Status: what is real stack and what is simulation
+
+| Part | What it ran on |
+|---|---|
+| `make cp3` (above), 200 invoices and 800 tasks with 0 failed, a ledger of 19,600 events, eight agents with 1,410 tasks and 0 failed | The real stack in Docker. The bank and the mail are mocks. Agents in these runs are scripted: no model call |
+| 14 of 15 held-out prompts right on end state | Live Amazon Nova 2 Lite, real gateway, store and proxy in one process, not Docker |
+| Baselines B1 to B7 and the negative control, 1,600 runs: Rippleback recall 1.000, retention 1.000, 2.5 tasks redone; negative control recall 0.101 | Simulation, given the true root. Not detection |
+| 500 stop probes: 0 violations in three classes, 23 in `timeout_zombie` (one known gateway bug) | Real gateway code in one process, not Docker |
+| Witness: an honest bundle passes `rb-verify --witness`, an edit after a checkpoint fails | Real PostgreSQL ledger and witness container, fixture events |
+| Exhaustive check of the damage-set rule: 0 soundness violations on every log of three and four events | Enumeration at revision 2.2; the five-event bound is not re-run |
+| The public endpoint today | A simulation, 20 of 29 tools: scripted agents on a simulated world with the real closure, fence, repair and receipt code. `get_system_health.backend` says `simulation` |
+| An unmodified Strands app, the attacker (56 of 56 variants of one family flagged), console v1 | Simulation World |
+
+Not measured: detection rate, time to identify and containment time on the real stack. Not claimed: that we
+detect every fault, unsend an email or recall settled money. Details: [docs/LIMITS.md](docs/LIMITS.md).
+
+## Checklist for the team (not done by the repository)
+
+- [ ] Add **Seed-Tech-New-SetUp** (tech@seedglobaleducation.com) as a collaborator: GitHub, Shyamistic/Rippleback,
+      Settings, Collaborators, Add people. Keep the repository public.
+- [ ] Open the endpoint from Claude or ChatGPT once ([mcp/README.md](mcp/README.md)) and run the three prompts on slide 7.
+- [ ] Record the 3-minute video from [docs/finale/video_script.md](docs/finale/video_script.md), upload it, and put its link in the table above.
+- [ ] Open `docs/finale/pitch_deck.pptx` in PowerPoint, check each slide and the speaker notes, and export a PDF if the form asks.
+- [ ] Fill SEED's form before **Tue 8 Dec, 18:00 IST** with: the GitHub link, `pitch_deck.pptx`, `mcp/mcp.json`, the video link.
+- [ ] Keep the laptop on, plugged in and signed in to Kiro until the form is submitted. No deploys on 9 Dec.
