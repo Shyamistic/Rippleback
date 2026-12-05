@@ -14,7 +14,7 @@ import logging
 import os
 import sys
 import tempfile
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any, Final
 
@@ -38,7 +38,9 @@ def verifier_command() -> list[str] | None:
     return [sys.executable, "-m", "rb_verify.cli"]
 
 
-async def run_verifier(bundle: Mapping[str, Any], verifier: list[str]) -> JsonObject:
+async def run_verifier(
+    bundle: Mapping[str, Any], verifier: list[str], extra: Sequence[str] = ()
+) -> JsonObject:
     """Run `rb-verify` on the exported bundle in a child process and read its JSON report."""
     with tempfile.TemporaryDirectory(prefix="rb-verify-") as folder:
         archive, report_path = Path(folder) / "bundle.zip", Path(folder) / "report.json"
@@ -55,6 +57,7 @@ async def run_verifier(bundle: Mapping[str, Any], verifier: list[str]) -> JsonOb
         ]
         if bundle.get("has_twin"):
             command.append("--twin")
+        command.extend(extra)
         process = await asyncio.create_subprocess_exec(
             *command, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE
         )

@@ -199,7 +199,12 @@ class OpsBackend(ABC):
     async def get_receipt(self, incident_id: str) -> JsonObject:
         raise self._unsupported("get_receipt")
 
-    async def verify_receipt(self, incident_id: str) -> JsonObject:
+    async def verify_receipt(
+        self,
+        incident_id: str,
+        max_lag_events: int | None = None,
+        current_head: str | None = None,
+    ) -> JsonObject:
         raise self._unsupported("verify_receipt")
 
     async def compare_repair_strategies(

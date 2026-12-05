@@ -99,8 +99,20 @@ async def _get_receipt(ctx: ToolContext, args: Args) -> JsonObject:
     return await ctx.backend.get_receipt(_incident(args))
 
 
+_HEAD = re.compile(r"^[1-9][0-9]*:[0-9a-fA-F]{64}$")
+
+
 async def _verify_receipt(ctx: ToolContext, args: Args) -> JsonObject:
-    return await ctx.backend.verify_receipt(_incident(args))
+    lag = args.integer("max_lag_events", minimum=0, maximum=10_000_000)
+    head = args.string("current_head", max_length=100)
+    if head is not None and not _HEAD.match(head.strip()):
+        raise invalid_input(
+            "The argument 'current_head' must look like SEQ:HASH, for example "
+            "'1204:' followed by 64 hex characters."
+        )
+    return await ctx.backend.verify_receipt(
+        _incident(args), lag, head.strip().lower() if head else None
+    )
 
 
 async def _compare(ctx: ToolContext, args: Args) -> JsonObject:
@@ -299,9 +311,22 @@ OBSERVE_SPECS: tuple[ToolSpec, ...] = (
         description=(
             "Verify an incident's receipt with the independent rb-verify checker against the "
             "published public key, the witness and the bank's own statement. Returns a verdict and "
-            "a table of checks."
+            "a table of checks. A signed receipt does not expire; to confirm it is current, pass "
+            "max_lag_events (and optionally current_head). The receipt then fails when the ledger "
+            "has moved more than that many events past it."
         ),
-        properties={**INCIDENT_ID, **SESSION},
+        properties={
+            **INCIDENT_ID,
+            "max_lag_events": integer(
+                "Freshness check. How many ledger events may have happened after the receipt "
+                "ended. 0 means the receipt must end at the current head. Leave out to skip."
+            ),
+            "current_head": text(
+                "Freshness check. The ledger head you read yourself, as SEQ:HASH, for example "
+                "from the witness. Leave out to use the stack's own live head."
+            ),
+            **SESSION,
+        },
         required=("incident_id",),
         handler=_verify_receipt,
         kind="observe",

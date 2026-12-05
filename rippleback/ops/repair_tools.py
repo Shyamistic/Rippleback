@@ -311,13 +311,31 @@ class RepairTools:
         extra = {k: summary[k] for k in ("timings", "verify_summary") if k in summary}
         return {**receipt, "ops_summary": extra} if extra else receipt
 
-    async def verify_receipt(self, incident_id: str) -> JsonObject:
+    async def live_head(self) -> str | None:
+        """The live ledger head as `SEQ:HASH`, or None when this backend has none."""
+        return None
+
+    async def verify_receipt(
+        self,
+        incident_id: str,
+        max_lag_events: int | None = None,
+        current_head: str | None = None,
+    ) -> JsonObject:
         verifier = verifier_command()
         if verifier is None:
             raise OpsError(
                 ErrorCode.UNSUPPORTED,
                 "The independent verifier (rb-verify) is not installed in this deployment.",
             )
+        extra: list[str] = []
+        if max_lag_events is not None or current_head is not None:
+            head = current_head or await self.live_head()
+            if head is None:
+                raise invalid_input(
+                    f"The {self.where} has no live ledger head to compare with. Pass "
+                    "current_head as SEQ:HASH, read from the witness or the ledger."
+                )
+            extra = ["--current-head", head, "--max-lag", str(max_lag_events or 0)]
         await self._incident_body(incident_id)
         status, bundle = await self._call("GET", f"/incidents/{incident_id}/bundle")
         if status == 404:
@@ -328,7 +346,7 @@ class RepairTools:
             )
         if status != 200:
             raise backend_restarting()
-        report = await run_verifier(bundle, verifier)
+        report = await run_verifier(bundle, verifier, extra)
         checks = [
             {
                 "id": check.get("id"),
@@ -339,10 +357,17 @@ class RepairTools:
             for check in _objects(report, "checks")
         ]
         verdict = "pass" if report.get("verdict") == "pass" else "fail"
+        freshness = report.get("freshness")
+        asked = (
+            {"freshness": freshness}
+            if isinstance(freshness, dict) and freshness.get("requested")
+            else {}
+        )
         return {
             "incident_id": incident_id,
             "verdict": verdict,
             "checks": checks,
+            **asked,
             "verifier": "rb-verify, the independent checker, run on this incident's export bundle",
             "ran_on": self.ran_on,
         }

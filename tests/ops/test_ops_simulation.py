@@ -238,3 +238,34 @@ def test_verify_receipt_runs_the_independent_verifier(monkeypatch: pytest.Monkey
         assert "simulation" in report["ran_on"]
 
     _run(scenario, "2026-07-28")
+
+
+def test_verify_receipt_rejects_a_stale_receipt_when_asked(monkeypatch: pytest.MonkeyPatch) -> None:
+    """AgenTrust case 3: an old signed receipt must not pass as current (D00-72)."""
+    assert RB_VERIFY.exists(), f"{RB_VERIFY} is missing: run `.\\make.ps1 setup` or `make setup`"
+    monkeypatch.setenv("RB_VERIFY_BIN", str(RB_VERIFY))
+
+    async def scenario(client: Any) -> None:
+        job = await _rollback(client, auto_approve=True)
+        incident_id = job["result"]["incident_id"]
+        chain = structured(await client.call_tool("get_receipt", {"incident_id": incident_id}))[
+            "chain"
+        ]
+        head, digest = int(chain["head_seq"]), str(chain["head_hash"])
+        ask = {"incident_id": incident_id}
+        plain = structured(await client.call_tool("verify_receipt", ask))
+        assert plain["verdict"] == "pass" and "freshness" not in plain
+        current = {**ask, "current_head": f"{head}:{digest}", "max_lag_events": 0}
+        fresh = structured(await client.call_tool("verify_receipt", current))
+        assert fresh["verdict"] == "pass" and fresh["freshness"]["result"] == "pass", fresh
+        later = {**ask, "current_head": f"{head + 25}:{'a' * 64}", "max_lag_events": 10}
+        stale = structured(await client.call_tool("verify_receipt", later))
+        assert stale["verdict"] == "fail", stale
+        assert stale["freshness"]["code"] == "E_RECEIPT_STALE" and stale["freshness"]["lag"] == 25
+        assert all(check["result"] == "pass" for check in stale["checks"][:7])
+        no_head = await client.call_tool("verify_receipt", {**ask, "max_lag_events": 0})
+        assert no_head.is_error and "live ledger head" in str(no_head.content[0].text)
+        bad = await client.call_tool("verify_receipt", {**ask, "current_head": "nonsense"})
+        assert bad.is_error and "SEQ:HASH" in str(bad.content[0].text)
+
+    _run(scenario, "2026-07-28")

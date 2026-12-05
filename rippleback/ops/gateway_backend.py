@@ -325,6 +325,15 @@ class GatewayBackend(RepairTools, OpsBackend):
         return status, payload
 
     # Observe.
+    async def live_head(self) -> str | None:
+        _, health = await self._control_call("GET", "/health")
+        ledger = health.get("ledger")
+        if not isinstance(ledger, dict):
+            return None
+        seq, digest = ledger.get("head_seq"), ledger.get("head_hash")
+        if isinstance(seq, int) and isinstance(digest, str) and seq > 0 and digest:
+            return f"{seq}:{digest}"
+        return None
 
     async def get_system_health(self) -> JsonObject:
         _, health = await self._control_call("GET", "/health")

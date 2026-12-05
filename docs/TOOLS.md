@@ -196,11 +196,13 @@ Runs on: simulation World. Read-only. Answers at once.
 
 Runs on: simulation World. Read-only. Answers at once.
 
-> Verify an incident's receipt with the independent rb-verify checker against the published public key, the witness and the bank's own statement. Returns a verdict and a table of checks. Simulation: this runs on a simulated world, not the real gateway. The verifier is the real rb-verify; the bundle it checks comes from the simulation.
+> Verify an incident's receipt with the independent rb-verify checker against the published public key, the witness and the bank's own statement. Returns a verdict and a table of checks. A signed receipt does not expire; to confirm it is current, pass max_lag_events (and optionally current_head). The receipt then fails when the ledger has moved more than that many events past it. Simulation: this runs on a simulated world, not the real gateway. The verifier is the real rb-verify; the bundle it checks comes from the simulation.
 
 | Argument | Type | Required | Description |
 |---|---|---|---|
 | `incident_id` | string | yes | The incident's id from list_incidents or get_alerts. |
+| `max_lag_events` | integer | no | Freshness check. How many ledger events may have happened after the receipt ended. 0 means the receipt must end at the current head. Leave out to skip. |
+| `current_head` | string | no | Freshness check. The ledger head you read yourself, as SEQ:HASH, for example from the witness. Leave out to use the stack's own live head. |
 
 ### `get_document`
 
