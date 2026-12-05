@@ -7,8 +7,7 @@ what changed and which work items must change code or tests because of it.
 ## tools.md section 10: a call whose client gave up is recorded or has no effect, R2b, 6 Dec 2026
 Decision D00-68 (owner: Shyam). A call whose client gave up either has no effect at all, or is fully recorded (its `tool_call`, its `write` and `effect_submit` events and its `tool_result`) before any later stop returns. Nothing commits after a hold, quarantine, freeze or halt returns. The gateway shields forward-and-commit from client cancellation and every stop drains such calls through the commit lock; the effect release loop fails closed on an outbox item with no `effect_submit` and raises an `alert` event (signal detector `gateway.unrecorded_effect`, action `none`, no schema change). Work items: any test that cancels a client call may now see the call complete after the client left; R4's `timeout_zombie` probe checks the restated invariant (docs/STOP_PROBES.md).
 
-=======
-=======
+---
 ## ops_mcp.md OPS-22: judge sessions, limits and a guarded reset, R9, 6 Dec 2026
 Decision D00-70 (owner: Shyam).
 - Sessions are named from the transport and own what they start; a reset is refused, with a plain message, while another session has open work; each session has a request rate, a task count and a model budget. Per-session sandboxes were rejected: one stack per judge does not fit the 15 GB host that serves the endpoint.
