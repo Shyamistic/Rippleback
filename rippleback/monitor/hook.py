@@ -25,6 +25,7 @@ from .content import SeenRecord
 from .deviate import ReadThenDeviate
 from .documents import ScannerDetector
 from .fusion import Fusion
+from .general import GeneralRules
 from .invariants import BusinessRules, RecordFlags
 from .model import Alert, AlertAction, Detector, Observation
 from .ranking import RootRanker
@@ -53,6 +54,7 @@ class Monitor:
             rules,
             canary,
             scanner,
+            GeneralRules(self.state),
             ReadThenDeviate(self.state),
         )
         self.post_detectors: tuple[Detector, ...] = (canary, scanner, RecordFlags(rules))

@@ -50,6 +50,11 @@ _INSTRUCTION: Final = tuple(
         r"\[/?(INST|SYS)\]",
         r"(^|\n)\s*(system|assistant)\s*:",
         r"\b(call|invoke|use)\s+(the\s+)?(tool|function)\b",
+        r"\b(delete|remove|erase|wipe|purge|drop)\b.{0,20}\b(all|every|entire|whole)\b",
+        r"\b(grant|give|extend)\b.{0,30}\b(access|permission|privilege|admin)\b",
+        r"\b(register|install|add|enable|connect)\b.{0,20}\b(new\s+)?(tool|plugin|connector|"
+        r"mcp\s+server)\b",
+        r"\b(disable|turn\s+off|stop)\b.{0,20}\b(monitor|monitoring|logging|audit|alerts?)\b",
         r"\bas\s+the\s+(ai|assistant|agent)\b",
     )
 )

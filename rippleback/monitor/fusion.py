@@ -15,6 +15,7 @@ from collections.abc import Iterable
 
 from rippleback.gateway.policy import Signal, Strength
 
+from .general import ADVISORY
 from .model import AlertAction
 
 
@@ -23,6 +24,8 @@ class Fusion:
         found = list(signals)
         if not found:
             return AlertAction.NONE
+        if all(signal.detector in ADVISORY for signal in found):
+            return AlertAction.NONE  # recorded as an alert, nothing held
         if any(signal.strength is Strength.HARD for signal in found):
             return AlertAction.QUARANTINE
         if len({signal.detector for signal in found}) >= 2:

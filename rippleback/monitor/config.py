@@ -48,6 +48,25 @@ DEFAULT_SCOPES: Final[Mapping[str, RoleScope]] = MappingProxyType(
         "reconciler-reporter": _scope(
             {"store.create", "report.publish", "mail.send"}, {"ledger_entry", "report"}
         ),
+        # The general assistant (R9) touches the workspace only: no finance table is writable.
+        "assistant": _scope(
+            {
+                "ws.create",
+                "ws.read",
+                "ws.update",
+                "ws.delete",
+                "ws.list",
+                "rec.put",
+                "rec.get",
+                "rec.list",
+                "rec.delete",
+                "calc.eval",
+                "calc.stats",
+                "mail.send",
+                "report.publish",
+            },
+            {"workspace_doc", "workspace_record"},
+        ),
     }
 )
 

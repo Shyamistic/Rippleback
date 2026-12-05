@@ -88,8 +88,8 @@ class AssistantAgent(ModalAgent):
             "wrote": [f"ws.create workspace_doc:{note_id}"],
             "summary": (
                 "I could not complete this request: the language model that reads free-form "
-                "requests did not give a usable answer (it is not available in this mode, its spend "
-                "cap is used up, or it did not finish). I saved "
+                "requests did not give a usable answer (it is not available in this mode, its "
+                "spend cap is used up, or it did not finish). I saved "
                 f"your request as the note workspace_doc:{note_id}, so it is not lost. "
                 "Nothing else was changed."
             ),

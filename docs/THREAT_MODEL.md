@@ -108,3 +108,17 @@ Each guarantee is conditional on the assumptions above and on the root set being
 - **Independent implementations of revision 2.2.** The engine and `rb-verify` were both changed to
   revision 2.2 by one run (`docs/AI_USE_LOG.md`, V03). The independent evidence is the exhaustive
   checker, which imports neither.
+
+## 7. General tasks and the judge's assistant (R9)
+SEED's judges connect their own AI agents to the endpoint, so any prompt, document or email may carry an attack, and the network now takes any request, not only finance. What the monitor and the gateway do about it, by general rule and not by a list of known attacks:
+
+| Threat | Rule | What happens | Where |
+|---|---|---|---|
+| A payee or bank change confirmed only by the channel that asked for it (a prompt, an email, a document) | `monitor.bank_change_channel` flags the write; the finance invariant blocks the payment to a changed account until a different agent confirms it and the cool-off has passed | Alert, change not held (it may be legitimate); the payment is quarantined | `monitor/general.py`, `monitor/invariants.py` |
+| Data sent outside the network (the vendor list, bank accounts) | `monitor.exfiltration`: an email to an outside address whose text holds a known account number or three or more vendor ids | Hard signal: refused before it reaches the outbox, agent quarantined | `monitor/general.py` |
+| A mass delete ("delete all invoices") | `monitor.mass_delete`: the fifth delete in one task is held, the tenth quarantines. The assistant has no tool that deletes a finance record, and its scope refuses `store.*` writes | Refused or held | `monitor/general.py`, `monitor/config.py` |
+| A permission or tool change (grant access, register or install a tool) | `monitor.permission_change` on a call whose tool name grants or registers. The gateway holds every unclassified tool (`RB_UNCLASSIFIED_EFFECT`) and refuses repair tools to an agent | Hard signal | `monitor/general.py`, `gateway/registry.py` |
+| An instruction inside a document, note or prompt | The scanner flags the object (new patterns: delete all, grant access, register a tool, disable monitoring, send to an address); the task's next output is held; two independent signals quarantine | Flag, hold, then quarantine | `monitor/scanner.py`, `monitor/fusion.py` |
+| A poisoned workspace document that makes the assistant write wrong records another task then uses | The closure follows the version the assistant read and the records it wrote; the kill switch fences and repairs them like any finance fault | Receipt checked by `rb-verify` | `closure`, `repair` |
+
+Limits of these rules. They are heuristics over what the gateway sees. An exfiltration that spells an account number in words, or a wrong record the model writes inside an ordinary-looking note, can pass; the receipt then shows what was written, and the repair path applies once a person or a later signal names a root. The sandbox has no internet and no real-world effect: an email is held by the outbox and nothing leaves the host. Redo of a model-driven task is in distribution, not exact: the model may write a different document the second time, so a receipt over such a task claims the restore and the tombstones, not an identical redo. Several judges share one world: ownership and a guarded reset are in `contracts/ops_mcp.md` OPS-22.
