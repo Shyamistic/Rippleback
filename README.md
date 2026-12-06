@@ -29,8 +29,7 @@ On the real stack in Docker (the bank and the mail are mocks), merged and tagged
 - `make detect` (F01, F05, F06, 20 seeds each, through the real gateway): all detected; the alert named the root for F01 and F05 (median 0.18 s and 0.91 s), not for F06.
 - A held-out check on live Nova: 14 of 15 prompts right on end state (one process, not Docker).
 On the simulation (real closure, fence, repair and receipt code on a simulated world):
-- **The public MCP endpoint serves 20 of 29 tools and is a simulation.** `get_system_health.backend` says
-  `simulation`. Alerts come from a stand-in document scanner, not the monitor.
+- **The public MCP endpoint runs the real stack since 7 Dec 2026** (`get_system_health.backend` says `gateway`): all 29 tools, the real gateway, ledger, monitor, effects server and nine agent containers in mode l1 on Amazon Nova, with a mock bank and mock mail, on one 4 GB Lightsail VM. The demo driver (`deploy/demo_driver.py`) passed 38 of 38 steps on the public URL in both protocol eras, and again after a reboot: a sealed task, F05 injected through sealed prompts, the monitor's alert, quarantine, rollback, approval, repair, a signed receipt and `rb-verify` (seven checks pass, the twin check is skipped on the real stack, `docs/LIMITS.md` row 45). Tasks a repair cannot re-run (the orchestrator's and the assistant's) are listed as not redone with a reason (D00-73, row 46). Source: `reports/R5b.md`.
 - Baselines B1 to B7 and a negative control (1,600 runs, true root given): Rippleback recall 1.000, retention
   1.000, 2.5 tasks redone; the negative control's recall is 0.101. The attacker, an unmodified Strands app and
   console v1 also ran on the simulation.
