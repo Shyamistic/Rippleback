@@ -62,7 +62,8 @@ quick exhaustive check of the damage-set rule.
 | 500 stop probes, run three times: 0 violations in all four classes after the `timeout_zombie` fix (23 before it) | Real gateway code in one process, not Docker |
 | Witness: an honest bundle passes `rb-verify --witness`, an edit after a checkpoint fails | Real PostgreSQL ledger and witness container, fixture events |
 | Exhaustive check of the damage-set rule: 0 soundness violations on every log of three and four events | Enumeration at revision 2.2; the five-event bound is not re-run |
-| The public endpoint today | A simulation, 20 of 29 tools: scripted agents on a simulated world with the real closure, fence, repair and receipt code. `get_system_health.backend` says `simulation` |
+| The public endpoint today | The real stack (`get_system_health.backend` says `gateway`): 29 tools, ten agents in containers on Amazon Nova (approver, assistant, inbox, matcher, orchestrator, payments, reconciler, reconciler-reporter, reporter, vendor-master), PostgreSQL ledger, monitor and repair service, a mock bank and mock mail, on one 4 GB Lightsail VM. The demo driver passed 38 of 38 steps in both protocol eras on the public URL (`reports/R5b.md`). Judges may reset the shared world freely. |
+| Red-team Phase 1 (R13): 12 of 44 dev attacks detected and contained, 39 of 44 repaired with rb-verify passing | A development set, in process on the simulation World with the real gateway, monitor and repair code, not Docker. Not a held-out result (`reports/R13-phase1-results.md`) |
 | An unmodified Strands app, the attacker (56 of 56 variants of one family flagged), console v1 | Simulation World |
 
 Not measured: containment time on the real stack. F06 (duplicate payment) is detected but its alert names no root. Not claimed: that we

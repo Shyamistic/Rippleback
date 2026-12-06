@@ -87,12 +87,14 @@ simulation is what judges will see on 9 Dec.
 The text above is the 2 Dec checkpoint, kept as written. Since then the public endpoint
 (`https://rippleback-35-154-156-136.sslip.io/mcp`) was switched from the simulation to the real stack.
 - **Live:** `RB_OPS_BACKEND=gateway` on the Lightsail VM `rippleback-primary` (4 GB, Ubuntu 24.04): the gateway,
-  PostgreSQL ledger, monitor, effects server, nine agent containers (eight plus the assistant) in mode l1 on
+  PostgreSQL ledger, monitor, effects server, ten agents in containers (approver, assistant, inbox, matcher, orchestrator, payments, reconciler, reconciler-reporter, reporter, vendor-master, from list_agents) in mode l1 on
   Amazon Nova through the LLM proxy (global cap 500 cents, 20 cents a task), a consumer container for sealed
   prompts and repair redo, a mock bank and mock mail. Source: `reports/R5b.md`, `get_system_health.backend`.
 - **Checked on the public URL, both protocol eras, before and after a reboot:** `deploy/demo_driver.py`, 38 of 38
   steps (reset, sealed task, F05 through sealed prompts, alert, quarantine, damage graph, rollback, approval,
   repair, receipt, `rb-verify`, release). The VM needed about a minute to answer `/healthz` after the reboot.
+- **How to use it:** the real-stack loop is in [docs/CONNECT.md](docs/CONNECT.md) section 6. Judges may reset the shared world freely with `reset_demo_data` (refused only while another session has work in flight).
+- **Red-team Phase 1:** Red-team Phase 1 (R13, a development set, not a held-out result; run in process on the simulation World with the real gateway, monitor and repair code, not Docker): 44 attacks in 11 categories through the public tools. The monitor detected and contained 12 of 44. For 39 of 44 the repair finished and `rb-verify` passed, after the judge quarantined the agent in the cases the monitor missed. Source: `reports/R13-phase1-results.md`.
 - **Not claimed:** the twin check is skipped on the real stack; the orchestrator's and the assistant's tasks are
   listed as not redone with a reason (D00-73); the bank and the mail are mocks; the ledger keeps every session
   since the gateway first started. See `docs/LIMITS.md` rows 1, 10, 33 and 44 to 47.

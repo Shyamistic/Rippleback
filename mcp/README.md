@@ -48,5 +48,4 @@ session from ChatGPT ourselves.
 
 ## What you get
 
-`get_system_health` returns `backend`: `simulation` on the 20-tool demo build, `gateway` on the real
-stack. [docs/JUDGE_GUIDE.md](../docs/JUDGE_GUIDE.md) says what to ask for in each case.
+`get_system_health` returns `backend`: `gateway` on the public endpoint since 7 Dec 2026 (the real stack, 29 tools, ten agents in containers, a mock bank and mock mail), and `simulation` only if we fall back to the 20-tool build. Judges may reset the shared demo world freely with `reset_demo_data`. [docs/JUDGE_GUIDE.md](../docs/JUDGE_GUIDE.md) says what to ask for in each case.

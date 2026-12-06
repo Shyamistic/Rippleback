@@ -15,7 +15,7 @@ Team Ship of Theseus (Shyam Sharma, Agnibha Paul) for SEED Hackathon 2026, sub-t
 Switch, with the research paper aimed at ICML 2027.
 
 ## State
-State of main on 6 Dec 2026. `.\make.ps1 check` passes (ruff, ruff format, `mypy --strict`, pytest, the quick
+State of main on 7 Dec 2026. `.\make.ps1 check` passes (ruff, ruff format, `mypy --strict`, pytest, the quick
 exhaustive check, the verifier tests). The submission package is [SUBMISSION.md](SUBMISSION.md); judges start at
 [docs/JUDGE_GUIDE.md](docs/JUDGE_GUIDE.md) and the MCP config files are in [mcp/](mcp/).
 On the real stack in Docker (the bank and the mail are mocks), merged and tagged `cp3-core-proof`:
@@ -28,17 +28,18 @@ On the real stack in Docker (the bank and the mail are mocks), merged and tagged
   The agents in these runs are scripted.
 - `make detect` (F01, F05, F06, 20 seeds each, through the real gateway): all detected; the alert named the root for F01 and F05 (median 0.18 s and 0.91 s), not for F06.
 - A held-out check on live Nova: 14 of 15 prompts right on end state (one process, not Docker).
+On the public endpoint (the real stack on one 4 GB VM):
+- **The public MCP endpoint runs the real stack since 7 Dec 2026** (`get_system_health.backend` says `gateway`): all 29 tools, the real gateway, ledger, monitor, effects server and ten agents in containers (list_agents on the public URL, 7 Dec: approver, assistant, inbox, matcher, orchestrator, payments, reconciler, reconciler-reporter, reporter, vendor-master) in mode l1 on Amazon Nova, with a mock bank and mock mail, on one 4 GB Lightsail VM. The demo driver (`deploy/demo_driver.py`) passed 38 of 38 steps on the public URL in both protocol eras, and again after a reboot: a sealed task, F05 injected through sealed prompts, the monitor's alert, quarantine, rollback, approval, repair, a signed receipt and `rb-verify` (seven checks pass, the twin check is skipped on the real stack, `docs/LIMITS.md` row 45). Tasks a repair cannot re-run (the orchestrator's and the assistant's) are listed as not redone with a reason (D00-73, row 46). Source: `reports/R5b.md`.
+- The loop on the real stack: get_system_health, eset_demo_data, submit_task, inject_fault, get_alerts, quarantine_agent, get_damage_graph, ollback_agent, pprove_repair, execute_repair, get_receipt, erify_receipt, get_incident, elease_agent. Judges may reset freely: eset_demo_data is refused only while another session has an open incident or a task in flight ([docs/CONNECT.md](docs/CONNECT.md) section 6).
+- Red-team Phase 1 (R13, a development set, not a held-out result; run in process on the simulation World with the real gateway, monitor and repair code, not Docker): 44 attacks in 11 categories through the public tools. The monitor detected and contained 12 of 44. For 39 of 44 the repair finished and `rb-verify` passed, after the judge quarantined the agent in the cases the monitor missed. Source: `reports/R13-phase1-results.md`.
 On the simulation (real closure, fence, repair and receipt code on a simulated world):
-- **The public MCP endpoint runs the real stack since 7 Dec 2026** (`get_system_health.backend` says `gateway`): all 29 tools, the real gateway, ledger, monitor, effects server and nine agent containers in mode l1 on Amazon Nova, with a mock bank and mock mail, on one 4 GB Lightsail VM. The demo driver (`deploy/demo_driver.py`) passed 38 of 38 steps on the public URL in both protocol eras, and again after a reboot: a sealed task, F05 injected through sealed prompts, the monitor's alert, quarantine, rollback, approval, repair, a signed receipt and `rb-verify` (seven checks pass, the twin check is skipped on the real stack, `docs/LIMITS.md` row 45). Tasks a repair cannot re-run (the orchestrator's and the assistant's) are listed as not redone with a reason (D00-73, row 46). Source: `reports/R5b.md`.
 - Baselines B1 to B7 and a negative control (1,600 runs, true root given): Rippleback recall 1.000, retention
   1.000, 2.5 tasks redone; the negative control's recall is 0.101. The attacker, an unmodified Strands app and
   console v1 also ran on the simulation.
 Other checks: 500 stop probes in one process, run three times: 0 violations in four classes after the `timeout_zombie` fix (23 before), the
 head-hash witness, and an exhaustive check of the damage-set rule on every log of three and four events (0
 violations, revision 2.2).
-**Not done:** containment time on the real stack and root naming for F06 duplicate payments; the
-public endpoint on the real stack, with task submission and fault injection (built, not deployed); the
-five-event exhaustive re-run; held-out fault families; the typeset proof. [docs/LIMITS.md](docs/LIMITS.md)
+**Not done:** containment time on the real stack and root naming for F06 duplicate payments; held-out fault families (R13 Phase 2 and the 30 held-out prompts are run after the final redeploy); the typeset proof. [docs/LIMITS.md](docs/LIMITS.md)
 lists each with its run.
 For SEED's 2 Dec checkpoint start at [CHECKPOINT.md](CHECKPOINT.md). To connect an assistant and run the Kill
 Switch loop: [docs/CONNECT.md](docs/CONNECT.md). The rest: [tool catalogue](docs/TOOLS.md),

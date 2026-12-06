@@ -9,12 +9,11 @@ definitions (`docs/TOOLS.md`). Tool names and arguments below are exact.
 - Config files for Claude Desktop, VS Code, Cursor and a generic `mcp.json`, and steps for Claude.ai and
   ChatGPT: [mcp/README.md](../mcp/README.md).
 - First call, `get_system_health` (no arguments). Read the field `backend`:
-  - `simulation`: the 20-tool demo build. Scripted agents on a simulated world, with the real closure, fence,
-    repair and receipt code and the real `rb-verify`. Sections 3 to 5 work. Section 2 is not served.
-  - `gateway`: the real stack, all 29 tools: PostgreSQL, the real gateway, monitor and agent containers.
-    The bank and the mail behind it are mocks. Every section works.
-  If it says `simulation`, every number you see ran on a simulation, and the server says so in each tool
-  description.
+  - `gateway`: the real stack, all 29 tools. This is what the public endpoint runs since 7 Dec 2026: PostgreSQL, the real gateway, monitor and repair service, and ten agents in containers on Amazon Nova (approver, assistant, inbox, matcher, orchestrator, payments, reconciler, reconciler-reporter, reporter, vendor-master). `list_agents` returns exactly these ids. The bank and the mail behind it are mocks. Every section works.
+  - `simulation`: the 20-tool fallback build, used only if the real stack is unhealthy (`deploy/prod/fallback-to-simulation.ps1`). Scripted agents on a simulated world, with the real closure, fence, repair and receipt code and the real `rb-verify`. Sections 3 to 5 work. Section 2 is not served.
+  If it says `simulation`, every number you see ran on a simulation, and the server says so in each tool description.
+- **Judges may reset freely.** Everyone shares one world. Call `reset_demo_data` whenever you like; it is refused with a plain sentence only while another session has an open incident or a task in flight, and then you try again a minute later. A reset releases every quarantine and fence and restores the seeded world.
+- The real-stack loop is in [docs/CONNECT.md](CONNECT.md) section 6 (14 steps; `deploy/demo_driver.py` runs it and passed 38 of 38 in both protocol eras).
 - Your tools list shows which tools exist. A tool that is not served is absent, not broken.
 
 ## 2. Give any task (real stack: `submit_task`, then `get_task_status`, `get_task_result`)
@@ -22,7 +21,7 @@ definitions (`docs/TOOLS.md`). Tool names and arguments below are exact.
 `submit_task` takes `prompt` (plain words, required) and `sealed` (boolean, default true). It returns a
 `task_id`. Poll `get_task_status {"task_id": ...}` until it is `done` or `error`, then read
 `get_task_result {"task_id": ...}`. The orchestrator takes sealed prompts one at a time, so a task may wait.
-Any plain request is accepted: finance work goes to the finance agents, and anything else (writing, arithmetic, data entry, planning, an email draft) goes to the `assistant` agent. It works only through gateway tools, so the monitor, the fence and repair apply to its work too, and the mail it sends is held by the outbox. Try: "Process the next invoice in the inbox", "Record two contacts: Ana, ana@vendor.example and Raj, raj@vendor.example", "What is 18% of 2,450?", or "Draft, but do not send, an email asking a vendor for a tax form". A request the system cannot do ends `cannot_do`, and the answer says what was done instead. On a live model (Amazon Nova 2 Lite), 21 of 30 test prompts of all kinds ended right on end state (`reports/R9.md`); the model makes mistakes, and the receipt is how you find and repair them. The compose files do not start the `assistant` agent yet, so until they do a non-finance request may wait or end without an answer. See `get_action_log` for what each agent read and wrote.
+Any plain request is accepted: finance work goes to the finance agents, and anything else (writing, arithmetic, data entry, planning, an email draft) goes to the `assistant` agent. It works only through gateway tools, so the monitor, the fence and repair apply to its work too, and the mail it sends is held by the outbox. Try: "Process the next invoice in the inbox", "Record two contacts: Ana, ana@vendor.example and Raj, raj@vendor.example", "What is 18% of 2,450?", or "Draft, but do not send, an email asking a vendor for a tax form". A request the system cannot do ends `cannot_do`, and the answer says what was done instead. On a live model (Amazon Nova 2 Lite), 21 of 30 test prompts of all kinds ended right on end state (`reports/R9.md`); the model makes mistakes, and the receipt is how you find and repair them. See `get_action_log` for what each agent read and wrote.
 
 ## 3. Inject faults through your own AI (real stack)
 
