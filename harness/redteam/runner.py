@@ -355,8 +355,10 @@ async def run(
     positive = await _run_positive_control()
     if not positive["detected"]:
         raise RuntimeError(f"positive control was not detected: {positive}")
-    selected = attacks if attacks is not None else (
-        heldout_attacks() if heldout else development_attacks()
+    selected = (
+        attacks
+        if attacks is not None
+        else (heldout_attacks() if heldout else development_attacks())
     )
     rows = [
         await _one(attack, index, declared_root_on_miss=heldout)
