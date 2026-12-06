@@ -173,6 +173,8 @@ async def _run_steps(ctx: RepairContext, rplan: RepairPlan) -> bool:
         if logged.get((_log_kind(step), target)) in DONE:
             continue
         if step.kind == "redo_task":
+            if logged.get(("open_item", target)) in DONE:  # recorded as not redone (D00-73)
+                continue
             redo.append(step)
             continue
         approver = ctx.approved_by(step) if step.needs_approval else None

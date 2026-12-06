@@ -265,7 +265,7 @@
           "role": { "type": "string" },
           "disposition": { "enum": ["redone", "cancelled", "open_item", "not_redone"] },
           "note": {
-            "description": "For not_redone: the owner must re-run the task, because Rippleback cannot re-run an external application's logic (tools.md section 1.1).",
+            "description": "For not_redone: the owner must re-run the task, because Rippleback cannot re-run an external application's logic (tools.md section 1.1), or because the redo path could not re-run it, in which case the note starts with 'not redone: ' and gives the reason (bundle.md section 7.1, D00-73).",
             "type": "string"
           },
           "redo_task": { "oneOf": [{ "$ref": "#/$defs/task_ref" }, { "type": "null" }] },

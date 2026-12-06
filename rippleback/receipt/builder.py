@@ -24,7 +24,12 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from rippleback.closure import DamageSet, InMemoryLedgerView, closure
 from rippleback.gateway.events import PendingEvent
 from rippleback.repair.model import Incident
-from rippleback.repair.planner import EXTERNAL_DEPENDENT, EXTERNAL_DEPENDENT_WHY, NOT_REDONE
+from rippleback.repair.planner import (
+    CANNOT_RERUN,
+    EXTERNAL_DEPENDENT,
+    EXTERNAL_DEPENDENT_WHY,
+    NOT_REDONE,
+)
 from rippleback.repair.sim import World
 
 from .crypto import LocalWitness, jcs, merkle_root, public_key_b64, sha256_jcs, sign_receipt
@@ -629,8 +634,17 @@ def _not_redone(step: Event | None) -> bool:
     return (
         step is not None
         and step["payload"]["result"] == "done"
-        and str(step["payload"]["detail"]).startswith(NOT_REDONE)
+        and str(step["payload"]["detail"]).startswith((NOT_REDONE, CANNOT_RERUN))
     )
+
+
+def _not_redone_note(step: Event) -> str:
+    """The note of a not_redone task: the fixed text for an implicit task, the recorded reason
+    (`not redone: <why>`) for a task the redo path could not re-run (D00-73)."""
+    detail = str(step["payload"]["detail"])
+    if detail.startswith(CANNOT_RERUN):
+        return detail.removeprefix(CANNOT_RERUN).strip()
+    return NOT_REDONE_NOTE
 
 
 def _implicit_channels(events: Sequence[Event]) -> list[dict[str, Any]]:
@@ -678,14 +692,15 @@ def _tasks(
         }
         redo = facts.step("redo_task", member.ref)
         cancelled = facts.step("cancel_task", member.ref)
-        if _not_redone(facts.step("open_item", member.ref)):
+        skipped = facts.step("open_item", member.ref)
+        if skipped is not None and _not_redone(skipped):
             out.append(
                 {
                     **base,
                     "disposition": "not_redone",
                     "redo_task": None,
                     "as_of_seq": None,
-                    "note": NOT_REDONE_NOTE,
+                    "note": _not_redone_note(skipped),
                 }
             )
         elif redo is not None and redo["payload"]["result"] == "done":

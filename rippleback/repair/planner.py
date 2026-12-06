@@ -145,6 +145,11 @@ EXTERNAL_DEPENDENT = "depends_on_external:"
 external task's tainted output (D00-65)."""
 EXTERNAL_DEPENDENT_WHY = "depends on the output of an external task the owner must re-run"
 
+CANNOT_RERUN = "cannot_rerun:"
+"""Start of the detail of the `open_item` step that records a task as not redone because the redo
+path could not re-run it (D00-73). The text after it is `not redone: <why>`, and it becomes the
+note of the task's `not_redone` entry in the receipt."""
+
 
 def implicit_tasks(view: ClosureView) -> frozenset[ObjRef]:
     """The tasks the gateway opened for an external client (`task_start.mode` implicit)."""

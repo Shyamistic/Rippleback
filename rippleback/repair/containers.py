@@ -37,11 +37,53 @@ from rippleback.gateway.repair_role import REPAIR_TOOLS
 from rippleback.gateway.tasks import TaskRecord
 
 from .journal import no_program
-from .model import RedoOutcome, RepairError, task_id_of
+from .model import RedoOutcome, RedoSpec, task_id_of
+from .planner import CANNOT_RERUN
 from .redo import RedoScheduler, RedoSession
 from .runtime import Reply, TaskRun
 
 REDO_TIMEOUT_SECONDS = 180.0
+
+REDOABLE_KINDS = frozenset({"queue"})
+"""The kinds of task the container redo can re-run. A task of any other kind is recorded as not
+redone with its reason, and the repair goes on (D00-73)."""
+
+
+def task_kind(original: TaskRun) -> str:
+    """What the original task was, from its role and its first recorded call.
+
+    `queue`: it claimed an item from its queue first. `step`: it read a plan step from memory
+    first (the sealed-prompt flow). `orchestrator` and `assistant` are roles whose tasks take a
+    prompt. Anything else is `unknown`.
+    """
+    if original.role in ("orchestrator", "assistant"):
+        return original.role
+    first = original.calls[0].tool if original.calls else None
+    if first == "queue.claim":
+        return "queue"
+    if first == "memory.get":
+        return "step"
+    return "unknown"
+
+
+def cannot_rerun_reason(kind: str, original: TaskRun) -> str:
+    """Why a task of this kind is not re-run, in plain words (the note of the receipt entry)."""
+    if kind == "orchestrator":
+        return (
+            "an orchestrator task takes a sealed prompt and dispatches other agents' steps, "
+            "which a repair cannot re-dispatch; submit the prompt again"
+        )
+    if kind == "assistant":
+        return "an assistant task is a model run on a prompt the repair does not hold"
+    if kind == "step":
+        return "a plan-step task has no queue item to claim and its step is not re-run here"
+    first = original.calls[0].tool if original.calls else "no call"
+    return f"the redo path does not know how to re-run a task that starts with {first}"
+
+
+def not_redone(ref: str, why: str) -> str:
+    """The detail of the `open_item` step that records a task as not redone (D00-73)."""
+    return f"{CANNOT_RERUN} not redone: {why}"
 
 
 def to_result(reply: Reply) -> types.CallToolResult:
@@ -89,6 +131,17 @@ class ContainerRedoScheduler(RedoScheduler):
         core, book = ctx.world.core, ctx.world.book
         sessions: list[RedoSession] = []
         self._identities = {}
+        redoable: list[RedoSpec] = []
+        for spec in self.specs:
+            original = book.get(task_id_of(spec.task))
+            kind = task_kind(original)
+            if kind in REDOABLE_KINDS:
+                redoable.append(spec)
+            else:
+                await ctx.not_redone_task(
+                    spec.task, not_redone(spec.task, cannot_rerun_reason(kind, original))
+                )
+        self.specs = redoable
         for spec in self.specs:
             original = book.get(task_id_of(spec.task))
             grant = await core.start_task(
@@ -130,32 +183,36 @@ class ContainerRedoScheduler(RedoScheduler):
         server = asyncio.create_task(self._serve(len(sessions)))
         try:
             await asyncio.wait_for(asyncio.gather(server, *watchers), REDO_TIMEOUT_SECONDS)
-        except TimeoutError as error:
+        except TimeoutError:
             for task in (server, *watchers):
                 task.cancel()
-            waiting = [
-                s.task_id
-                for s in sessions
-                if (t := core.tasks.get(s.task_id)) is not None and t.open
-            ]
-            raise RepairError(
-                f"the redo of {len(waiting)} task(s) was not served in "
-                f"{REDO_TIMEOUT_SECONDS:.0f} s ({', '.join(waiting)}): is a redo worker running "
-                "in each agent's container?"
-            ) from error
         finally:
             for session in sessions:
                 self.router.sessions.pop(session.task_id, None)
-        failed = [
-            f"{s.spec.task} as {s.task_id} ({core.task_status.get(s.task_id, 'never ended')})"
-            for s in sessions
-            if core.task_status.get(s.task_id) != "ok"
-        ]
-        if failed:
-            raise RepairError("redone task(s) did not finish: " + "; ".join(failed))
+        # A redo that was not served or did not finish is recorded as not redone with its reason,
+        # and the others are kept: one task the redo path could not run never ends the repair.
+        for session in [s for s in sessions if core.task_status.get(s.task_id) != "ok"]:
+            record = core.tasks.get(session.task_id)
+            if record is not None and record.open:
+                grants = core.redo_grants.get(record.agent_id)
+                if grants is not None:
+                    for queued in [g for g in grants if g["task_id"] == session.task_id]:
+                        grants.remove(queued)
+                await core.end_task(
+                    self._identities[session.task_id], "error", "abandoned by the repair"
+                )
+                why = (
+                    f"its redo was not served in {REDO_TIMEOUT_SECONDS:.0f} s "
+                    "(no redo worker took it)"
+                )
+            else:
+                why = f"its redo ended as {core.task_status.get(session.task_id, 'an error')}"
+            await ctx.not_redone_task(session.spec.task, not_redone(session.spec.task, why))
+        served = [s for s in sessions if core.task_status.get(s.task_id) == "ok"]
         outcomes: list[RedoOutcome] = []
         view = ctx.world.view(below_epoch=ctx.epoch + 1)
-        for spec, session in zip(self.specs, sessions, strict=True):
+        for session in served:
+            spec = session.spec
             seq = await ctx.log_step(
                 "redo_task",
                 spec.task,

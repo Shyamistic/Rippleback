@@ -462,9 +462,13 @@ def _implicit_channels_listed(receipt: JsonObject, events: Sequence[Any]) -> boo
     )
 
 
+NOT_REDONE_NOTE_PREFIX = "not redone: "
+
+
 def _implicit_task_problem(receipt: JsonObject, events: Sequence[Any]) -> str | None:
     """bundle.md section 7.1, implicit tasks: the first thing wrong, or None."""
     implicit = {ref for ref, _ in _implicit_starts(events)}
+    not_redone: set[Any] = set()
     for item in receipt["tasks"]:
         if not isinstance(item, dict):
             continue
@@ -480,16 +484,28 @@ def _implicit_task_problem(receipt: JsonObject, events: Sequence[Any]) -> str | 
             ):
                 return f"implicit task {ref} must be not_redone with a note and no redo"
         elif disposition == "not_redone":
-            return f"task {ref} is not an implicit task but is marked not_redone"
+            note = item.get("note")
+            if (
+                item.get("redo_task") is not None
+                or item.get("as_of_seq") is not None
+                or not isinstance(note, str)
+                or not note.startswith(NOT_REDONE_NOTE_PREFIX)
+                or note == NOT_REDONE_NOTE_PREFIX
+            ):
+                return (
+                    f"task {ref} is marked not_redone without a reason: its note must be "
+                    f"'{NOT_REDONE_NOTE_PREFIX}<why>' and it has no redo"
+                )
+            not_redone.add(ref)
     for event in events:
         payload = event.get("payload")
         if (
             event.get("kind") == "repair_step"
             and isinstance(payload, dict)
             and payload.get("step") == "redo_task"
-            and payload.get("target") in implicit
+            and payload.get("target") in implicit | not_redone
         ):
-            return f"the log redoes implicit task {payload.get('target')}"
+            return f"the log redoes task {payload.get('target')}, which is not_redone"
     return None
 
 

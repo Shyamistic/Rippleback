@@ -268,8 +268,15 @@ Two more rules, both recomputed from `events.jsonl`:
   `events.jsonl` has `payload.mode: "implicit"` is never redone and never cancelled by repair: when
   it is in the damage set, its `tasks` entry has `disposition: "not_redone"`, `redo_task: null`,
   `as_of_seq: null` and a non-empty `note`, and the log has no `repair_step` with `step:
-  "redo_task"` for it. A `tasks` entry with `disposition: "not_redone"` for any other task, or any
-  other disposition for an implicit task, is `E_IMPLICIT_TASK`.
+  "redo_task"` for it. Any other disposition for an implicit task is `E_IMPLICIT_TASK`.
+  A task that is not implicit may also be `not_redone` (D00-73), when the redo path could not
+  re-run it (an orchestrator or assistant task, a task of a kind the redo does not know, a redo
+  that was not served or ended as an error). Its `tasks` entry then has `disposition:
+  "not_redone"`, `redo_task: null`, `as_of_seq: null` and a `note` that starts with `not redone: `
+  and states the reason after it, and the log has no `repair_step` with `step: "redo_task"` for it.
+  A `not_redone` entry without that note, with a redo, or whose task the log redoes, is
+  `E_IMPLICIT_TASK`. The repair still finishes: restores, cancels, compensations and the other
+  redos are done, and the task is the owner's to re-run.
 - **Tasks that depend on an external task** (`E_EXTERNAL_DEPENDENT`). A task that read a tainted version
   written by an implicit task (or by another task of this kind) finds that version restored or
   tombstoned and not written again, so repair does not redo it and does not stop. Its entry is in

@@ -4,6 +4,18 @@ Newest first. A revision is approved by the owners named in `RULES.md` section 3
 what changed and which work items must change code or tests because of it.
 
 ---
+## bundle.md section 7.1: a task the redo cannot re-run is not_redone, R5b, 6 Dec 2026
+Decision D00-73 (owner: Shyam), generalising D00-65. A task in the damage set that the redo path
+could not re-run (an orchestrator or assistant task, a task of a kind the redo does not know, a redo
+that was not served in time or ended as an error) no longer ends the repair with an error. It is a
+`not_redone` entry in `tasks` with `redo_task: null`, `as_of_seq: null` and a note `not redone: <why>`;
+every other step (restores, cancels, compensations, the other redos) still runs, and the receipt
+passes `rb-verify`. `E_IMPLICIT_TASK` now means: an implicit task that is not `not_redone`, or a
+`not_redone` entry without that note or with a redo. No schema field changes (`note` already exists).
+Who acts: the container redo (`repair/containers.py`, done in R5b), the receipt builder (`receipt/builder.py`,
+done), `rb-verify` (done in R5b, from this text only). Another verifier must do the same. No existing receipt
+changes: none carries a `not_redone` entry for a task that is not implicit.
+---
 ## bundle.md section 6.1: receipt freshness, R11, 6 Dec 2026
 Decision D00-72 (owner: Shyam).
 - `rb-verify` takes `--current-head SEQ:HASH` or `--fresh-from-witness` (with `--witness` and `--witness-pubkey`) and `--max-lag N`. It compares the receipt's `chain.head_seq` and `head_hash` with that reference and reports a top-level `freshness` object, outside the eight checks. A receipt more than N events behind the reference fails with `E_RECEIPT_STALE`; a same-`seq` hash that differs fails with `E_RECEIPT_FORK`; a reference older than the receipt fails with `E_RECEIPT_AHEAD` when the caller read it from the live ledger; a reference that cannot be authenticated fails with `E_FRESHNESS_UNVERIFIABLE`. A failed freshness result fails the verdict. The receipt, its schema and its signature are unchanged. A nonce challenge is not added (no second signature exists to carry it).
