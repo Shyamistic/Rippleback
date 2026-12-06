@@ -24,6 +24,7 @@ own claims).
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import json
 import os
@@ -302,10 +303,8 @@ def main() -> int:
             error = f"{type(exc).__name__}: {exc}"[:500]
         finally:
             for client in clients:
-                try:
+                with contextlib.suppress(Exception):
                     client.stop(None, None, None)
-                except Exception:
-                    pass
 
     messages = list(agent.messages) if agent is not None else []
     usage = dict(agent.event_loop_metrics.accumulated_usage) if agent is not None else {}
