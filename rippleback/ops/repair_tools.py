@@ -48,6 +48,9 @@ class RepairTools:
     agent_hint: str = "Call list_agents for the current agent ids."
     ran_on: str = ""
     where: str = "the simulation"
+    releases_fence: bool = False
+    """The real gateway does not release an incident's fence when its repair finishes (the
+    contain service says the repair does, after its verify step), so the tool does."""
     where_adj: str = "simulated"
     refuser: str = "simulation"
 
@@ -290,6 +293,8 @@ class RepairTools:
         job = await self._follow(str(started["job_id"]), progress, settled=frozenset({"done"}))
         result = self._result(job, "damage_set")
         result.pop("mode", None)
+        if self.releases_fence:
+            await self._call("POST", f"/incidents/{incident_id}/fence/release", body={})
         if result.get("noop"):
             result["note"] = "This incident was already repaired; nothing was done."
         return result

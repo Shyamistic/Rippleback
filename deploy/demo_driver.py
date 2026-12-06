@@ -271,7 +271,13 @@ async def _session(d: Driver, args: argparse.Namespace) -> None:
 
     def eight(body: dict[str, Any]) -> str | None:
         checks = body.get("checks", [])
-        failing = [c.get("name") for c in checks if c.get("result") != "pass"]
+        # The twin check needs a fault-free twin, which only the harness builds (forked
+        # PostgreSQL ledgers); the real stack reports it as skipped, and the other seven pass.
+        failing = [
+            c.get("name")
+            for c in checks
+            if c.get("result") != "pass" and (c.get("name"), c.get("result")) != ("twin", "skipped")
+        ]
         if body.get("verdict") == "pass" and len(checks) == 8 and not failing:
             return None
         return f"verdict {body.get('verdict')}, {len(checks)} checks, not passing: {failing}"

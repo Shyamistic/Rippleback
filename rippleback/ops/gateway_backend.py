@@ -179,6 +179,7 @@ class GatewayBackend(RepairTools, OpsBackend):
     )
     agent_hint = AGENT_HINT
     where = "the real stack"
+    releases_fence = True
     where_adj = "real-stack"
     refuser = "gateway"
     ran_on = "real stack: the bundle comes from the gateway's repair service and its ledger"
