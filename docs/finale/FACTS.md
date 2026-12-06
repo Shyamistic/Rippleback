@@ -28,7 +28,7 @@ The monitor was not tuned to these faults and does not read `harness/faults` (a 
 
 | Number | Value | Source | Ran on |
 |---|---|---|---|
-| Wrong records left, Rippleback / B1 / B2 | 0 / 7 / 46 (first run); 0 / 7 / 50 (re-run on final main) | reports/R2b.md (`make cp3`) | Rippleback repair: real stack; B1 and B2: forks of the PostgreSQL state served in process |
+| Wrong records left, Rippleback / B1 / B2 | 0 / 7 / 46 (earlier run); 0 / 7 / 50 (re-run on final main) | reports/R2b.md (`make cp3`) | Rippleback repair: real stack; B1 and B2: forks of the PostgreSQL state served in process |
 | `make cp3` verdicts | 11 of 11 pass, twice (200 clean invoices with 0 alerts; fence survives a gateway restart; rb-verify exit 0; repaired state equals the fault-free twin on every record) | reports/R2b.md | real stack |
 | Campaign 1, 1,600 runs, 9 strategies | Rippleback recall 1.000, healthy retention 1.000, 2.53 tasks redone; B1 recall 0.336; B2 recall 0.610 and retention 0.000; B3 matches Rippleback on recall and retention but redoes 8.35 tasks | docs/BASELINES.md, docs/baselines_campaign1_summary.json, reports/R4.md | simulation, every strategy given the true root |
 | Negative control (quarantine plus rerun, random restore) | recall 0.101 [0.094, 0.107], retention 0.718 | same | simulation |
@@ -43,7 +43,7 @@ not a measurement on a live system; the 16 fault rows are three fault shapes ass
 | Normal operation, no false alerts | 200 invoices, 800 tasks, 0 failed, 19,600 ledger events; 0 alerts | reports/R3b.md, reports/R2b.md | real stack |
 | Eight agents in containers | 1,410 tasks, 0 failed | reports/R3b.md | real stack |
 | Monitor rules for any prompt (exfiltration, mass delete, permission change, bank-change channel) | 8 scenario tests from the threat model; one rule is advisory (alert only) | reports/R9.md, docs/THREAT_MODEL.md section 7, `tests/monitor/test_monitor_general.py` | in process |
-| Root naming for invariant alerts (R11) | a general rule: the task that wrote the violating record or submitted the violating effect, and its first tainted input; 5 tests | `tests/monitor/test_monitor_root_naming.py`, `rippleback/monitor/ranking.py` | in process |
+| Root naming for invariant alerts (R11) | a general rule: the task that wrote the violating record or submitted the violating effect, and its earliest tainted input; 5 tests | `tests/monitor/test_monitor_root_naming.py`, `rippleback/monitor/ranking.py` | in process |
 | Attacker | the monitor flagged all 56 variants of one attack family; not adaptive | reports/R7b.md, docs/ATTACKER.md | simulation |
 
 ## 4. Stop probes and the three AgenTrust cases
@@ -92,7 +92,7 @@ not a measurement on a live system; the 16 fault rows are three fault shapes ass
 
 ## 9. Do not claim
 
-- That Rippleback is the "first" system to do selective re-execution, dependency-guided repair, effect
+- That Rippleback pioneered selective re-execution, dependency-guided repair, effect
   classes, hash-chained audit or a witnessed log. Each has 2026 prior work (reports/RES-competitors-and-new-work.md).
   The defensible claim is the combination: gateway-only, black-box, post-commit, cross-agent, external
   effects, twin oracle, independent verifier.
