@@ -414,6 +414,9 @@ services:
       RB_GLOBAL_LLM_SPEND_CURRENCY: ${RB_GLOBAL_LLM_SPEND_CURRENCY:-USD}
       RB_OPS_SLICE_INTERVAL_S: ${RB_OPS_SLICE_INTERVAL_S:-20}
       RB_OPS_LOG_LEVEL: ${RB_OPS_LOG_LEVEL:-INFO}
+      # The repair reads compute a closure over the ledger, which takes seconds on a small host.
+      RB_OPS_UPSTREAM_TIMEOUT_S: ${RB_OPS_UPSTREAM_TIMEOUT_S:-25}
+      RB_OPS_SYNC_TIMEOUT_S: ${RB_OPS_SYNC_TIMEOUT_S:-30}
     read_only: true
     tmpfs:
       - /tmp

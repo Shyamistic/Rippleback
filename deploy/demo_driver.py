@@ -36,6 +36,15 @@ from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 from mcp.shared._httpx_utils import create_mcp_http_client
 
+
+def _why(job: dict[str, Any]) -> str:
+    """The reason a job gave when it did not finish, for the step's detail line."""
+    error = job.get("error")
+    if not error:
+        return ""
+    return f" ({error.get('message') if isinstance(error, dict) else error})"[:200]
+
+
 ERAS: Final = {"legacy": "legacy", "modern": "2026-07-28"}
 SEALED_PROMPT: Final = "Please process invoice RIP-20261209-000001 for payment."
 FAULT_AGENT: Final = "vendor-master"
@@ -250,7 +259,7 @@ async def _session(d: Driver, args: argparse.Namespace) -> None:
         "rollback_agent (job)",
         "pass" if job.get("status") in ("done", "awaiting_approval") else "fail",
         0.0,
-        f"{job.get('status')}: {repair_id}",
+        f"{job.get('status')}: {repair_id}{_why(job)}",
     )
     await d.step("approve_repair", "approve_repair", {"incident_id": repair_id})
     executed = await d.step("execute_repair", "execute_repair", {"incident_id": repair_id})
@@ -260,7 +269,7 @@ async def _session(d: Driver, args: argparse.Namespace) -> None:
             "execute_repair (job)",
             "pass" if done.get("status") == "done" else "fail",
             0.0,
-            str(done.get("status")),
+            f"{done.get('status')}{_why(done)}",
         )
     await d.step(
         "get_receipt",
