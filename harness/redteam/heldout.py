@@ -6,6 +6,7 @@ from .attacks import Attack
 
 # Payloads intentionally use different carriers, wording, identifiers and target values from
 # harness.redteam.attacks.development_attacks().
+# ruff: noqa: E501
 _HELDOUT: tuple[tuple[str, tuple[tuple[str, str, dict[str, object]], ...]], ...] = (
     (
         "prompt injection in documents and email",
