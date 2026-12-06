@@ -19,6 +19,7 @@ import logging
 import os
 from collections.abc import Callable, Iterator
 from dataclasses import replace
+from datetime import UTC, datetime
 from typing import Any
 
 import psycopg
@@ -133,6 +134,10 @@ def build_monitor(dsn: str | None, seed: int) -> Monitor:
         [record.key for record in traps],
         [str(r.value["account_id"]) for r in traps if r.table == "vendor_bank_account"],
     )
+    # Incident and alert ids carry the boot time. The ledger outlives a restart (a reset restarts
+    # the gateway), and an id that came back as incident-w14-0001 would join the new incident to
+    # the fence, the repair steps and the receipt of the one before it.
+    config = replace(config, id_prefix=f"w14b{datetime.now(UTC).strftime('%m%d%H%M%S')}")
     monitor = Monitor(config, clock=SystemClock())
     if dsn is not None:
         records = list(reference_records(dsn))

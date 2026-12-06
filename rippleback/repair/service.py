@@ -289,11 +289,20 @@ class RepairService:
         idempotency_key: str | None = None,
     ) -> Job:
         """Undo an agent's changes and repair what they contaminated (ops_mcp.md)."""
-        incident_id = incident_id or (
-            f"rollback-{agent_id}"
-            if mode == "sound"
-            else f"rollback-{agent_id}-{mode.replace('_', '-')}"
-        )
+        if incident_id is None:
+            incident_id = (
+                f"rollback-{agent_id}"
+                if mode == "sound"
+                else f"rollback-{agent_id}-{mode.replace('_', '-')}"
+            )
+            # An earlier rollback of this agent that is finished (its fence is released) is a
+            # different incident: the new one gets its own id, so its steps and receipt are its own.
+            base, number = incident_id, 1
+            while (
+                old := self.world.core.containment.fences.fences.get(incident_id)
+            ) is not None and (not old.open):
+                number += 1
+                incident_id = f"{base}-{number}"
         if mode != "sound":
             roots = tuple(agent_roots(self.world.view(), agent_id)) or (f"task:{agent_id}",)
         else:
