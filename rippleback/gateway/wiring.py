@@ -217,7 +217,9 @@ def attach_repair(gateway: Gateway, settings: GatewaySettings, dsn: str, effects
     core = gateway.core
     bank = BankClient(settings.bank_url) if settings.bank_url else None
     world = RealWorld(core, dsn=dsn, effects_url=effects_url, bank=bank, journal=CallJournal(dsn))
-    service = RepairService(world, twin=PgTwin(dsn).load)
+    service = RepairService(
+        world, twin=PgTwin(dsn).load, floor=lambda: gateway.control_api.ops.floor
+    )
     gateway.control_api.repair = service
     gateway.control_api.incident_reads = RepairReads(service)
     interval = settings.release_interval

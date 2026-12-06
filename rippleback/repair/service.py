@@ -150,8 +150,12 @@ class RepairService:
         *,
         signing_key: Ed25519PrivateKey | None = None,
         twin: Callable[[], Awaitable[TwinState | None]] | None = None,
+        floor: Callable[[], int] = lambda: 0,
     ) -> None:
         self.world = world
+        self.floor = floor
+        """The ledger position of the last reset: a rollback of an agent looks at its tasks after
+        it, not at the sessions before the reset (those were restored and are not this incident)."""
         self.signing_key = signing_key or Ed25519PrivateKey.generate()
         self.witness = LocalWitness(world.core.gateway_id)
         self.incidents: dict[str, Incident] = IncidentBook(self._from_fence_events)
@@ -306,9 +310,13 @@ class RepairService:
                 number += 1
                 incident_id = f"{base}-{number}"
         if mode != "sound":
-            roots = tuple(agent_roots(self.world.view(), agent_id)) or (f"task:{agent_id}",)
+            roots = tuple(
+                agent_roots(self.world.view(), agent_id, since_seq=self.floor() or None)
+            ) or (f"task:{agent_id}",)
         else:
-            fence = await self.world.core.containment.fence_agent(incident_id, agent_id)
+            fence = await self.world.core.containment.fence_agent(
+                incident_id, agent_id, since_seq=self.floor() or None
+            )
             roots = tuple(fence.roots)
             self.cancel_roots.add(incident_id)
         if incident_id not in self.incidents:
