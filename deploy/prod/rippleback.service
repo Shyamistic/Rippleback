@@ -7,6 +7,8 @@ Wants=network-online.target
 [Service]
 Type=oneshot
 WorkingDirectory=/opt/rippleback
+# One image build at a time: nine agent services share one image tag, and docker.io 24 fails their parallel export with "already exists".
+Environment=COMPOSE_PARALLEL_LIMIT=1
 ExecStartPre=/usr/bin/test -s /opt/rippleback/deploy/.env
 ExecStart=/usr/bin/docker compose --project-name rippleback-prod --env-file /opt/rippleback/deploy/.env -f /opt/rippleback/deploy/compose.yaml -f /opt/rippleback/deploy/prod/compose.yaml up -d --build --remove-orphans
 ExecStop=/usr/bin/docker compose --project-name rippleback-prod --env-file /opt/rippleback/deploy/.env -f /opt/rippleback/deploy/compose.yaml -f /opt/rippleback/deploy/prod/compose.yaml down
