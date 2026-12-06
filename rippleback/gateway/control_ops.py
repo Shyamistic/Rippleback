@@ -312,7 +312,8 @@ class OpsRoutes:
         containment = self.core.containment
         for fence in list(containment.fences.open_fences()):
             await containment.release_fence(fence.incident_id)
-        for agent_id in list(self.core.agents):
+        held = [a for a in self.core.agents if containment.agent_state(a) != "running"]
+        for agent_id in held:  # only the agents that are held: a release is a commit each
             try:
                 await containment.release_agent(agent_id)
             except ReleaseRefused:  # a fence that could not be released; the reset goes on
