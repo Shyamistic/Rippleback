@@ -144,6 +144,24 @@ class Upstream:
         params: Mapping[str, Any] | None = None,
         body: object = None,
     ) -> tuple[int, JsonObject]:
+        """A read is tried twice: a gateway that answered 5xx or dropped one connection (a
+        restart, a busy moment on a small host) usually answers the second time."""
+        try:
+            return await self._once(method, path, params=params, body=body)
+        except OpsError:
+            if method != "GET":
+                raise
+            await anyio.sleep(0.5)
+            return await self._once(method, path, params=params, body=body)
+
+    async def _once(
+        self,
+        method: str,
+        path: str,
+        *,
+        params: Mapping[str, Any] | None = None,
+        body: object = None,
+    ) -> tuple[int, JsonObject]:
         try:
             with anyio.fail_after(self._timeout):
                 response = await self._client.request(method, path, params=params, json=body)
