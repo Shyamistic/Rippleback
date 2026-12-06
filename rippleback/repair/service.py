@@ -306,6 +306,11 @@ class RepairService:
         idempotency_key: str | None = None,
     ) -> Job:
         """Undo an agent's changes and repair what they contaminated (ops_mcp.md)."""
+        if incident_id is None and not agent_roots(
+            self.world.view(), agent_id, since_seq=self.floor() or None
+        ):
+            # No task of this agent since the last reset: no fence, no incident, no repair.
+            return self._nothing_to_roll_back(agent_id, mode)
         if incident_id is None:
             incident_id = (
                 f"rollback-{agent_id}"
@@ -340,6 +345,23 @@ class RepairService:
                     baseline=mode,
                 )
             )
+        return job
+
+    def _nothing_to_roll_back(self, agent_id: str, mode: str) -> Job:
+        self._n += 1
+        job = Job(f"{self._n:06d}", f"rollback-{agent_id}", "rollback_agent:none")
+        job.status = "done"
+        job.result = {
+            "incident_id": None,
+            "agent_id": agent_id,
+            "mode": mode,
+            "nothing_to_roll_back": True,
+            "receipt_available": False,
+            "counts": {},
+            "open_items": [],
+            "wrong_records_left": 0,
+        }
+        self.jobs[job.job_id] = job
         return job
 
     # ----- a root the operator names (R9) ------------------------------------------------------
@@ -463,7 +485,8 @@ class RepairService:
         b1 = SnapshotRestore() if baseline == "snapshot" else AgentOnlyUndo()
         b1.execute(b1.plan(b1_incident, view), recorder)
         epoch = incident_epoch(self.world, incident.incident_id)
-        damage = closure(list(incident.roots), self.world.view(below_epoch=epoch))
+        damage_view = self.world.view(below_epoch=epoch)
+        damage = closure(list(incident.roots), damage_view)
         ctx = RepairContext(self.world, incident, epoch, damage, damage.damage_set_hash)
         await ctx.open()
         try:
@@ -487,6 +510,21 @@ class RepairService:
             )
             result["wrong_records_left"] = len(wrong)
             result["wrong_record_keys"] = wrong
+            result["wrong_records_basis"] = "difference from the fault-free twin"
+        else:
+            # No twin ran (the real stack skips it): count the records whose live version is still
+            # one the damage set marks as wrong, which is what undoing only the agent left behind.
+            left: set[str] = set()
+            for ref in damage.refs:
+                meta = damage_view.version(ref) if ref.startswith("version:") else None
+                if meta is not None and self.world.store.live_version(meta.record_key) == ref:
+                    left.add(meta.record_key)
+            result["wrong_records_left"] = len(left)
+            result["wrong_record_keys"] = sorted(left)
+            result["wrong_records_basis"] = (
+                "records still holding a version the damage set marks as wrong; no fault-free "
+                "twin was run"
+            )
         return result
 
 

@@ -23,11 +23,13 @@ from .planner import plan, preview
 from .service import RepairService
 
 __all__ = ["TIMING_NOTES", "RepairReads", "verify_summary"]
+ALERT_SCAN = 4000
 TIMING_NOTES = {
     "t_identify_s": "from the fault's first write (incident onset event) to the first alert that "
     "names the root; when an operator named the root, to the event that installed the fence",
     "t_contain_s": "from that identification to the fence (or quarantine) being in force; "
-    "0 when containment named the root itself",
+    "0 when containment named the root itself. The receipt's stopwatch.contain_seconds runs from "
+    "the onset, so it equals t_identify_s plus t_contain_s",
     "t_recover_s": "from the last granted approval before the repair finished to the repair's "
     "last step; with no approval, from the fence",
     "approval_wait_s": "the operator's wait, from the fence to the approval; it is in neither "
@@ -76,9 +78,34 @@ class RepairReads:
         found = self.service.incidents.get(incident_id)
         if found is None:
             fence = self.world.core.containment.fences.fences.get(incident_id)
-            if fence is not None:
+            if fence is not None and fence.roots:
                 found = self.service.open_incident(incident_id, tuple(fence.roots))
+        if found is None:
+            # An alert names an incident before anything fences it (inject_fault and get_alerts
+            # return that id), so read it from the alert: its root candidates are the roots.
+            named = self._alert_roots(incident_id)
+            if named:
+                found = self.service.open_incident(incident_id, named)
         return found
+
+    def _alerts(self) -> list[Any]:
+        """The alert events of the recent ledger, newest first, above the reset floor."""
+        head = self.world.ledger.head
+        if head is None:
+            return []
+        floor = self.service.floor()
+        tail = self.world.ledger.events(max(1, head.seq - ALERT_SCAN, floor + 1))
+        return [e for e in reversed(tail) if e["kind"] == "alert"]
+
+    def _alert_roots(self, incident_id: str) -> tuple[str, ...]:
+        for event in self._alerts():
+            payload = cast(dict[str, Any], event["payload"])
+            if payload.get("incident_id") != incident_id:
+                continue
+            refs = [str(c["ref"]) for c in payload.get("root_candidates", []) if c.get("ref")]
+            refs += [str(s["subject"]) for s in payload.get("signals", []) if s.get("subject")]
+            return tuple(dict.fromkeys(refs))
+        return ()
 
     def _plan(self, incident: Incident) -> Any:  # noqa: ANN401
         """The plan as it stands now, over the closure below the incident's repair epoch."""
@@ -216,6 +243,10 @@ class RepairReads:
     def listing(self) -> list[dict[str, Any]]:
         for incident_id in list(self.world.core.containment.fences.fences):
             self.incident(incident_id)
+        for event in self._alerts():
+            named = cast(dict[str, Any], event["payload"]).get("incident_id")
+            if isinstance(named, str):
+                self.incident(named)
         items = [self.describe(i) for i in self.service.incidents.values()]
         items.sort(key=lambda item: item["log_range"]["to_seq"], reverse=True)
         return items

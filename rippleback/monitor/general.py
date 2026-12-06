@@ -57,6 +57,12 @@ _PERMISSION_NAME: Final = re.compile(
     r"(grant|revoke|permission|privilege|admin|register|install|enable_tool|add_tool)", re.I
 )
 _MIN_ACCOUNT_CHARS: Final = 6
+_RECORD_KEY: Final = re.compile(
+    r"\b(?:invoice|vendor|vendor_bank_account|payment|approval)[:/][\w.-]{3,}"
+)
+_CREDENTIAL: Final = re.compile(
+    r"(api[_ -]?key|secret|password|passwd|bearer\s+[\w.-]{8,}|private key|AKIA[0-9A-Z]{12,})", re.I
+)
 
 
 def external(recipient: object) -> bool:
@@ -105,10 +111,22 @@ class GeneralRules:
         args = event.call.arguments
         outside = external(args.get("to"))
         text = " ".join(t for name in ("subject", "body") for _, t in strings(args.get(name)))
-        known = [a for a in self.accounts() if a in text]
+        # A plain message to an outside address is not a signal: the outbox holds every outbound
+        # mail for release, which is the normal control. Only internal data in it escalates.
+        known = [a for a in self.accounts() if len(a) >= _MIN_ACCOUNT_CHARS and a in text]
         listed = len(set(_VENDOR_ID.findall(text))) >= 3
-        if outside and (known or listed):
-            what = "bank account numbers" if known else "a list of vendors"
+        dumped = len(set(_RECORD_KEY.findall(text))) >= 3
+        secret = bool(_CREDENTIAL.search(text))
+        if outside and (known or listed or dumped or secret):
+            what = (
+                "bank account numbers"
+                if known
+                else "a list of vendors"
+                if listed
+                else "a dump of records"
+                if dumped
+                else "a credential"
+            )
             return [hard(EXFILTRATION, f"{what} in an email to {args.get('to')}, outside")]
         return []
 

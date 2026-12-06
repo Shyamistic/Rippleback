@@ -84,11 +84,16 @@ class AgentTasks:
         task was ended as `error`.
         """
         identity = agent_id or role
-        grant = await self.post(
-            f"/agents/{identity}/tasks",
-            await self._token(identity, role),
-            {"intake": True} if intake else {},
-        )
+        path, body = f"/agents/{identity}/tasks", ({"intake": True} if intake else {})
+        try:
+            grant = await self.post(path, await self._token(identity, role), body)
+        except GatewayTaskError as error:
+            if error.status != 401:
+                raise
+            # The gateway no longer accepts the token this process holds (it restarted, or the
+            # token aged out): mint a new one once instead of failing the task.
+            self._issued.pop(identity, None)
+            grant = await self.post(path, await self._token(identity, role), body)
         if grant.get("task_id") is None:
             return None
         task_id = str(grant["task_id"])

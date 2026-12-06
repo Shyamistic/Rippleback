@@ -205,6 +205,35 @@ def read_back(
     return got
 
 
+def _mode(world: World) -> str:
+    """`docker` for a receipt built on the real stack's world, `sim` for the simulation's."""
+    return "docker" if type(world).__name__ == "RealWorld" else "sim"
+
+
+def _onset(events: Sequence[Event], incident: Incident) -> Event:
+    """The fault's first write: the first write of the task that holds the first root event (or
+    that event itself), never the first event of the ledger. An onset the incident names stands
+    when it lies inside the view and not before the first root event."""
+    first = _anchor(events, incident.roots)
+    if first is None:
+        return events[0]
+    if incident.onset_seq > first:
+        named = next((e for e in events if int(e["seq"]) == incident.onset_seq), None)
+        if named is not None:
+            return named
+    start = next(e for e in events if int(e["seq"]) == first)
+    task = start["task_id"]
+    write = next(
+        (
+            e
+            for e in events
+            if int(e["seq"]) >= first and e["kind"] == "write" and task and e["task_id"] == task
+        ),
+        None,
+    )
+    return write or start
+
+
 def _instant(text: object) -> datetime | None:
     try:
         moment = datetime.fromisoformat(str(text).replace("Z", "+00:00"))
@@ -408,7 +437,7 @@ async def build_bundle(
     ]
     all_events = events
     rounds = max((int(e["payload"]["round"]) for e in extend.values()), default=0)
-    onset = next((e for e in all_events if e["seq"] == incident.onset_seq), all_events[0])
+    onset = _onset(all_events, incident)
     identified = alert or install
     repaired = [e for e in facts.steps if e["seq"] < verify["seq"]][-1:] or [verify]
     channels = [*CHANNELS, *_implicit_channels(all_events)]
@@ -418,7 +447,7 @@ async def build_bundle(
         "generated_at": verify["ts"],
         "gateway_id": world.core.gateway_id,
         "run_id": incident.run_id,
-        "mode": "sim",
+        "mode": _mode(world),
         "log_range": {"from_seq": int(all_events[0]["seq"]), "to_seq": head.seq},
         "repair_epoch": epoch,
         "chain": {
@@ -481,7 +510,7 @@ async def build_bundle(
         "incident_id": incident.incident_id,
         "run_id": incident.run_id,
         "gateway_id": world.core.gateway_id,
-        "mode": "sim",
+        "mode": _mode(world),
         "created_at": verify["ts"],
         "log_range": receipt["log_range"],
         "contracts": CONTRACTS,

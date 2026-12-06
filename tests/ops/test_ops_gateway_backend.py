@@ -457,7 +457,7 @@ def test_incident_tools_follow_the_control_api() -> None:
         assert roots.value.code is ErrorCode.UNSUPPORTED and "incident_id" in roots.value.message
         health = await backend.get_system_health()
         assert health["incidents_open"] == 1 and health["backend"] == "gateway"
-        assert health["ledger"]["witness"] == "unreachable"
+        assert health["ledger"]["witness"].startswith("not deployed on this host")
         assert backend.llm_spend_used_minor() is None, "W03's health reports no model spend yet"
 
     run(_backend(control_api()), check)

@@ -51,6 +51,10 @@ from .repair_tools import RepairTools
 logger = logging.getLogger("rippleback.ops.gateway")
 
 CONTROL: Final = "/control/v1"
+WITNESS_ABSENT: Final = (
+    "not deployed on this host (see docs/WITNESS.md); a receipt's checkpoint is signed by this "
+    "gateway's repair service, not by an independent witness"
+)
 PROBE_ID: Final = "ops-probe-0"
 AGENT_HINT: Final = "Call list_agents for the current agent ids."
 EVENT_KINDS: Final[dict[str, str]] = {
@@ -378,7 +382,11 @@ class GatewayBackend(RepairTools, OpsBackend):
             "ledger": {
                 "head_seq": ledger.get("head_seq"),
                 "head_hash": ledger.get("head_hash"),
-                "witness": witness if witness in ("ok", "stale") else "unreachable",
+                "witness": witness
+                if witness in ("ok", "stale")
+                else WITNESS_ABSENT
+                if witness in (None, "not_configured")
+                else "unreachable",
             },
             "agents": health.get("agents", {}),
             "incidents_open": incidents_open,
@@ -917,6 +925,7 @@ class GatewayBackend(RepairTools, OpsBackend):
                     ):
                         await anyio.sleep(TASK_POLL_S)
             incident = await self._incident_since(before)
+            outcomes = await self._outcomes(refs.refs)
             result: JsonObject = {
                 "family": planned.family,
                 "injected_refs": refs.refs,
@@ -924,9 +933,38 @@ class GatewayBackend(RepairTools, OpsBackend):
                 "incident_id": incident,
                 "note": planned.note,
             }
+            if outcomes:
+                applied = all(o == "done" for o in outcomes.values())
+                result["task_outcomes"] = outcomes
+                result["applied"] = applied
+                if not applied:
+                    result["note"] = (
+                        "The fault did NOT fully apply: "
+                        + ", ".join(f"{t} ended {o}" for t, o in outcomes.items() if o != "done")
+                        + ". Nothing was hidden; call get_task_result on those ids, or inject "
+                        "it again after reset_demo_data."
+                    )
             return result
 
         return work
+
+    async def _outcomes(self, refs: list[str]) -> dict[str, str]:
+        """The outcome each injected task ended with ("running" when it has not ended)."""
+        found: dict[str, str] = {}
+        for ref in refs:
+            if not ref.startswith("task:"):
+                continue
+            try:
+                view = await self.get_task_result(ref.removeprefix("task:"))
+            except OpsError:
+                found[ref] = "unknown"
+                continue
+            outputs = view.get("outputs")
+            outcome = outputs.get("outcome") if isinstance(outputs, dict) else None
+            if view.get("status") in ("queued", "running"):
+                outcome = "running"
+            found[ref] = str(outcome or view.get("status"))
+        return found
 
     async def _alert_head(self) -> int:
         _, body = await self._control_call("GET", "/alerts", params={"limit": 1})

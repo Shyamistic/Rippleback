@@ -26,7 +26,7 @@ from .catalog import Step, plan_key, result_key
 from .context import NetworkContext, as_network
 from .llm import ModelOutputError, ModelUnavailable
 from .modes import Mode
-from .planner import Planned, plan_with_model, plan_with_rules
+from .planner import RULES_MARK, Planned, plan_with_model, plan_with_rules
 from .runtime.client import GatewayToolError
 from .runtime.task import TaskContext
 
@@ -74,6 +74,10 @@ class OrchestratorAgent:
         return result
 
     async def _plan(self, ctx: NetworkContext, prompt: str) -> Planned | dict[str, Any]:
+        if prompt.startswith(RULES_MARK):
+            # A prompt the fault injector wrote is planned by the rules in every mode: a judge's
+            # fault must apply the same way each time, whatever the model would make of it.
+            return plan_with_rules(prompt.removeprefix(RULES_MARK))
         if ctx.mode is Mode.SCRIPTED:
             return plan_with_rules(prompt)
         if ctx.model is None:

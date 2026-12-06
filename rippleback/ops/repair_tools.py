@@ -210,6 +210,13 @@ class RepairTools:
         raw = job.get("result")
         result = dict(raw) if isinstance(raw, dict) else {}
         result["mode"] = mode
+        if result.get("nothing_to_roll_back"):
+            result["status"] = "nothing_to_roll_back"
+            result["note"] = (
+                f"{result.get('agent_id')} has done no work since the last reset, so there was "
+                "nothing to roll back. No incident was opened and nothing was changed."
+            )
+            return result
         if mode == "damage_set":
             waiting = [i for i in result.get("open_items", []) if i.get("approval") == "pending"]
             result["status"] = AWAITING_APPROVAL if waiting else "repaired"

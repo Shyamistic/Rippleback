@@ -33,6 +33,10 @@ _NAME: Final = re.compile(
 )
 
 
+RULES_MARK: Final = "[plan: rules] "
+"""A prompt that starts with this is planned by the rules in every mode (fault injection)."""
+
+
 @dataclass(frozen=True, slots=True)
 class Planned:
     kind: Literal["plan", "cannot_do"]
