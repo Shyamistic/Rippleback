@@ -180,6 +180,32 @@ Record the current image, logs and snapshot before changing it. Restore the prev
 archive through the approved workstation handover, then restart `rippleback.service` and
 re-run health, Inspector and certificate checks. Do not use AWS credentials on the VM.
 
+## 4b. Crash resistance and the one-command fallback (R12)
+
+Every service in `deploy/compose.yaml` plus `deploy/prod/compose.yaml` has `restart: unless-stopped`
+(the one-shot `seed` excepted), a healthcheck and a `mem_limit`. The limits add up to about 5.6 GB, so the
+stack fits an 8 GB VM with 2 GB left for the OS and Docker (`tests/deploy/test_prod_hardening.py`).
+A restart policy only covers a container that exits, so the `watchdog` service restarts any container
+Docker reports `unhealthy`, at most once a minute each, and logs one line per restart
+(`docker logs rb-prod-watchdog`). It has the Docker socket and no network. Agent containers are checked
+for their own health (the worker code loads), not the gateway's, so a gateway restart does not restart them.
+
+### Fallback to the simulation, and back
+
+If the real stack misbehaves while a judge is connected, flip only the ops server to the simulation. The
+real stack keeps running, nothing is lost, and `/health` then says `backend: simulation` (the tools stay
+up, and nobody can take the stand-in for the real stack):
+
+```powershell
+.\deploy\prod\fallback-to-simulation.ps1 -KeyPath C:\keys\lightsail.pem -HealthUrl https://<host>/health
+.\deploy\prod\fallback-to-simulation.ps1 -KeyPath C:\keys\lightsail.pem -To gateway -HealthUrl https://<host>/health
+```
+
+It edits `RB_OPS_BACKEND` in `/opt/rippleback/deploy/.env` (the first run saves `.env.before-fallback`),
+recreates only the `ops` container, waits for it to be healthy and prints the backend the public URL reports.
+`-DryRun` prints the remote script and sends nothing; it needs no key and no AWS credential. It was run only
+as a dry run in development, never against the VM.
+
 ## 5. Snapshot and restore
 Snapshot taken after the first good deploy: `rippleback-primary-snapshot-202611291219`
 (2026-11-29 12:19 UTC). To take another:
