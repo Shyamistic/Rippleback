@@ -88,6 +88,37 @@ services:
     networks:
       - agent_net
 
+  consumer:
+    # Takes the sealed prompts judges submit (submit_task, inject_fault) and serves the repair's
+    # redo tasks (rippleback/repair/containers.py). Nothing else does, so without it a prompt stays
+    # queued and a repair ends with its redo not served. See deploy/consumer.Dockerfile for what it
+    # may do: it mounts the Docker socket, so it is not an agent and no agent can reach it.
+    build:
+      context: ..
+      dockerfile: deploy/consumer.Dockerfile
+    image: ${RB_CONSUMER_IMAGE:-rb-consumer:local}
+    container_name: ${RB_CONTAINER_PREFIX:-rb-prod}-consumer
+    user: "0"
+    networks:
+      - agent_net
+    depends_on:
+      gateway:
+        condition: service_healthy
+    environment:
+      RB_AGENT_MODE: ${RB_AGENT_MODE:-scripted}
+      RB_LLMPROXY_URL: ${RB_LLMPROXY_URL:-}
+    command:
+      - python
+      - -m
+      - harness.stack.intake
+      - --prefix
+      - ${RB_CONTAINER_PREFIX:-rb-prod}
+      - --gateway-url
+      - http://gateway:8080
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    mem_limit: 300m
+    restart: unless-stopped
   ops:
     # W29's real stateless ops server is built from the repository. The endpoint
     # stays private on ops_net; Caddy is the only public ingress.
