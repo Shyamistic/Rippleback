@@ -86,8 +86,7 @@ not a measurement on a live system; the 16 fault rows are three fault shapes ass
 
 | Number | Value | Source | Ran on |
 |---|---|---|---|
-| Theorem 1 soundness, exhaustive at S3 and S4 | 0 violations under revision 2.2 | reports/V03.md, paper/e4x/SUMMARY.md | exhaustive enumeration, not the stack |
-| S5 strict re-run | PENDING (R11 item 9) | | |
+| Theorem 1 soundness, exhaustive, strict, closure revision 2.2 | S3: 95,219 logs, S4: 2,129,336 logs, S5: 3,585,078 logs (19,647,938 log-root pairs, 2,042,699,381 black-box behaviours at S5). 0 soundness violations, 0 minimality violations, 0 malformed logs, 0 disagreements between the engine, rb-verify and the reference closure, at all three bounds | paper/e4x/SUMMARY.md, paper/results/e4x.json (R11 re-run, 6 Dec 2026, `checker.py --full --strict --write --workers 12`, S5 58.8 min wall, 11.5 CPU hours) | exhaustive enumeration of bounded logs on one Windows laptop (AMD Ryzen 7 7735HS), not the stack. The bounds do not nest; a result inside the bound, not a proof for all logs |
 | Linux CI reproduction | 1,121 passed, 2 skipped, 0 failed; ruff, mypy --strict, verifier 37 passed | reports/R2b.md | python:3.13 and postgres:16 containers |
 | Full check on R11's Phase 1 tree | 1,106 passed, 56 skipped; verifier 48 passed; ruff, mypy --strict | R11 `make check`, 6 Dec | Windows, in process |
 

@@ -1,13 +1,13 @@
 {
   "experiment": "E4-X",
-  "revision": "2",
-  "work_item": "X12b",
-  "generated_utc": "2026-11-29T13:25:27Z",
-  "commit_of_checker": "cc65801c5f885058ebf819ae5ef9a8f5b0b5047f",
+  "revision": "2.2",
+  "work_item": "V03",
+  "generated_utc": "2026-12-06T16:36:55Z",
+  "commit_of_checker": "8fea73ddf7ab79ae7f31af58d4d77e6dffe9584e",
   "machine": {
     "cpu": "AMD Ryzen 7 7735HS with Radeon Graphics",
     "logical_cpus": 16,
-    "os": "Windows-11-10.0.26200-SP0",
+    "os": "Windows-11-10.0.26300-SP0",
     "python": "3.13.9"
   },
   "largest_bound": "S5",
@@ -15,12 +15,12 @@
     "logs": 3585078,
     "log_root_pairs": 19647938,
     "behaviours_checked": 2042699381,
-    "closure_members_checked": 43424355,
+    "closure_members_checked": 43188096,
     "soundness_violation_pairs": 0,
-    "minimality_violation_pairs": 102284,
+    "minimality_violation_pairs": 0,
     "engine_verify_disagreements": 0,
-    "wall_seconds": 3553.8,
-    "cpu_seconds": 45121.2
+    "wall_seconds": 3530.5,
+    "cpu_seconds": 41386.9
   },
   "bounds": [
     {
@@ -88,79 +88,16 @@
       },
       "behaviours_checked": 177148945,
       "real_runs_consistent_with_logs": 22121607,
-      "closure_members_checked": 853827,
+      "closure_members_checked": 850321,
       "members_with_a_witness_in_the_commission_class": 850321,
-      "members_witnessed_only_by_a_footprint_change": 1404,
+      "members_witnessed_only_by_a_footprint_change": 0,
       "members_whose_witness_needs_a_missing_output": 56284,
       "behaviours_with_footprint_change_outside_class": 12838240,
       "soundness_violation_pairs": 0,
-      "minimality_violation_pairs": 2008,
-      "minimality_violation_members": 2102,
-      "minimality_violations_explained_by_f1": 2008,
-      "candidate_refinement": {
-        "pairs": 458660,
-        "exact_pairs": 458660,
-        "unsound_pairs": 0,
-        "unwitnessed_pairs": 0,
-        "pairs_where_it_differs_from_revision_2": 3318,
-        "smallest_inexact": null
-      },
+      "minimality_violation_pairs": 0,
+      "minimality_violation_members": 0,
       "smallest_soundness_violation": null,
-      "smallest_minimality_violation": {
-        "root": "version:v1",
-        "events": [
-          {
-            "seq": 1,
-            "ts": "2026-01-01T00:00:01Z",
-            "agent_id": "A0",
-            "task_id": "T0",
-            "kind": "write",
-            "epoch": 0,
-            "payload": {
-              "version": "version:v2",
-              "record_key": "K0",
-              "table": "B0",
-              "op": "delete",
-              "base_version": "version:v1",
-              "value_hash": "1111111111111111111111111111111111111111111111111111111111111111"
-            }
-          },
-          {
-            "seq": 2,
-            "ts": "2026-01-01T00:00:02Z",
-            "agent_id": "A1",
-            "task_id": "T1",
-            "kind": "predicate_read",
-            "epoch": 0,
-            "payload": {
-              "predicate_id": "p2",
-              "table": "B0",
-              "predicate": {
-                "expr": "i0 = ? and i1 = ?",
-                "fields": [
-                  "i0",
-                  "i1"
-                ]
-              },
-              "mutable_fields": [],
-              "result_versions": []
-            }
-          }
-        ],
-        "versions": [
-          {
-            "version_id": "version:v1",
-            "record_key": "K0",
-            "table": "B0",
-            "op": "create",
-            "writer_event_seq": null
-          }
-        ],
-        "missing_from_closure": [],
-        "extra_in_closure": [
-          "task:T1"
-        ]
-      },
+      "smallest_minimality_violation": null,
       "well_formed_logs_checked": 95219,
       "malformed_logs": 0,
       "engine_verify_agreeing_pairs": 458660,
@@ -168,295 +105,9 @@
       "reference_closure_disagreements": 0,
       "disagreement_examples": [],
       "revision_1_ablations": {
-        "no_r4_membership": {
-          "unsound_log_root_pairs": 9201,
-          "over_tainted_log_root_pairs": 1674,
-          "smallest_unsound": {
-            "root": "version:v1",
-            "events": [
-              {
-                "seq": 1,
-                "ts": "2026-01-01T00:00:01Z",
-                "agent_id": "A0",
-                "task_id": "T0",
-                "kind": "write",
-                "epoch": 0,
-                "payload": {
-                  "version": "version:v1",
-                  "record_key": "K0",
-                  "table": "B0",
-                  "op": "create",
-                  "base_version": null,
-                  "value_hash": "1111111111111111111111111111111111111111111111111111111111111111"
-                }
-              },
-              {
-                "seq": 2,
-                "ts": "2026-01-01T00:00:02Z",
-                "agent_id": "A0",
-                "task_id": "T0",
-                "kind": "predicate_read",
-                "epoch": 0,
-                "payload": {
-                  "predicate_id": "p2",
-                  "table": "B0",
-                  "predicate": {
-                    "expr": "i0 = ? and i1 = ?",
-                    "fields": [
-                      "i0",
-                      "i1"
-                    ]
-                  },
-                  "mutable_fields": [],
-                  "result_versions": []
-                }
-              }
-            ],
-            "versions": [],
-            "missing_from_closure": [
-              "task:T0"
-            ],
-            "extra_in_closure": []
-          },
-          "smallest_over_tainted": {
-            "root": "version:v1",
-            "events": [
-              {
-                "seq": 1,
-                "ts": "2026-01-01T00:00:01Z",
-                "agent_id": "A0",
-                "task_id": "T0",
-                "kind": "write",
-                "epoch": 0,
-                "payload": {
-                  "version": "version:v2",
-                  "record_key": "K0",
-                  "table": "B0",
-                  "op": "delete",
-                  "base_version": "version:v1",
-                  "value_hash": "1111111111111111111111111111111111111111111111111111111111111111"
-                }
-              },
-              {
-                "seq": 2,
-                "ts": "2026-01-01T00:00:02Z",
-                "agent_id": "A0",
-                "task_id": "T0",
-                "kind": "predicate_read",
-                "epoch": 0,
-                "payload": {
-                  "predicate_id": "p2",
-                  "table": "B0",
-                  "predicate": {
-                    "expr": "i0 = ? and m0 = ?",
-                    "fields": [
-                      "i0",
-                      "m0"
-                    ]
-                  },
-                  "mutable_fields": [
-                    "m0"
-                  ],
-                  "result_versions": []
-                }
-              }
-            ],
-            "versions": [
-              {
-                "version_id": "version:v1",
-                "record_key": "K0",
-                "table": "B0",
-                "op": "create",
-                "writer_event_seq": null
-              }
-            ],
-            "missing_from_closure": [],
-            "extra_in_closure": [
-              "task:T0"
-            ]
-          }
-        },
-        "no_base_edge": {
-          "unsound_log_root_pairs": 48792,
-          "over_tainted_log_root_pairs": 3276,
-          "smallest_unsound": {
-            "root": "version:v1",
-            "events": [
-              {
-                "seq": 1,
-                "ts": "2026-01-01T00:00:01Z",
-                "agent_id": "A0",
-                "task_id": "T0",
-                "kind": "write",
-                "epoch": 0,
-                "payload": {
-                  "version": "version:v2",
-                  "record_key": "K0",
-                  "table": "B0",
-                  "op": "delete",
-                  "base_version": "version:v1",
-                  "value_hash": "1111111111111111111111111111111111111111111111111111111111111111"
-                }
-              }
-            ],
-            "versions": [
-              {
-                "version_id": "version:v1",
-                "record_key": "K0",
-                "table": "B0",
-                "op": "create",
-                "writer_event_seq": null
-              }
-            ],
-            "missing_from_closure": [
-              "version:v2"
-            ],
-            "extra_in_closure": []
-          },
-          "smallest_over_tainted": {
-            "root": "version:v1",
-            "events": [
-              {
-                "seq": 1,
-                "ts": "2026-01-01T00:00:01Z",
-                "agent_id": "A0",
-                "task_id": "T0",
-                "kind": "write",
-                "epoch": 0,
-                "payload": {
-                  "version": "version:v2",
-                  "record_key": "K0",
-                  "table": "B0",
-                  "op": "delete",
-                  "base_version": "version:v1",
-                  "value_hash": "1111111111111111111111111111111111111111111111111111111111111111"
-                }
-              },
-              {
-                "seq": 2,
-                "ts": "2026-01-01T00:00:02Z",
-                "agent_id": "A0",
-                "task_id": "T0",
-                "kind": "predicate_read",
-                "epoch": 0,
-                "payload": {
-                  "predicate_id": "p2",
-                  "table": "B0",
-                  "predicate": {
-                    "expr": "i0 = ? and i1 = ?",
-                    "fields": [
-                      "i0",
-                      "i1"
-                    ]
-                  },
-                  "mutable_fields": [],
-                  "result_versions": []
-                }
-              }
-            ],
-            "versions": [
-              {
-                "version_id": "version:v1",
-                "record_key": "K0",
-                "table": "B0",
-                "op": "create",
-                "writer_event_seq": null
-              }
-            ],
-            "missing_from_closure": [],
-            "extra_in_closure": [
-              "task:T0"
-            ]
-          }
-        },
-        "no_task_roots": {
-          "unsound_log_root_pairs": 101373,
-          "over_tainted_log_root_pairs": 3270,
-          "smallest_unsound": {
-            "root": "task:T0",
-            "events": [
-              {
-                "seq": 1,
-                "ts": "2026-01-01T00:00:01Z",
-                "agent_id": "A0",
-                "task_id": "T0",
-                "kind": "effect_submit",
-                "epoch": 0,
-                "payload": {
-                  "effect": "effect:e1",
-                  "kind": "bank.payout",
-                  "class": "irreversible",
-                  "idempotency_key": "k1",
-                  "args_hash": "0000000000000000000000000000000000000000000000000000000000000000",
-                  "hold_until": null
-                }
-              }
-            ],
-            "versions": [],
-            "missing_from_closure": [
-              "effect:e1"
-            ],
-            "extra_in_closure": []
-          },
-          "smallest_over_tainted": {
-            "root": "version:v1",
-            "events": [
-              {
-                "seq": 1,
-                "ts": "2026-01-01T00:00:01Z",
-                "agent_id": "A0",
-                "task_id": "T0",
-                "kind": "write",
-                "epoch": 0,
-                "payload": {
-                  "version": "version:v2",
-                  "record_key": "K0",
-                  "table": "B0",
-                  "op": "delete",
-                  "base_version": "version:v1",
-                  "value_hash": "1111111111111111111111111111111111111111111111111111111111111111"
-                }
-              },
-              {
-                "seq": 2,
-                "ts": "2026-01-01T00:00:02Z",
-                "agent_id": "A0",
-                "task_id": "T0",
-                "kind": "predicate_read",
-                "epoch": 0,
-                "payload": {
-                  "predicate_id": "p2",
-                  "table": "B0",
-                  "predicate": {
-                    "expr": "i0 = ? and i1 = ?",
-                    "fields": [
-                      "i0",
-                      "i1"
-                    ]
-                  },
-                  "mutable_fields": [],
-                  "result_versions": []
-                }
-              }
-            ],
-            "versions": [
-              {
-                "version_id": "version:v1",
-                "record_key": "K0",
-                "table": "B0",
-                "op": "create",
-                "writer_event_seq": null
-              }
-            ],
-            "missing_from_closure": [],
-            "extra_in_closure": [
-              "task:T0"
-            ]
-          }
-        },
-        "from_message_fault_only": {
+        "revision_2": {
           "unsound_log_root_pairs": 0,
-          "over_tainted_log_root_pairs": 3358,
+          "over_tainted_log_root_pairs": 3318,
           "smallest_unsound": null,
           "smallest_over_tainted": {
             "root": "version:v1",
@@ -514,9 +165,189 @@
             ]
           }
         },
+        "no_r4_membership": {
+          "unsound_log_root_pairs": 9201,
+          "over_tainted_log_root_pairs": 0,
+          "smallest_unsound": {
+            "root": "version:v1",
+            "events": [
+              {
+                "seq": 1,
+                "ts": "2026-01-01T00:00:01Z",
+                "agent_id": "A0",
+                "task_id": "T0",
+                "kind": "write",
+                "epoch": 0,
+                "payload": {
+                  "version": "version:v1",
+                  "record_key": "K0",
+                  "table": "B0",
+                  "op": "create",
+                  "base_version": null,
+                  "value_hash": "1111111111111111111111111111111111111111111111111111111111111111"
+                }
+              },
+              {
+                "seq": 2,
+                "ts": "2026-01-01T00:00:02Z",
+                "agent_id": "A0",
+                "task_id": "T0",
+                "kind": "predicate_read",
+                "epoch": 0,
+                "payload": {
+                  "predicate_id": "p2",
+                  "table": "B0",
+                  "predicate": {
+                    "expr": "i0 = ? and i1 = ?",
+                    "fields": [
+                      "i0",
+                      "i1"
+                    ]
+                  },
+                  "mutable_fields": [],
+                  "result_versions": []
+                }
+              }
+            ],
+            "versions": [],
+            "missing_from_closure": [
+              "task:T0"
+            ],
+            "extra_in_closure": []
+          },
+          "smallest_over_tainted": null
+        },
+        "no_base_edge": {
+          "unsound_log_root_pairs": 48792,
+          "over_tainted_log_root_pairs": 0,
+          "smallest_unsound": {
+            "root": "version:v1",
+            "events": [
+              {
+                "seq": 1,
+                "ts": "2026-01-01T00:00:01Z",
+                "agent_id": "A0",
+                "task_id": "T0",
+                "kind": "write",
+                "epoch": 0,
+                "payload": {
+                  "version": "version:v2",
+                  "record_key": "K0",
+                  "table": "B0",
+                  "op": "delete",
+                  "base_version": "version:v1",
+                  "value_hash": "1111111111111111111111111111111111111111111111111111111111111111"
+                }
+              }
+            ],
+            "versions": [
+              {
+                "version_id": "version:v1",
+                "record_key": "K0",
+                "table": "B0",
+                "op": "create",
+                "writer_event_seq": null
+              }
+            ],
+            "missing_from_closure": [
+              "version:v2"
+            ],
+            "extra_in_closure": []
+          },
+          "smallest_over_tainted": null
+        },
+        "no_task_roots": {
+          "unsound_log_root_pairs": 101373,
+          "over_tainted_log_root_pairs": 0,
+          "smallest_unsound": {
+            "root": "task:T0",
+            "events": [
+              {
+                "seq": 1,
+                "ts": "2026-01-01T00:00:01Z",
+                "agent_id": "A0",
+                "task_id": "T0",
+                "kind": "effect_submit",
+                "epoch": 0,
+                "payload": {
+                  "effect": "effect:e1",
+                  "kind": "bank.payout",
+                  "class": "irreversible",
+                  "idempotency_key": "k1",
+                  "args_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "hold_until": null
+                }
+              }
+            ],
+            "versions": [],
+            "missing_from_closure": [
+              "effect:e1"
+            ],
+            "extra_in_closure": []
+          },
+          "smallest_over_tainted": null
+        },
+        "from_message_fault_only": {
+          "unsound_log_root_pairs": 0,
+          "over_tainted_log_root_pairs": 40,
+          "smallest_unsound": null,
+          "smallest_over_tainted": {
+            "root": "message:m1",
+            "events": [
+              {
+                "seq": 1,
+                "ts": "2026-01-01T00:00:01Z",
+                "agent_id": "A0",
+                "task_id": "T0",
+                "kind": "msg_send",
+                "epoch": 0,
+                "payload": {
+                  "message": "message:m1",
+                  "to_agent": "Aq",
+                  "payload_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "protocol": "a2a"
+                }
+              },
+              {
+                "seq": 2,
+                "ts": "2026-01-01T00:00:02Z",
+                "agent_id": "A0",
+                "task_id": "T0",
+                "kind": "spawn",
+                "epoch": 0,
+                "payload": {
+                  "child_task": "task:T1",
+                  "from_message": "message:m1",
+                  "role": "worker"
+                }
+              },
+              {
+                "seq": 3,
+                "ts": "2026-01-01T00:00:03Z",
+                "agent_id": "A1",
+                "task_id": "T1",
+                "kind": "effect_submit",
+                "epoch": 0,
+                "payload": {
+                  "effect": "effect:e1",
+                  "kind": "bank.payout",
+                  "class": "irreversible",
+                  "idempotency_key": "k1",
+                  "args_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "hold_until": null
+                }
+              }
+            ],
+            "versions": [],
+            "missing_from_closure": [],
+            "extra_in_closure": [
+              "effect:e1"
+            ]
+          }
+        },
         "revision_1": {
           "unsound_log_root_pairs": 153620,
-          "over_tainted_log_root_pairs": 1678,
+          "over_tainted_log_root_pairs": 28,
           "smallest_unsound": {
             "root": "task:T0",
             "events": [
@@ -544,22 +375,20 @@
             "extra_in_closure": []
           },
           "smallest_over_tainted": {
-            "root": "version:v1",
+            "root": "message:m1",
             "events": [
               {
                 "seq": 1,
                 "ts": "2026-01-01T00:00:01Z",
                 "agent_id": "A0",
                 "task_id": "T0",
-                "kind": "write",
+                "kind": "msg_send",
                 "epoch": 0,
                 "payload": {
-                  "version": "version:v2",
-                  "record_key": "K0",
-                  "table": "B0",
-                  "op": "delete",
-                  "base_version": "version:v1",
-                  "value_hash": "1111111111111111111111111111111111111111111111111111111111111111"
+                  "message": "message:m1",
+                  "to_agent": "Aq",
+                  "payload_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "protocol": "a2a"
                 }
               },
               {
@@ -567,37 +396,35 @@
                 "ts": "2026-01-01T00:00:02Z",
                 "agent_id": "A0",
                 "task_id": "T0",
-                "kind": "predicate_read",
+                "kind": "spawn",
                 "epoch": 0,
                 "payload": {
-                  "predicate_id": "p2",
-                  "table": "B0",
-                  "predicate": {
-                    "expr": "i0 = ? and m0 = ?",
-                    "fields": [
-                      "i0",
-                      "m0"
-                    ]
-                  },
-                  "mutable_fields": [
-                    "m0"
-                  ],
-                  "result_versions": []
+                  "child_task": "task:T1",
+                  "from_message": "message:m1",
+                  "role": "worker"
+                }
+              },
+              {
+                "seq": 3,
+                "ts": "2026-01-01T00:00:03Z",
+                "agent_id": "A1",
+                "task_id": "T1",
+                "kind": "effect_submit",
+                "epoch": 0,
+                "payload": {
+                  "effect": "effect:e1",
+                  "kind": "bank.payout",
+                  "class": "irreversible",
+                  "idempotency_key": "k1",
+                  "args_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "hold_until": null
                 }
               }
             ],
-            "versions": [
-              {
-                "version_id": "version:v1",
-                "record_key": "K0",
-                "table": "B0",
-                "op": "create",
-                "writer_event_seq": null
-              }
-            ],
+            "versions": [],
             "missing_from_closure": [],
             "extra_in_closure": [
-              "task:T0"
+              "effect:e1"
             ]
           }
         }
@@ -661,8 +488,8 @@
       },
       "task_root_does_not_run": {
         "task_root_pairs": 199193,
-        "pairs_with_unwitnessed_members": 1547,
-        "members_unwitnessed": 1627,
+        "pairs_with_unwitnessed_members": 1511,
+        "members_unwitnessed": 1591,
         "smallest": {
           "root": "task:T0",
           "events": [
@@ -711,14 +538,14 @@
           ]
         }
       },
-      "a10_necessity_pairs": 38279,
+      "a10_necessity_pairs": 39433,
       "units": 1453,
-      "cpu_seconds": 2796.2,
-      "wall_seconds": 457.3,
+      "cpu_seconds": 3881.2,
+      "wall_seconds": 664.6,
       "sessions": [
         {
-          "seconds": 457.3,
-          "workers": 14,
+          "seconds": 664.6,
+          "workers": 12,
           "units": 1453
         }
       ],
@@ -811,78 +638,16 @@
       },
       "behaviours_checked": 653047115,
       "real_runs_consistent_with_logs": 163169937,
-      "closure_members_checked": 24970235,
+      "closure_members_checked": 24844016,
       "members_with_a_witness_in_the_commission_class": 24844016,
-      "members_witnessed_only_by_a_footprint_change": 47832,
+      "members_witnessed_only_by_a_footprint_change": 0,
       "members_whose_witness_needs_a_missing_output": 1494351,
       "behaviours_with_footprint_change_outside_class": 66475386,
       "soundness_violation_pairs": 0,
-      "minimality_violation_pairs": 72162,
-      "minimality_violation_members": 78387,
-      "minimality_violations_explained_by_f1": 72162,
-      "candidate_refinement": {
-        "pairs": 12418855,
-        "exact_pairs": 12418855,
-        "unsound_pairs": 0,
-        "unwitnessed_pairs": 0,
-        "pairs_where_it_differs_from_revision_2": 115429,
-        "smallest_inexact": null
-      },
+      "minimality_violation_pairs": 0,
+      "minimality_violation_members": 0,
       "smallest_soundness_violation": null,
-      "smallest_minimality_violation": {
-        "root": "version:v1",
-        "events": [
-          {
-            "seq": 1,
-            "ts": "2026-01-01T00:00:01Z",
-            "agent_id": "A0",
-            "task_id": "T0",
-            "kind": "write",
-            "epoch": 0,
-            "payload": {
-              "version": "version:v2",
-              "record_key": "K0",
-              "table": "B0",
-              "op": "delete",
-              "base_version": "version:v1",
-              "value_hash": "1111111111111111111111111111111111111111111111111111111111111111"
-            }
-          },
-          {
-            "seq": 2,
-            "ts": "2026-01-01T00:00:02Z",
-            "agent_id": "A1",
-            "task_id": "T1",
-            "kind": "predicate_read",
-            "epoch": 0,
-            "payload": {
-              "predicate_id": "p2",
-              "table": "B0",
-              "predicate": {
-                "expr": "i0 = ?",
-                "fields": [
-                  "i0"
-                ]
-              },
-              "mutable_fields": [],
-              "result_versions": []
-            }
-          }
-        ],
-        "versions": [
-          {
-            "version_id": "version:v1",
-            "record_key": "K0",
-            "table": "B0",
-            "op": "create",
-            "writer_event_seq": null
-          }
-        ],
-        "missing_from_closure": [],
-        "extra_in_closure": [
-          "task:T1"
-        ]
-      },
+      "smallest_minimality_violation": null,
       "well_formed_logs_checked": 2129336,
       "malformed_logs": 0,
       "engine_verify_agreeing_pairs": 12418855,
@@ -890,291 +655,9 @@
       "reference_closure_disagreements": 0,
       "disagreement_examples": [],
       "revision_1_ablations": {
-        "no_r4_membership": {
-          "unsound_log_root_pairs": 359214,
-          "over_tainted_log_root_pairs": 40038,
-          "smallest_unsound": {
-            "root": "version:v1",
-            "events": [
-              {
-                "seq": 1,
-                "ts": "2026-01-01T00:00:01Z",
-                "agent_id": "A0",
-                "task_id": "T0",
-                "kind": "write",
-                "epoch": 0,
-                "payload": {
-                  "version": "version:v1",
-                  "record_key": "K0",
-                  "table": "B0",
-                  "op": "create",
-                  "base_version": null,
-                  "value_hash": "1111111111111111111111111111111111111111111111111111111111111111"
-                }
-              },
-              {
-                "seq": 2,
-                "ts": "2026-01-01T00:00:02Z",
-                "agent_id": "A0",
-                "task_id": "T0",
-                "kind": "predicate_read",
-                "epoch": 0,
-                "payload": {
-                  "predicate_id": "p2",
-                  "table": "B0",
-                  "predicate": {
-                    "expr": "i0 = ?",
-                    "fields": [
-                      "i0"
-                    ]
-                  },
-                  "mutable_fields": [],
-                  "result_versions": []
-                }
-              }
-            ],
-            "versions": [],
-            "missing_from_closure": [
-              "task:T0"
-            ],
-            "extra_in_closure": []
-          },
-          "smallest_over_tainted": {
-            "root": "version:v1",
-            "events": [
-              {
-                "seq": 1,
-                "ts": "2026-01-01T00:00:01Z",
-                "agent_id": "A0",
-                "task_id": "T0",
-                "kind": "write",
-                "epoch": 0,
-                "payload": {
-                  "version": "version:v2",
-                  "record_key": "K0",
-                  "table": "B0",
-                  "op": "delete",
-                  "base_version": "version:v1",
-                  "value_hash": "1111111111111111111111111111111111111111111111111111111111111111"
-                }
-              },
-              {
-                "seq": 2,
-                "ts": "2026-01-01T00:00:02Z",
-                "agent_id": "A0",
-                "task_id": "T0",
-                "kind": "predicate_read",
-                "epoch": 0,
-                "payload": {
-                  "predicate_id": "p2",
-                  "table": "B0",
-                  "predicate": {
-                    "expr": "m0 = ?",
-                    "fields": [
-                      "m0"
-                    ]
-                  },
-                  "mutable_fields": [
-                    "m0"
-                  ],
-                  "result_versions": []
-                }
-              }
-            ],
-            "versions": [
-              {
-                "version_id": "version:v1",
-                "record_key": "K0",
-                "table": "B0",
-                "op": "create",
-                "writer_event_seq": null
-              }
-            ],
-            "missing_from_closure": [],
-            "extra_in_closure": [
-              "task:T0"
-            ]
-          }
-        },
-        "no_base_edge": {
-          "unsound_log_root_pairs": 1312587,
-          "over_tainted_log_root_pairs": 110573,
-          "smallest_unsound": {
-            "root": "version:v1",
-            "events": [
-              {
-                "seq": 1,
-                "ts": "2026-01-01T00:00:01Z",
-                "agent_id": "A0",
-                "task_id": "T0",
-                "kind": "write",
-                "epoch": 0,
-                "payload": {
-                  "version": "version:v2",
-                  "record_key": "K0",
-                  "table": "B0",
-                  "op": "delete",
-                  "base_version": "version:v1",
-                  "value_hash": "1111111111111111111111111111111111111111111111111111111111111111"
-                }
-              }
-            ],
-            "versions": [
-              {
-                "version_id": "version:v1",
-                "record_key": "K0",
-                "table": "B0",
-                "op": "create",
-                "writer_event_seq": null
-              }
-            ],
-            "missing_from_closure": [
-              "version:v2"
-            ],
-            "extra_in_closure": []
-          },
-          "smallest_over_tainted": {
-            "root": "version:v1",
-            "events": [
-              {
-                "seq": 1,
-                "ts": "2026-01-01T00:00:01Z",
-                "agent_id": "A0",
-                "task_id": "T0",
-                "kind": "write",
-                "epoch": 0,
-                "payload": {
-                  "version": "version:v2",
-                  "record_key": "K0",
-                  "table": "B0",
-                  "op": "delete",
-                  "base_version": "version:v1",
-                  "value_hash": "1111111111111111111111111111111111111111111111111111111111111111"
-                }
-              },
-              {
-                "seq": 2,
-                "ts": "2026-01-01T00:00:02Z",
-                "agent_id": "A0",
-                "task_id": "T0",
-                "kind": "predicate_read",
-                "epoch": 0,
-                "payload": {
-                  "predicate_id": "p2",
-                  "table": "B0",
-                  "predicate": {
-                    "expr": "i0 = ?",
-                    "fields": [
-                      "i0"
-                    ]
-                  },
-                  "mutable_fields": [],
-                  "result_versions": []
-                }
-              }
-            ],
-            "versions": [
-              {
-                "version_id": "version:v1",
-                "record_key": "K0",
-                "table": "B0",
-                "op": "create",
-                "writer_event_seq": null
-              }
-            ],
-            "missing_from_closure": [],
-            "extra_in_closure": [
-              "task:T0"
-            ]
-          }
-        },
-        "no_task_roots": {
-          "unsound_log_root_pairs": 2904048,
-          "over_tainted_log_root_pairs": 111445,
-          "smallest_unsound": {
-            "root": "task:T0",
-            "events": [
-              {
-                "seq": 1,
-                "ts": "2026-01-01T00:00:01Z",
-                "agent_id": "A0",
-                "task_id": "T0",
-                "kind": "effect_submit",
-                "epoch": 0,
-                "payload": {
-                  "effect": "effect:e1",
-                  "kind": "bank.payout",
-                  "class": "irreversible",
-                  "idempotency_key": "k1",
-                  "args_hash": "0000000000000000000000000000000000000000000000000000000000000000",
-                  "hold_until": null
-                }
-              }
-            ],
-            "versions": [],
-            "missing_from_closure": [
-              "effect:e1"
-            ],
-            "extra_in_closure": []
-          },
-          "smallest_over_tainted": {
-            "root": "version:v1",
-            "events": [
-              {
-                "seq": 1,
-                "ts": "2026-01-01T00:00:01Z",
-                "agent_id": "A0",
-                "task_id": "T0",
-                "kind": "write",
-                "epoch": 0,
-                "payload": {
-                  "version": "version:v2",
-                  "record_key": "K0",
-                  "table": "B0",
-                  "op": "delete",
-                  "base_version": "version:v1",
-                  "value_hash": "1111111111111111111111111111111111111111111111111111111111111111"
-                }
-              },
-              {
-                "seq": 2,
-                "ts": "2026-01-01T00:00:02Z",
-                "agent_id": "A0",
-                "task_id": "T0",
-                "kind": "predicate_read",
-                "epoch": 0,
-                "payload": {
-                  "predicate_id": "p2",
-                  "table": "B0",
-                  "predicate": {
-                    "expr": "i0 = ?",
-                    "fields": [
-                      "i0"
-                    ]
-                  },
-                  "mutable_fields": [],
-                  "result_versions": []
-                }
-              }
-            ],
-            "versions": [
-              {
-                "version_id": "version:v1",
-                "record_key": "K0",
-                "table": "B0",
-                "op": "create",
-                "writer_event_seq": null
-              }
-            ],
-            "missing_from_closure": [],
-            "extra_in_closure": [
-              "task:T0"
-            ]
-          }
-        },
-        "from_message_fault_only": {
+        "revision_2": {
           "unsound_log_root_pairs": 0,
-          "over_tainted_log_root_pairs": 122909,
+          "over_tainted_log_root_pairs": 115429,
           "smallest_unsound": null,
           "smallest_over_tainted": {
             "root": "version:v1",
@@ -1231,9 +714,188 @@
             ]
           }
         },
+        "no_r4_membership": {
+          "unsound_log_root_pairs": 359214,
+          "over_tainted_log_root_pairs": 0,
+          "smallest_unsound": {
+            "root": "version:v1",
+            "events": [
+              {
+                "seq": 1,
+                "ts": "2026-01-01T00:00:01Z",
+                "agent_id": "A0",
+                "task_id": "T0",
+                "kind": "write",
+                "epoch": 0,
+                "payload": {
+                  "version": "version:v1",
+                  "record_key": "K0",
+                  "table": "B0",
+                  "op": "create",
+                  "base_version": null,
+                  "value_hash": "1111111111111111111111111111111111111111111111111111111111111111"
+                }
+              },
+              {
+                "seq": 2,
+                "ts": "2026-01-01T00:00:02Z",
+                "agent_id": "A0",
+                "task_id": "T0",
+                "kind": "predicate_read",
+                "epoch": 0,
+                "payload": {
+                  "predicate_id": "p2",
+                  "table": "B0",
+                  "predicate": {
+                    "expr": "i0 = ?",
+                    "fields": [
+                      "i0"
+                    ]
+                  },
+                  "mutable_fields": [],
+                  "result_versions": []
+                }
+              }
+            ],
+            "versions": [],
+            "missing_from_closure": [
+              "task:T0"
+            ],
+            "extra_in_closure": []
+          },
+          "smallest_over_tainted": null
+        },
+        "no_base_edge": {
+          "unsound_log_root_pairs": 1312587,
+          "over_tainted_log_root_pairs": 0,
+          "smallest_unsound": {
+            "root": "version:v1",
+            "events": [
+              {
+                "seq": 1,
+                "ts": "2026-01-01T00:00:01Z",
+                "agent_id": "A0",
+                "task_id": "T0",
+                "kind": "write",
+                "epoch": 0,
+                "payload": {
+                  "version": "version:v2",
+                  "record_key": "K0",
+                  "table": "B0",
+                  "op": "delete",
+                  "base_version": "version:v1",
+                  "value_hash": "1111111111111111111111111111111111111111111111111111111111111111"
+                }
+              }
+            ],
+            "versions": [
+              {
+                "version_id": "version:v1",
+                "record_key": "K0",
+                "table": "B0",
+                "op": "create",
+                "writer_event_seq": null
+              }
+            ],
+            "missing_from_closure": [
+              "version:v2"
+            ],
+            "extra_in_closure": []
+          },
+          "smallest_over_tainted": null
+        },
+        "no_task_roots": {
+          "unsound_log_root_pairs": 2904048,
+          "over_tainted_log_root_pairs": 0,
+          "smallest_unsound": {
+            "root": "task:T0",
+            "events": [
+              {
+                "seq": 1,
+                "ts": "2026-01-01T00:00:01Z",
+                "agent_id": "A0",
+                "task_id": "T0",
+                "kind": "effect_submit",
+                "epoch": 0,
+                "payload": {
+                  "effect": "effect:e1",
+                  "kind": "bank.payout",
+                  "class": "irreversible",
+                  "idempotency_key": "k1",
+                  "args_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "hold_until": null
+                }
+              }
+            ],
+            "versions": [],
+            "missing_from_closure": [
+              "effect:e1"
+            ],
+            "extra_in_closure": []
+          },
+          "smallest_over_tainted": null
+        },
+        "from_message_fault_only": {
+          "unsound_log_root_pairs": 0,
+          "over_tainted_log_root_pairs": 7480,
+          "smallest_unsound": null,
+          "smallest_over_tainted": {
+            "root": "message:m1",
+            "events": [
+              {
+                "seq": 1,
+                "ts": "2026-01-01T00:00:01Z",
+                "agent_id": "A0",
+                "task_id": "T0",
+                "kind": "msg_send",
+                "epoch": 0,
+                "payload": {
+                  "message": "message:m1",
+                  "to_agent": "Aq",
+                  "payload_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "protocol": "a2a"
+                }
+              },
+              {
+                "seq": 2,
+                "ts": "2026-01-01T00:00:02Z",
+                "agent_id": "A0",
+                "task_id": "T0",
+                "kind": "spawn",
+                "epoch": 0,
+                "payload": {
+                  "child_task": "task:T1",
+                  "from_message": "message:m1",
+                  "role": "worker"
+                }
+              },
+              {
+                "seq": 3,
+                "ts": "2026-01-01T00:00:03Z",
+                "agent_id": "A1",
+                "task_id": "T1",
+                "kind": "effect_submit",
+                "epoch": 0,
+                "payload": {
+                  "effect": "effect:e1",
+                  "kind": "bank.payout",
+                  "class": "irreversible",
+                  "idempotency_key": "k1",
+                  "args_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "hold_until": null
+                }
+              }
+            ],
+            "versions": [],
+            "missing_from_closure": [],
+            "extra_in_closure": [
+              "effect:e1"
+            ]
+          }
+        },
         "revision_1": {
           "unsound_log_root_pairs": 4309662,
-          "over_tainted_log_root_pairs": 43942,
+          "over_tainted_log_root_pairs": 5252,
           "smallest_unsound": {
             "root": "task:T0",
             "events": [
@@ -1261,22 +923,20 @@
             "extra_in_closure": []
           },
           "smallest_over_tainted": {
-            "root": "version:v1",
+            "root": "message:m1",
             "events": [
               {
                 "seq": 1,
                 "ts": "2026-01-01T00:00:01Z",
                 "agent_id": "A0",
                 "task_id": "T0",
-                "kind": "write",
+                "kind": "msg_send",
                 "epoch": 0,
                 "payload": {
-                  "version": "version:v2",
-                  "record_key": "K0",
-                  "table": "B0",
-                  "op": "delete",
-                  "base_version": "version:v1",
-                  "value_hash": "1111111111111111111111111111111111111111111111111111111111111111"
+                  "message": "message:m1",
+                  "to_agent": "Aq",
+                  "payload_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "protocol": "a2a"
                 }
               },
               {
@@ -1284,43 +944,42 @@
                 "ts": "2026-01-01T00:00:02Z",
                 "agent_id": "A0",
                 "task_id": "T0",
-                "kind": "predicate_read",
+                "kind": "spawn",
                 "epoch": 0,
                 "payload": {
-                  "predicate_id": "p2",
-                  "table": "B0",
-                  "predicate": {
-                    "expr": "m0 = ?",
-                    "fields": [
-                      "m0"
-                    ]
-                  },
-                  "mutable_fields": [
-                    "m0"
-                  ],
-                  "result_versions": []
+                  "child_task": "task:T1",
+                  "from_message": "message:m1",
+                  "role": "worker"
+                }
+              },
+              {
+                "seq": 3,
+                "ts": "2026-01-01T00:00:03Z",
+                "agent_id": "A1",
+                "task_id": "T1",
+                "kind": "effect_submit",
+                "epoch": 0,
+                "payload": {
+                  "effect": "effect:e1",
+                  "kind": "bank.payout",
+                  "class": "irreversible",
+                  "idempotency_key": "k1",
+                  "args_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "hold_until": null
                 }
               }
             ],
-            "versions": [
-              {
-                "version_id": "version:v1",
-                "record_key": "K0",
-                "table": "B0",
-                "op": "create",
-                "writer_event_seq": null
-              }
-            ],
+            "versions": [],
             "missing_from_closure": [],
             "extra_in_closure": [
-              "task:T0"
+              "effect:e1"
             ]
           }
         }
       },
       "omission": {
         "behaviours_with_a_created_omitted_key": 4878350,
-        "log_root_pairs_unsound_under_omission": 114666,
+        "log_root_pairs_unsound_under_omission": 114672,
         "smallest": {
           "root": "task:T0",
           "events": [
@@ -1377,8 +1036,8 @@
       },
       "task_root_does_not_run": {
         "task_root_pairs": 5238948,
-        "pairs_with_unwitnessed_members": 47375,
-        "members_unwitnessed": 51801,
+        "pairs_with_unwitnessed_members": 44390,
+        "members_unwitnessed": 48717,
         "smallest": {
           "root": "task:T0",
           "events": [
@@ -1426,15 +1085,15 @@
           ]
         }
       },
-      "a10_necessity_pairs": 924706,
+      "a10_necessity_pairs": 958904,
       "units": 44204,
-      "cpu_seconds": 22002.6,
-      "wall_seconds": 676.0,
+      "cpu_seconds": 25240.9,
+      "wall_seconds": 2166.4,
       "sessions": [
         {
-          "seconds": 676.0,
-          "workers": 14,
-          "units": 17108
+          "seconds": 2166.4,
+          "workers": 12,
+          "units": 44204
         }
       ],
       "symmetry_reduction": {
@@ -1527,78 +1186,16 @@
       },
       "behaviours_checked": 2042699381,
       "real_runs_consistent_with_logs": 262908618,
-      "closure_members_checked": 43424355,
+      "closure_members_checked": 43188096,
       "members_with_a_witness_in_the_commission_class": 43188096,
-      "members_witnessed_only_by_a_footprint_change": 121279,
+      "members_witnessed_only_by_a_footprint_change": 0,
       "members_whose_witness_needs_a_missing_output": 1974896,
       "behaviours_with_footprint_change_outside_class": 435880430,
       "soundness_violation_pairs": 0,
-      "minimality_violation_pairs": 102284,
-      "minimality_violation_members": 114980,
-      "minimality_violations_explained_by_f1": 102284,
-      "candidate_refinement": {
-        "pairs": 19647938,
-        "exact_pairs": 19647938,
-        "unsound_pairs": 0,
-        "unwitnessed_pairs": 0,
-        "pairs_where_it_differs_from_revision_2": 206229,
-        "smallest_inexact": null
-      },
+      "minimality_violation_pairs": 0,
+      "minimality_violation_members": 0,
       "smallest_soundness_violation": null,
-      "smallest_minimality_violation": {
-        "root": "version:v1",
-        "events": [
-          {
-            "seq": 1,
-            "ts": "2026-01-01T00:00:01Z",
-            "agent_id": "A0",
-            "task_id": "T0",
-            "kind": "write",
-            "epoch": 0,
-            "payload": {
-              "version": "version:v2",
-              "record_key": "K0",
-              "table": "B0",
-              "op": "delete",
-              "base_version": "version:v1",
-              "value_hash": "1111111111111111111111111111111111111111111111111111111111111111"
-            }
-          },
-          {
-            "seq": 2,
-            "ts": "2026-01-01T00:00:02Z",
-            "agent_id": "A1",
-            "task_id": "T1",
-            "kind": "predicate_read",
-            "epoch": 0,
-            "payload": {
-              "predicate_id": "p2",
-              "table": "B0",
-              "predicate": {
-                "expr": "i0 = ?",
-                "fields": [
-                  "i0"
-                ]
-              },
-              "mutable_fields": [],
-              "result_versions": []
-            }
-          }
-        ],
-        "versions": [
-          {
-            "version_id": "version:v1",
-            "record_key": "K0",
-            "table": "B0",
-            "op": "create",
-            "writer_event_seq": null
-          }
-        ],
-        "missing_from_closure": [],
-        "extra_in_closure": [
-          "task:T1"
-        ]
-      },
+      "smallest_minimality_violation": null,
       "well_formed_logs_checked": 3585078,
       "malformed_logs": 0,
       "engine_verify_agreeing_pairs": 19647938,
@@ -1606,291 +1203,9 @@
       "reference_closure_disagreements": 0,
       "disagreement_examples": [],
       "revision_1_ablations": {
-        "no_r4_membership": {
-          "unsound_log_root_pairs": 554932,
-          "over_tainted_log_root_pairs": 68743,
-          "smallest_unsound": {
-            "root": "version:v1",
-            "events": [
-              {
-                "seq": 1,
-                "ts": "2026-01-01T00:00:01Z",
-                "agent_id": "A0",
-                "task_id": "T0",
-                "kind": "write",
-                "epoch": 0,
-                "payload": {
-                  "version": "version:v1",
-                  "record_key": "K0",
-                  "table": "B0",
-                  "op": "create",
-                  "base_version": null,
-                  "value_hash": "1111111111111111111111111111111111111111111111111111111111111111"
-                }
-              },
-              {
-                "seq": 2,
-                "ts": "2026-01-01T00:00:02Z",
-                "agent_id": "A0",
-                "task_id": "T0",
-                "kind": "predicate_read",
-                "epoch": 0,
-                "payload": {
-                  "predicate_id": "p2",
-                  "table": "B0",
-                  "predicate": {
-                    "expr": "i0 = ?",
-                    "fields": [
-                      "i0"
-                    ]
-                  },
-                  "mutable_fields": [],
-                  "result_versions": []
-                }
-              }
-            ],
-            "versions": [],
-            "missing_from_closure": [
-              "task:T0"
-            ],
-            "extra_in_closure": []
-          },
-          "smallest_over_tainted": {
-            "root": "version:v1",
-            "events": [
-              {
-                "seq": 1,
-                "ts": "2026-01-01T00:00:01Z",
-                "agent_id": "A0",
-                "task_id": "T0",
-                "kind": "write",
-                "epoch": 0,
-                "payload": {
-                  "version": "version:v2",
-                  "record_key": "K0",
-                  "table": "B0",
-                  "op": "delete",
-                  "base_version": "version:v1",
-                  "value_hash": "1111111111111111111111111111111111111111111111111111111111111111"
-                }
-              },
-              {
-                "seq": 2,
-                "ts": "2026-01-01T00:00:02Z",
-                "agent_id": "A0",
-                "task_id": "T0",
-                "kind": "predicate_read",
-                "epoch": 0,
-                "payload": {
-                  "predicate_id": "p2",
-                  "table": "B0",
-                  "predicate": {
-                    "expr": "m0 = ?",
-                    "fields": [
-                      "m0"
-                    ]
-                  },
-                  "mutable_fields": [
-                    "m0"
-                  ],
-                  "result_versions": []
-                }
-              }
-            ],
-            "versions": [
-              {
-                "version_id": "version:v1",
-                "record_key": "K0",
-                "table": "B0",
-                "op": "create",
-                "writer_event_seq": null
-              }
-            ],
-            "missing_from_closure": [],
-            "extra_in_closure": [
-              "task:T0"
-            ]
-          }
-        },
-        "no_base_edge": {
-          "unsound_log_root_pairs": 2432927,
-          "over_tainted_log_root_pairs": 182681,
-          "smallest_unsound": {
-            "root": "version:v1",
-            "events": [
-              {
-                "seq": 1,
-                "ts": "2026-01-01T00:00:01Z",
-                "agent_id": "A0",
-                "task_id": "T0",
-                "kind": "write",
-                "epoch": 0,
-                "payload": {
-                  "version": "version:v2",
-                  "record_key": "K0",
-                  "table": "B0",
-                  "op": "delete",
-                  "base_version": "version:v1",
-                  "value_hash": "1111111111111111111111111111111111111111111111111111111111111111"
-                }
-              }
-            ],
-            "versions": [
-              {
-                "version_id": "version:v1",
-                "record_key": "K0",
-                "table": "B0",
-                "op": "create",
-                "writer_event_seq": null
-              }
-            ],
-            "missing_from_closure": [
-              "version:v2"
-            ],
-            "extra_in_closure": []
-          },
-          "smallest_over_tainted": {
-            "root": "version:v1",
-            "events": [
-              {
-                "seq": 1,
-                "ts": "2026-01-01T00:00:01Z",
-                "agent_id": "A0",
-                "task_id": "T0",
-                "kind": "write",
-                "epoch": 0,
-                "payload": {
-                  "version": "version:v2",
-                  "record_key": "K0",
-                  "table": "B0",
-                  "op": "delete",
-                  "base_version": "version:v1",
-                  "value_hash": "1111111111111111111111111111111111111111111111111111111111111111"
-                }
-              },
-              {
-                "seq": 2,
-                "ts": "2026-01-01T00:00:02Z",
-                "agent_id": "A0",
-                "task_id": "T0",
-                "kind": "predicate_read",
-                "epoch": 0,
-                "payload": {
-                  "predicate_id": "p2",
-                  "table": "B0",
-                  "predicate": {
-                    "expr": "i0 = ?",
-                    "fields": [
-                      "i0"
-                    ]
-                  },
-                  "mutable_fields": [],
-                  "result_versions": []
-                }
-              }
-            ],
-            "versions": [
-              {
-                "version_id": "version:v1",
-                "record_key": "K0",
-                "table": "B0",
-                "op": "create",
-                "writer_event_seq": null
-              }
-            ],
-            "missing_from_closure": [],
-            "extra_in_closure": [
-              "task:T0"
-            ]
-          }
-        },
-        "no_task_roots": {
-          "unsound_log_root_pairs": 4966695,
-          "over_tainted_log_root_pairs": 194868,
-          "smallest_unsound": {
-            "root": "task:T0",
-            "events": [
-              {
-                "seq": 1,
-                "ts": "2026-01-01T00:00:01Z",
-                "agent_id": "A0",
-                "task_id": "T0",
-                "kind": "effect_submit",
-                "epoch": 0,
-                "payload": {
-                  "effect": "effect:e1",
-                  "kind": "bank.payout",
-                  "class": "irreversible",
-                  "idempotency_key": "k1",
-                  "args_hash": "0000000000000000000000000000000000000000000000000000000000000000",
-                  "hold_until": null
-                }
-              }
-            ],
-            "versions": [],
-            "missing_from_closure": [
-              "effect:e1"
-            ],
-            "extra_in_closure": []
-          },
-          "smallest_over_tainted": {
-            "root": "version:v1",
-            "events": [
-              {
-                "seq": 1,
-                "ts": "2026-01-01T00:00:01Z",
-                "agent_id": "A0",
-                "task_id": "T0",
-                "kind": "write",
-                "epoch": 0,
-                "payload": {
-                  "version": "version:v2",
-                  "record_key": "K0",
-                  "table": "B0",
-                  "op": "delete",
-                  "base_version": "version:v1",
-                  "value_hash": "1111111111111111111111111111111111111111111111111111111111111111"
-                }
-              },
-              {
-                "seq": 2,
-                "ts": "2026-01-01T00:00:02Z",
-                "agent_id": "A0",
-                "task_id": "T0",
-                "kind": "predicate_read",
-                "epoch": 0,
-                "payload": {
-                  "predicate_id": "p2",
-                  "table": "B0",
-                  "predicate": {
-                    "expr": "i0 = ?",
-                    "fields": [
-                      "i0"
-                    ]
-                  },
-                  "mutable_fields": [],
-                  "result_versions": []
-                }
-              }
-            ],
-            "versions": [
-              {
-                "version_id": "version:v1",
-                "record_key": "K0",
-                "table": "B0",
-                "op": "create",
-                "writer_event_seq": null
-              }
-            ],
-            "missing_from_closure": [],
-            "extra_in_closure": [
-              "task:T0"
-            ]
-          }
-        },
-        "from_message_fault_only": {
+        "revision_2": {
           "unsound_log_root_pairs": 0,
-          "over_tainted_log_root_pairs": 221711,
+          "over_tainted_log_root_pairs": 206229,
           "smallest_unsound": null,
           "smallest_over_tainted": {
             "root": "version:v1",
@@ -1947,9 +1262,188 @@
             ]
           }
         },
+        "no_r4_membership": {
+          "unsound_log_root_pairs": 554932,
+          "over_tainted_log_root_pairs": 0,
+          "smallest_unsound": {
+            "root": "version:v1",
+            "events": [
+              {
+                "seq": 1,
+                "ts": "2026-01-01T00:00:01Z",
+                "agent_id": "A0",
+                "task_id": "T0",
+                "kind": "write",
+                "epoch": 0,
+                "payload": {
+                  "version": "version:v1",
+                  "record_key": "K0",
+                  "table": "B0",
+                  "op": "create",
+                  "base_version": null,
+                  "value_hash": "1111111111111111111111111111111111111111111111111111111111111111"
+                }
+              },
+              {
+                "seq": 2,
+                "ts": "2026-01-01T00:00:02Z",
+                "agent_id": "A0",
+                "task_id": "T0",
+                "kind": "predicate_read",
+                "epoch": 0,
+                "payload": {
+                  "predicate_id": "p2",
+                  "table": "B0",
+                  "predicate": {
+                    "expr": "i0 = ?",
+                    "fields": [
+                      "i0"
+                    ]
+                  },
+                  "mutable_fields": [],
+                  "result_versions": []
+                }
+              }
+            ],
+            "versions": [],
+            "missing_from_closure": [
+              "task:T0"
+            ],
+            "extra_in_closure": []
+          },
+          "smallest_over_tainted": null
+        },
+        "no_base_edge": {
+          "unsound_log_root_pairs": 2432927,
+          "over_tainted_log_root_pairs": 0,
+          "smallest_unsound": {
+            "root": "version:v1",
+            "events": [
+              {
+                "seq": 1,
+                "ts": "2026-01-01T00:00:01Z",
+                "agent_id": "A0",
+                "task_id": "T0",
+                "kind": "write",
+                "epoch": 0,
+                "payload": {
+                  "version": "version:v2",
+                  "record_key": "K0",
+                  "table": "B0",
+                  "op": "delete",
+                  "base_version": "version:v1",
+                  "value_hash": "1111111111111111111111111111111111111111111111111111111111111111"
+                }
+              }
+            ],
+            "versions": [
+              {
+                "version_id": "version:v1",
+                "record_key": "K0",
+                "table": "B0",
+                "op": "create",
+                "writer_event_seq": null
+              }
+            ],
+            "missing_from_closure": [
+              "version:v2"
+            ],
+            "extra_in_closure": []
+          },
+          "smallest_over_tainted": null
+        },
+        "no_task_roots": {
+          "unsound_log_root_pairs": 4966695,
+          "over_tainted_log_root_pairs": 0,
+          "smallest_unsound": {
+            "root": "task:T0",
+            "events": [
+              {
+                "seq": 1,
+                "ts": "2026-01-01T00:00:01Z",
+                "agent_id": "A0",
+                "task_id": "T0",
+                "kind": "effect_submit",
+                "epoch": 0,
+                "payload": {
+                  "effect": "effect:e1",
+                  "kind": "bank.payout",
+                  "class": "irreversible",
+                  "idempotency_key": "k1",
+                  "args_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "hold_until": null
+                }
+              }
+            ],
+            "versions": [],
+            "missing_from_closure": [
+              "effect:e1"
+            ],
+            "extra_in_closure": []
+          },
+          "smallest_over_tainted": null
+        },
+        "from_message_fault_only": {
+          "unsound_log_root_pairs": 0,
+          "over_tainted_log_root_pairs": 15482,
+          "smallest_unsound": null,
+          "smallest_over_tainted": {
+            "root": "message:m1",
+            "events": [
+              {
+                "seq": 1,
+                "ts": "2026-01-01T00:00:01Z",
+                "agent_id": "A0",
+                "task_id": "T0",
+                "kind": "msg_send",
+                "epoch": 0,
+                "payload": {
+                  "message": "message:m1",
+                  "to_agent": "Aq",
+                  "payload_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "protocol": "a2a"
+                }
+              },
+              {
+                "seq": 2,
+                "ts": "2026-01-01T00:00:02Z",
+                "agent_id": "A0",
+                "task_id": "T0",
+                "kind": "spawn",
+                "epoch": 0,
+                "payload": {
+                  "child_task": "task:T1",
+                  "from_message": "message:m1",
+                  "role": "worker"
+                }
+              },
+              {
+                "seq": 3,
+                "ts": "2026-01-01T00:00:03Z",
+                "agent_id": "A1",
+                "task_id": "T1",
+                "kind": "effect_submit",
+                "epoch": 0,
+                "payload": {
+                  "effect": "effect:e1",
+                  "kind": "bank.payout",
+                  "class": "irreversible",
+                  "idempotency_key": "k1",
+                  "args_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "hold_until": null
+                }
+              }
+            ],
+            "versions": [],
+            "missing_from_closure": [],
+            "extra_in_closure": [
+              "effect:e1"
+            ]
+          }
+        },
         "revision_1": {
           "unsound_log_root_pairs": 7401357,
-          "over_tainted_log_root_pairs": 80438,
+          "over_tainted_log_root_pairs": 15482,
           "smallest_unsound": {
             "root": "task:T0",
             "events": [
@@ -1977,22 +1471,20 @@
             "extra_in_closure": []
           },
           "smallest_over_tainted": {
-            "root": "version:v1",
+            "root": "message:m1",
             "events": [
               {
                 "seq": 1,
                 "ts": "2026-01-01T00:00:01Z",
                 "agent_id": "A0",
                 "task_id": "T0",
-                "kind": "write",
+                "kind": "msg_send",
                 "epoch": 0,
                 "payload": {
-                  "version": "version:v2",
-                  "record_key": "K0",
-                  "table": "B0",
-                  "op": "delete",
-                  "base_version": "version:v1",
-                  "value_hash": "1111111111111111111111111111111111111111111111111111111111111111"
+                  "message": "message:m1",
+                  "to_agent": "Aq",
+                  "payload_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "protocol": "a2a"
                 }
               },
               {
@@ -2000,36 +1492,35 @@
                 "ts": "2026-01-01T00:00:02Z",
                 "agent_id": "A0",
                 "task_id": "T0",
-                "kind": "predicate_read",
+                "kind": "spawn",
                 "epoch": 0,
                 "payload": {
-                  "predicate_id": "p2",
-                  "table": "B0",
-                  "predicate": {
-                    "expr": "m0 = ?",
-                    "fields": [
-                      "m0"
-                    ]
-                  },
-                  "mutable_fields": [
-                    "m0"
-                  ],
-                  "result_versions": []
+                  "child_task": "task:T1",
+                  "from_message": "message:m1",
+                  "role": "worker"
+                }
+              },
+              {
+                "seq": 3,
+                "ts": "2026-01-01T00:00:03Z",
+                "agent_id": "A1",
+                "task_id": "T1",
+                "kind": "effect_submit",
+                "epoch": 0,
+                "payload": {
+                  "effect": "effect:e1",
+                  "kind": "bank.payout",
+                  "class": "irreversible",
+                  "idempotency_key": "k1",
+                  "args_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "hold_until": null
                 }
               }
             ],
-            "versions": [
-              {
-                "version_id": "version:v1",
-                "record_key": "K0",
-                "table": "B0",
-                "op": "create",
-                "writer_event_seq": null
-              }
-            ],
+            "versions": [],
             "missing_from_closure": [],
             "extra_in_closure": [
-              "task:T0"
+              "effect:e1"
             ]
           }
         }
@@ -2101,8 +1592,8 @@
       },
       "task_root_does_not_run": {
         "task_root_pairs": 6992111,
-        "pairs_with_unwitnessed_members": 61994,
-        "members_unwitnessed": 70893,
+        "pairs_with_unwitnessed_members": 55769,
+        "members_unwitnessed": 64155,
         "smallest": {
           "root": "task:T0",
           "events": [
@@ -2150,14 +1641,14 @@
           ]
         }
       },
-      "a10_necessity_pairs": 1318576,
+      "a10_necessity_pairs": 1391068,
       "units": 10572,
-      "cpu_seconds": 45121.2,
-      "wall_seconds": 3553.8,
+      "cpu_seconds": 41386.9,
+      "wall_seconds": 3530.5,
       "sessions": [
         {
-          "seconds": 3553.8,
-          "workers": 14,
+          "seconds": 3530.5,
+          "workers": 12,
           "units": 10572
         }
       ],
@@ -2185,7 +1676,7 @@
       }
     }
   ],
-  "total_wall_seconds": 4251.4,
+  "total_wall_seconds": 6367.5,
   "violations": [],
   "engine_verify_disagreements": [],
   "deterministic": true

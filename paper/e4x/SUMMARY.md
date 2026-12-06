@@ -2,19 +2,19 @@
 
 X12 checked 9 hand-built logs. X12b replaces that with a generator that enumerates every
 well-formed log up to a stated bound, an oracle that enumerates the black-box behaviours of each
-log, and a comparison of the closure against that oracle. Results are in `paper/results/e4x.json` (revision 2 until the S5 re-run writes it again).
+log, and a comparison of the closure against that oracle. Results are in `paper/results/e4x.json` (revision 2.2, S3 to S5, written by the R11 re-run of 6 Dec 2026).
 
-## Result (closure revision 2.2, V03, 30 Nov 2026)
-Revision 2.2 (decision D00-58) adopts the refinement that finding F1 suggested. On bounds S3 and
-S4, re-run with `--strict` against the engine, rb-verify and `refclosure.py` all at revision 2.2:
+## Result (closure revision 2.2: V03 for S3 and S4, 30 Nov 2026; R11 re-run of S3, S4 and S5, 6 Dec 2026)
+Revision 2.2 (decision D00-58) adopts the refinement that finding F1 suggested. On bounds S3, S4
+and S5, run with `--strict` against the engine, rb-verify and `refclosure.py` all at revision 2.2:
 **0 soundness violations, 0 minimality gaps, 0 engine/rb-verify disagreements, 0 reference-closure
-disagreements, 0 malformed logs.** S5 has not been re-run under revision 2.2 and is pending; its
-revision 2 figures (X12b) are in the table below for comparison only.
+disagreements, 0 malformed logs.** The S5 strict re-run was done by R11 on 6 Dec 2026 and is in the table;
+the revision 2 figures of X12b are kept for comparison.
 | Bound | Events | Logs | (log, root) pairs | Behaviours | Members, rev 2.2 | Members, rev 2 (X12b) | Gaps, rev 2.2 | Gaps, rev 2 | CPU | Wall |
 |---|---|---|---|---|---|---|---|---|---|---|
 | S3 (wide) | 3 | 95,219 | 458,660 | 177,148,945 | 850,321 | 853,827 | 0 | 2,008 | 0.86 h | 9.0 min (last 3 units, see below) |
 | S4 | 4 | 2,129,336 | 12,418,855 | 653,047,115 | 24,844,016 | 24,970,235 | 0 | 72,162 | 8.34 h | 64.3 min |
-| S5 (longest) | 5 | 3,585,078 | 19,647,938 | 2,042,699,381 | pending re-run | 43,424,355 | pending | 102,284 | pending | pending |
+| S5 (longest) | 5 | 3,585,078 | 19,647,938 | 2,042,699,381 | 43,188,096 | 43,424,355 | 0 | 102,284 | 11.50 h | 58.8 min |
 Revision 2 over-taints 3,318 (S3) and 115,429 (S4) pairs that revision 2.2 does not; the
 `revision_2` ablation (rule off) counts them, the smallest has 2 events, and none is unsound.
 Revision 2.2 removes members only: 3,506 at S3 and 126,219 at S4. Both runs used 8 worker
@@ -24,11 +24,13 @@ the restart, so CPU time (3,079 s for S3, 30,036 s for S4) is the reliable figur
 behaviours equal X12b's because the enumeration and oracle did not change; only the closure under
 test did. Omission-unsound pairs at S4 are 114,672 (114,666 under revision 2), since a smaller
 closure leaves a few more omission cases outside it.
-S5 re-run, pending (about 71 minutes on all cores; the orchestrator runs it when the machine is
-idle): `.venv\Scripts\python.exe paper\e4x\checker.py --full --strict --write --workers 14` in the
-V03 worktree (or after copying `runs\e4x\S3` and `runs\e4x\S4` into the checkout that runs it). S3
-and S4 resume from their saved units in seconds, S5 runs, and `--write` regenerates
-`paper/results/e4x.json`, which until then still holds the revision 2 run of X12b.
+S5 re-run (R11, 6 Dec 2026): `.venv\Scripts\python.exe paper\e4x\checker.py --full --strict --write --workers 12` in the R11
+worktree, at below-normal priority, with no Docker stack up. S3 and S4 were re-run from scratch in the same command (the saved
+units were not in this checkout): S3 11.1 min wall, S4 36.1 min wall, S5 58.8 min wall (41,387 CPU seconds). All three at revision 2.2:
+0 soundness violations, 0 minimality violations, 0 malformed logs, 0 engine/rb-verify disagreements, 0 reference-closure
+disagreements. `paper/results/e4x.json` now holds this revision 2.2 run, S3 to S5. The S4 and S3 member counts match the
+earlier V03 run (24,844,016 and 850,321). The 8-worker S3/S4 wall times quoted above belong to the earlier V03 run; the 12-worker
+wall times of this run are the ones in this paragraph.
 Machine: AMD Ryzen 7 7735HS, Windows 11, Python 3.13. Bounds S3 to S5 do not nest: S3 is wide
 (three tasks, two records, two tables, two fields, two documents, two configurations, `get_many`,
 third-party results over up to two objects) and S4 and S5 are deeper and narrower. The exact caps
