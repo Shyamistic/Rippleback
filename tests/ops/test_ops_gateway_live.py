@@ -38,6 +38,7 @@ EXPECTED = {
     "release_agent",
     "get_action_log",
     "get_boundary_events",
+    "list_risky_actions",
     "set_agent_config",
     "get_alerts",
     "get_task_status",
@@ -101,7 +102,9 @@ def test_the_adapter_serves_exactly_what_the_merged_gateway_answers() -> None:
 
                 log = (await server.call("get_action_log", {"limit": 10})).structured_content
                 kinds = [item["kind"] for item in log["items"]]
-                assert kinds[0] == "config_change", "newest first"
+                assert kinds[:2] == ["alert", "config_change"], (
+                    "newest first, with the advisory alert"
+                )
                 assert kinds.count("task_start") == 2
                 seqs = [item["seq"] for item in log["items"]]
                 assert seqs == sorted(seqs, reverse=True)

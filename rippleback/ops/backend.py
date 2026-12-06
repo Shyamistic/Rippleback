@@ -25,6 +25,7 @@ OBSERVE_TOOLS: tuple[str, ...] = (
     "get_agent",
     "get_action_log",
     "get_alerts",
+    "list_risky_actions",
     "get_system_health",
     "list_incidents",
     "get_incident",
@@ -214,6 +215,9 @@ class OpsBackend(ABC):
 
     async def get_boundary_events(self, window: Window) -> SeqPage:
         raise self._unsupported("get_boundary_events")
+
+    async def list_risky_actions(self, category: str | None, limit: int) -> JsonObject:
+        raise self._unsupported("list_risky_actions")
 
     async def get_document(self, doc_id: str) -> StoredDocument:
         raise self._unsupported("get_document")

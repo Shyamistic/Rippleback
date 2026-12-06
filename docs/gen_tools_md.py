@@ -57,6 +57,11 @@ MISSING: Final[dict[str, tuple[str, str]]] = {
         "stack as a plain note that it is unbuilt.",
         "R6 (the forked scorer)",
     ),
+    "list_risky_actions": (
+        "The ledger's risky actions by category, with task ids to declare as roots. It reads the "
+        "real gateway's ledger. Served with RB_OPS_BACKEND=gateway.",
+        "R12",
+    ),
     "get_boundary_events": (
         "The real gateway's bypass events. Served with RB_OPS_BACKEND=gateway.",
         "the switch to the real stack",
@@ -98,6 +103,7 @@ GATEWAY_NEEDS: Final[dict[str, tuple[str, str]]] = {
     "get_agent": ("GET /agents, GET /events", ""),
     "get_action_log": ("GET /events", "Newest first, read backwards from the ledger head."),
     "get_alerts": ("GET /alerts", "The real monitor's alert events."),
+    "list_risky_actions": ("GET /risky-actions", "The ledger's risky actions by category."),
     "get_system_health": ("GET /health", "backend reads `gateway`."),
     "list_incidents": ("GET /incidents", "Needs a repair service attached to the gateway."),
     "get_incident": ("GET /incidents/{id}", "Needs a repair service attached to the gateway."),

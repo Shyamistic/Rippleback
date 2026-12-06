@@ -363,6 +363,11 @@ class ControlAPI:
             temperature=float(temperature) if temperature is not None else None,
             changed_by=str(changed_by)[:128],
         )
+        changed = [n for n, v in (("prompt", prompt), ("tools", tools), ("model", model_id)) if v]
+        await self.ops.raise_control_alert(
+            "monitor.config_change",
+            f"the configuration of {agent_id} changed ({', '.join(changed)}) by {changed_by}",
+        )
         return 201, {
             "config_version": f"config:{change.config_version}",
             "agent_id": agent_id,

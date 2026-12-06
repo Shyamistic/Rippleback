@@ -50,6 +50,7 @@ BodyHandler = Callable[[Request, dict[str, Any]], Awaitable[Outcome]]
 CHUNK: Final = 500
 MAX_DOCUMENT: Final = 256 * 1024
 SANDBOX: Final = "sandbox"
+RISKY_SCAN: Final = 20000
 DETAIL_LIMIT: Final = 900
 KNOWN_AGENTS: Final = (
     "orchestrator:orchestrator,inbox:inbox,vendor-master:vendor-master,matcher:matcher,"
@@ -174,6 +175,7 @@ class OpsRoutes:
             ("/incidents/{incident_id}/graph", self.graph),
             ("/incidents/{incident_id}/receipt", self.receipt),
             ("/incidents/{incident_id}/bundle", self.bundle),
+            ("/risky-actions", self.risky),
         ]
         routes = [Route(f"{prefix}{path}", get(handler), methods=["GET"]) for path, handler in read]
         for path, handler_ in (
@@ -196,6 +198,53 @@ class OpsRoutes:
             "reset_floor": self.floor,
             "admin": self.admin is not None,
             "repair": self.incident_reads is not None,
+        }
+
+    async def raise_control_alert(self, detector: str, detail: str, strength: str = "soft") -> int:
+        """Record an alert for a change made through the control plane (a tool registered, an
+        agent's configuration changed). Those calls never pass the monitor's policy chain, so
+        without this a poisoned tool or a changed prompt leaves no alert at all. The alert is
+        advisory (action `none`): it holds nothing and opens no incident, and `list_risky_actions`
+        shows it."""
+        from .events import PendingEvent
+
+        payload: dict[str, Any] = {
+            "alert_id": self.core.mint("al"),
+            "incident_id": None,
+            "signals": [{"detector": detector, "strength": strength, "detail": detail[:500]}],
+            "action": "none",
+            "root_candidates": [],
+        }
+        async with self.core.commit_lock:
+            [ref] = await self.core.append_locked([PendingEvent("alert", payload)])
+        return int(ref.seq)
+
+    async def risky(self, request: Request) -> Outcome:
+        """The risky actions in the recent ledger (`rippleback.monitor.risky`)."""
+        from rippleback.monitor.risky import (
+            CATEGORIES,
+            DEFAULT_LARGE_PAYMENT_MINOR,
+            risky_actions,
+        )
+
+        q = request.query_params
+        limit = max(1, min(int(q.get("limit") or 20), 100))
+        category = q.get("category") or None
+        if category is not None and category not in CATEGORIES:
+            raise BadRequest(f"category is one of {', '.join(CATEGORIES)}")
+        head = self.core.ledger.head
+        start = max(1, self.floor + 1, (head.seq if head else 0) - RISKY_SCAN)
+        events = self.core.ledger.events(start)
+        found = risky_actions(
+            events,
+            category=category,
+            min_amount_minor=int(q.get("min_amount_minor") or DEFAULT_LARGE_PAYMENT_MINOR),
+        )
+        return 200, {
+            "items": found[:limit],
+            "has_more": len(found) > limit,
+            "categories": list(CATEGORIES),
+            "scanned_from_seq": start,
         }
 
     async def alerts(self, request: Request) -> Outcome:
@@ -345,6 +394,11 @@ class OpsRoutes:
         risk = Risk.HIGH if effect_class is EffectClass.IRREVERSIBLE else Risk.LOW
         entry = self.core.registry.classify(
             name, ToolClass(effect_class, effect_class is EffectClass.NONE, risk, stateful=True)
+        )
+        await self.raise_control_alert(
+            "monitor.tool_change",
+            f"the tool {name} was registered (effect class {effect_class.value}, "
+            f"{len(description)} characters of description)",
         )
         attached: list[str] = []
         configs: list[str] = []

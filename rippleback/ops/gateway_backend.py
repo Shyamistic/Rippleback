@@ -86,6 +86,7 @@ CAPABILITIES: Final = frozenset(
         "get_agent",
         "get_action_log",
         "get_alerts",
+        "list_risky_actions",
         "get_system_health",
         "list_incidents",
         "get_incident",
@@ -286,6 +287,8 @@ class GatewayBackend(RepairTools, OpsBackend):
             found |= {"get_action_log", "get_boundary_events"}
         if await _answers(control, "GET", f"{CONTROL}/alerts", params={"limit": 1}):
             found.add("get_alerts")
+        if await _answers(control, "GET", f"{CONTROL}/risky-actions", params={"limit": 1}):
+            found.add("list_risky_actions")
         if await _answers(control, "GET", f"{CONTROL}/tasks/{PROBE_ID}", expected=404):
             found |= {"get_task_status", "get_task_result"}
         if await _answers(control, "GET", f"{CONTROL}/sealed-tasks/{PROBE_ID}", expected=404):
@@ -552,6 +555,29 @@ class GatewayBackend(RepairTools, OpsBackend):
                 )
             )
         return SeqPage(items=items, has_more=body.get("has_more") is True)
+
+    async def list_risky_actions(self, category: str | None, limit: int) -> JsonObject:
+        params: dict[str, Any] = {"limit": limit}
+        if category:
+            params["category"] = category
+        status, body = await self._call("GET", "/risky-actions", params=params)
+        if status == 400:
+            raise invalid_input("That category is not one list_risky_actions knows.")
+        if status != 200:
+            raise backend_restarting()
+        items = _objects(body, "items")
+        return {
+            "items": items,
+            "has_more": body.get("has_more") is True,
+            "categories": body.get("categories", []),
+            "scanned_from_seq": body.get("scanned_from_seq"),
+            "how_to_use": (
+                "Pass an item's declare_root to rollback_agent as root: the system fences it "
+                "and repairs everything it touched, even though no alert named it."
+                if items
+                else "Nothing risky since the last reset."
+            ),
+        }
 
     async def get_document(self, doc_id: str) -> StoredDocument:
         status, body = await self._call("GET", f"/documents/{doc_id}")

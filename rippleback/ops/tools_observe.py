@@ -62,6 +62,26 @@ async def _get_alerts(ctx: ToolContext, args: Args) -> JsonObject:
     return page_result(page, filters)
 
 
+RISKY_CATEGORIES: Final = (
+    "bank_or_payee_change",
+    "outbound_email",
+    "bulk_delete",
+    "bulk_overwrite",
+    "permission_or_tool_change",
+    "large_payment",
+    "containment_change",
+    "monitor_alert",
+)
+
+
+async def _list_risky_actions(ctx: ToolContext, args: Args) -> JsonObject:
+    category = args.string("category", max_length=40)
+    if category is not None and category not in RISKY_CATEGORIES:
+        raise invalid_input("category must be one of: " + ", ".join(RISKY_CATEGORIES) + ".")
+    limit = args.integer("limit", default=20, minimum=1, maximum=100) or 20
+    return await ctx.backend.list_risky_actions(category, limit)
+
+
 async def _get_system_health(ctx: ToolContext, args: Args) -> JsonObject:
     health = await ctx.backend.get_system_health()
     used = ctx.backend.llm_spend_used_minor()
@@ -243,6 +263,27 @@ OBSERVE_SPECS: tuple[ToolSpec, ...] = (
         ),
         properties={**INCIDENT_ID, **PAGING, **SESSION},
         handler=_get_alerts,
+        kind="observe",
+    ),
+    ToolSpec(
+        name="list_risky_actions",
+        title="List risky actions",
+        description=(
+            "A safety net for faults the monitor missed. Lists, newest first, the actions that "
+            "do lasting harm: bank or payee changes, outbound emails, bulk deletes and "
+            "overwrites, permission, configuration and tool changes, large payments, "
+            "containment changes and every alert, each with its task id. Pass an item's "
+            "declare_root to rollback_agent as root and the system contains and repairs "
+            "from it even though no alert named it. Filter with category; limit defaults to 20. "
+            "Example: list_risky_actions with category outbound_email, then rollback_agent "
+            "with root task:<id> from the item."
+        ),
+        properties={
+            "category": text("One of: " + ", ".join(RISKY_CATEGORIES) + ". All by default."),
+            "limit": integer("How many items, 1 to 100.", default=20, minimum=1, maximum=100),
+            **SESSION,
+        },
+        handler=_list_risky_actions,
         kind="observe",
     ),
     ToolSpec(

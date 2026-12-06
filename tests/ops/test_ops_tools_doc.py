@@ -102,7 +102,7 @@ def test_every_contract_tool_is_either_served_or_listed_as_not_served() -> None:
     served, unserved = list(_served_rows(text)), _unserved_names(text)
     assert not set(served) & set(unserved)
     assert sorted(served + unserved) == sorted(ALL_TOOLS)
-    assert len(served) + len(unserved) == len(ALL_TOOLS) == 29
+    assert len(served) + len(unserved) == len(ALL_TOOLS) == 30
 
 
 def test_served_tools_never_run_on_nothing_and_unserved_ones_are_not_built() -> None:
