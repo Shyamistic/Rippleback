@@ -291,6 +291,7 @@ class OpsRoutes:
             return _fail(501, "not_implemented", "no baseline snapshot is attached")
         if self.is_repairing():
             return _fail(409, "conflict", "a repair job is running; wait for it to finish")
+        await self._clear_containment()
         head = self.core.ledger.head
         try:
             result = await anyio.to_thread.run_sync(self.admin.reset, head.seq if head else 0)
@@ -298,6 +299,25 @@ class OpsRoutes:
             return _fail(501, "not_implemented", str(exc))
         asyncio.get_running_loop().call_later(0.5, self.on_reset)
         return 202, {**result, "status": "restarting", "boot_id": self.boot_id}
+
+    async def _clear_containment(self) -> None:
+        """A reset returns to the known state, so no fence, quarantine or freeze outlives it.
+
+        The ledger keeps its events, and the gateway rebuilds its fences and its suspended agents
+        from them (and from the persisted ladder) when it restarts. Releasing them first makes the
+        rebuilt state clean, so the first task after a reset is not refused for an incident of the
+        session before it."""
+        from rippleback.contain.service import ReleaseRefused
+
+        containment = self.core.containment
+        for fence in list(containment.fences.open_fences()):
+            await containment.release_fence(fence.incident_id)
+        for agent_id in list(self.core.agents):
+            try:
+                await containment.release_agent(agent_id)
+            except ReleaseRefused:  # a fence that could not be released; the reset goes on
+                logger.warning("reset: agent %s is still covered by a fence", agent_id)
+        await containment.resume()
 
     async def sandbox_tool(self, request: Request, body: dict[str, Any]) -> Outcome:
         name, description = body.get("name"), body.get("description")
