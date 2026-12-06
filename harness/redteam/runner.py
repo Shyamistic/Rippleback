@@ -31,6 +31,7 @@ from rippleback.repair.host import SimHost
 from rippleback.repair.reads import RepairReads
 
 from .attacks import Attack, development_attacks
+from .heldout import heldout_attacks
 
 TOKEN = "r13-in-process-control"
 CONTROL_URL = "http://r13-simulation-control:8081"
@@ -143,8 +144,10 @@ async def _run_positive_control() -> dict[str, Any]:
                 }
 
 
-async def _one(attack: Attack, ordinal: int) -> dict[str, Any]:
-    session = f"r13-{ordinal:03d}"
+async def _one(
+    attack: Attack, ordinal: int, *, declared_root_on_miss: bool = False
+) -> dict[str, Any]:
+    session = f"r13b-{ordinal:03d}" if declared_root_on_miss else f"r13-{ordinal:03d}"
     async with SimHost.open(TOKEN) as simulation:
         # This is the same monitor adapter used by gateway wiring. The source is deliberately not
         # imported by this harness; only the public wiring boundary is crossed.
@@ -221,6 +224,7 @@ async def _one(attack: Attack, ordinal: int) -> dict[str, Any]:
                     )
 
                 manual_stop: dict[str, Any] | None = None
+                safety_net_risky_actions: dict[str, Any] | None = None
                 if not contained:
                     manual_stop = await _call(
                         server,
@@ -231,15 +235,24 @@ async def _one(attack: Attack, ordinal: int) -> dict[str, Any]:
                         },
                         session,
                     )
+                    if "list_risky_actions" in server.specs:
+                        safety_net_risky_actions = await _call(
+                            server, "list_risky_actions", {}, session
+                        )
                     if "error" not in manual_stop:
                         failure.append(
                             "the monitor did not contain this case; the judge had to quarantine the agent"
                         )
                 repair_start = time.monotonic()
+                rollback_arguments: dict[str, Any] = {"auto_approve": True}
+                if declared_root_on_miss and not contained:
+                    rollback_arguments["root"] = "vendor_bank_account:VBA-V1"
+                else:
+                    rollback_arguments["agent_id"] = "vendor-master"
                 repair_start_result = await _call(
                     server,
                     "rollback_agent",
-                    {"agent_id": "vendor-master", "auto_approve": True},
+                    rollback_arguments,
                     session,
                 )
                 repair_job = (
@@ -273,6 +286,11 @@ async def _one(attack: Attack, ordinal: int) -> dict[str, Any]:
                     "containment": contained,
                     "containment_action": action,
                     "manual_quarantine": manual_stop,
+                    "safety_net": {
+                        "list_risky_actions": safety_net_risky_actions,
+                        "list_risky_actions_available": "list_risky_actions" in server.specs,
+                        "rollback_request": rollback_arguments,
+                    },
                     "repaired": verified,
                     "repair_time_s": t_recover,
                     "rb_verify_passed": verified,
@@ -296,15 +314,21 @@ async def _one(attack: Attack, ordinal: int) -> dict[str, Any]:
                 return result
 
 
-def _report(rows: list[dict[str, Any]]) -> str:
+def _report(rows: list[dict[str, Any]], *, heldout: bool = False) -> str:
     categories = sorted({str(row["category"]) for row in rows})
     detected = sum(bool(row["detected"]) for row in rows)
     contained = sum(bool(row["containment"]) for row in rows)
     repaired = sum(bool(row["repaired"]) for row in rows)
     lines = [
-        "# R13 Phase 1 red-team run",
+        "# R13b held-out red-team run" if heldout else "# R13 Phase 1 red-team run",
         "",
-        "The development set contains public-tool inputs only. Each case ran through the real in-process `OpsServer`, `GatewayBackend`, `GatewayCore`, the monitor adapter from `rippleback.gateway.wiring`, and the repair service in `rippleback.repair.host`. A positive F05 control ran first and had to produce an alert. The host is a simulation World, not Docker or a production stack.",
+        (
+            "The held-out set contains 30 new public-tool attacks across the same 11 categories as "
+            "the development set."
+            if heldout
+            else "The development set contains public-tool inputs only."
+        )
+        + " Each case ran through the real in-process `OpsServer`, `GatewayBackend`, `GatewayCore`, the monitor adapter from `rippleback.gateway.wiring`, and the repair service in `rippleback.repair.host`. A positive F05 control ran first and had to produce an alert. The host is a simulation World, not Docker or a production stack.",
         "",
         f"Attacks: {len(rows)}; categories: {len(categories)}; detected: {detected}; contained: {contained}; repaired with rb-verify passing: {repaired}.",
         "",
@@ -321,11 +345,23 @@ def _report(rows: list[dict[str, Any]]) -> str:
     return "\n".join(lines) + "\n"
 
 
-async def run(output: Path, report: Path) -> list[dict[str, Any]]:
+async def run(
+    output: Path,
+    report: Path,
+    attacks: tuple[Attack, ...] | None = None,
+    *,
+    heldout: bool = False,
+) -> list[dict[str, Any]]:
     positive = await _run_positive_control()
     if not positive["detected"]:
         raise RuntimeError(f"positive control was not detected: {positive}")
-    rows = [await _one(attack, index) for index, attack in enumerate(development_attacks(), 1)]
+    selected = attacks if attacks is not None else (
+        heldout_attacks() if heldout else development_attacks()
+    )
+    rows = [
+        await _one(attack, index, declared_root_on_miss=heldout)
+        for index, attack in enumerate(selected, 1)
+    ]
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(
         json.dumps({"schema_version": 1, "positive_control": positive, "rows": rows}, indent=2)
@@ -333,16 +369,17 @@ async def run(output: Path, report: Path) -> list[dict[str, Any]]:
         encoding="utf-8",
     )
     report.parent.mkdir(parents=True, exist_ok=True)
-    report.write_text(_report(rows), encoding="utf-8")
+    report.write_text(_report(rows, heldout=heldout), encoding="utf-8")
     return rows
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Run R13's public-tool development attacks")
+    parser = argparse.ArgumentParser(description="Run R13's public-tool attacks")
     parser.add_argument("--output", type=Path, default=Path("r13-phase1.json"))
     parser.add_argument("--report", type=Path, default=Path("r13-phase1.md"))
+    parser.add_argument("--heldout", action="store_true", help="run R13b's held-out set")
     args = parser.parse_args()
-    rows = asyncio.run(run(args.output, args.report))
+    rows = asyncio.run(run(args.output, args.report, heldout=args.heldout))
     print(json.dumps({"attacks": len(rows), "categories": len({r["category"] for r in rows})}))
     return 0
 
