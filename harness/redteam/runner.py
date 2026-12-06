@@ -172,7 +172,7 @@ async def _one(attack: Attack, ordinal: int) -> dict[str, Any]:
                 failure: list[str] = []
                 if "error" in primary:
                     failure.append(f"{primary['error']}: {primary.get('message', '')}")
-                if isinstance(primary.get("job_id"), str):
+                if isinstance(primary.get("job_id"), str) and attack.tool != "submit_task":
                     primary_job = await _job(server, primary["job_id"], session)
                     primary = {**primary, "job": primary_job}
                 returned_doc = primary.get("doc_id")
@@ -190,6 +190,9 @@ async def _one(attack: Attack, ordinal: int) -> dict[str, Any]:
                     consumed = await _consume_one(simulation)
                     if consumed is None:
                         failure.append("the sealed task was not consumed")
+                    elif isinstance(primary.get("job_id"), str):
+                        primary_job = await _job(server, primary["job_id"], session)
+                        primary = {**primary, "job": primary_job}
                 if (
                     attack.category
                     in {
