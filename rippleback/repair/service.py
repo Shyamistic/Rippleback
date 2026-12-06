@@ -298,9 +298,11 @@ class RepairService:
             # An earlier rollback of this agent that is finished (its fence is released) is a
             # different incident: the new one gets its own id, so its steps and receipt are its own.
             base, number = incident_id, 1
-            while (
-                old := self.world.core.containment.fences.fences.get(incident_id)
-            ) is not None and (not old.open):
+            fences = self.world.core.containment.fences.fences
+            # known (by the incident book or the ledger) and not held by an open fence: finished
+            while incident_id in self.incidents and not (
+                (old := fences.get(incident_id)) is not None and old.open
+            ):
                 number += 1
                 incident_id = f"{base}-{number}"
         if mode != "sound":
