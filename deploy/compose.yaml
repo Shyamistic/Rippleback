@@ -85,6 +85,12 @@ services:
     ports:
       - "127.0.0.1:${RB_MAILPIT_SMTP_PORT:-18425}:1025"
       - "127.0.0.1:${RB_MAILPIT_API_PORT:-18426}:8025"
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 10s
     restart: unless-stopped
 
   store:
@@ -295,6 +301,15 @@ services:
     read_only: true
     tmpfs:
       - /tmp
+    # A worker is a process started inside this container, so the check is the container's own
+    # health (the interpreter and the worker code load), not the gateway: when the gateway
+    # restarts, the agents must not all restart with it.
+    healthcheck:
+      test: ["CMD", "python", "-c", "import agents.worker"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
     restart: unless-stopped
   sinkhole:
     # The logged bypass honeypot (rippleback.gateway.sinkhole). On agent_net only; it holds the
@@ -321,6 +336,17 @@ services:
     depends_on:
       gateway:
         condition: service_healthy
+    # Listening on the DNS port (read from /proc, so the check is not itself a logged lookup).
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import sys; sys.exit(0 if any(':0035 ' in line for line in open('/proc/net/udp')) else 1)"
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
     restart: unless-stopped
   agent-approver:
     <<: *agent

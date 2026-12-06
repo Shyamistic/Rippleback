@@ -19,22 +19,28 @@ volumes:
 services:
   postgres:
     container_name: ${RB_CONTAINER_PREFIX:-rb-prod}-postgres
+    mem_limit: 1024m
 
   bank:
     container_name: ${RB_CONTAINER_PREFIX:-rb-prod}-bank
+    mem_limit: 128m
     ports: !reset []
 
   mailpit:
     container_name: ${RB_CONTAINER_PREFIX:-rb-prod}-mailpit
+    mem_limit: 128m
     ports: !reset []
 
   store:
     container_name: ${RB_CONTAINER_PREFIX:-rb-prod}-store
+    mem_limit: 384m
   effects:
     # The effect server (R2a): data_net only, no host port.
     container_name: ${RB_CONTAINER_PREFIX:-rb-prod}-effects
+    mem_limit: 256m
   gateway:
     container_name: ${RB_CONTAINER_PREFIX:-rb-prod}-gateway
+    mem_limit: 1280m
     environment:
       # Only the LLM proxy holds the provider key.
       RB_LLM_API_KEY: !reset null
@@ -49,42 +55,52 @@ services:
 
   agent-matcher:
     container_name: ${RB_CONTAINER_PREFIX:-rb-prod}-agent-matcher
+    mem_limit: 128m
     networks:
       - agent_net
   agent-approver:
     container_name: ${RB_CONTAINER_PREFIX:-rb-prod}-agent-approver
+    mem_limit: 128m
     networks:
       - agent_net
   agent-payments:
     container_name: ${RB_CONTAINER_PREFIX:-rb-prod}-agent-payments
+    mem_limit: 128m
     networks:
       - agent_net
   agent-reconciler-reporter:
     container_name: ${RB_CONTAINER_PREFIX:-rb-prod}-agent-reconciler-reporter
+    mem_limit: 128m
     networks:
       - agent_net
   agent-orchestrator:
     container_name: ${RB_CONTAINER_PREFIX:-rb-prod}-agent-orchestrator
+    mem_limit: 128m
     networks:
       - agent_net
   agent-inbox:
     container_name: ${RB_CONTAINER_PREFIX:-rb-prod}-agent-inbox
+    mem_limit: 128m
     networks:
       - agent_net
   agent-vendor-master:
     container_name: ${RB_CONTAINER_PREFIX:-rb-prod}-agent-vendor-master
+    mem_limit: 128m
     networks:
       - agent_net
   agent-reconciler:
     container_name: ${RB_CONTAINER_PREFIX:-rb-prod}-agent-reconciler
+    mem_limit: 128m
     networks:
       - agent_net
   agent-reporter:
     container_name: ${RB_CONTAINER_PREFIX:-rb-prod}-agent-reporter
+    mem_limit: 128m
     networks:
       - agent_net
   agent-assistant:
     container_name: ${RB_CONTAINER_PREFIX:-rb-prod}-agent-assistant
+    mem_limit: 128m
     networks:
       - agent_net
 
@@ -117,6 +133,17 @@ services:
       - http://gateway:8080
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
+    # The gateway answering is what the consumer needs; the watchdog restarts it when it stops.
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://gateway:8080/healthz', timeout=3)"
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 30s
     mem_limit: 300m
     restart: unless-stopped
   ops:
@@ -127,6 +154,7 @@ services:
       context: ..
       dockerfile: deploy/ops.Dockerfile
     container_name: ${RB_CONTAINER_PREFIX:-rb-prod}-ops
+    mem_limit: 384m
     networks:
       - ops_net
     environment:
@@ -170,6 +198,7 @@ services:
       context: ..
       dockerfile: deploy/llmproxy.Dockerfile
     container_name: ${RB_CONTAINER_PREFIX:-rb-prod}-llmproxy
+    mem_limit: 256m
     networks: [agent_net, egress_net]
     environment:
       RB_LLM_PROVIDER: ${RB_LLM_PROVIDER:-fake}
@@ -204,6 +233,7 @@ services:
   caddy:
     image: caddy:2.10-alpine
     container_name: ${RB_CONTAINER_PREFIX:-rb-prod}-caddy
+    mem_limit: 128m
     depends_on:
       ops:
         condition: service_healthy
@@ -227,4 +257,37 @@ services:
       - ./prod/caddy-entrypoint.sh:/usr/local/bin/rb-caddy-entrypoint.sh:ro
     # The tr wrapper tolerates a Windows checkout during local rehearsal; Linux VM clones use LF.
     command: ["/bin/sh", "-c", "tr -d '\\r' < /usr/local/bin/rb-caddy-entrypoint.sh | /bin/sh"]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:2019/config/"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 30s
     restart: unless-stopped
+
+  # Restarts a container Docker reports unhealthy (a restart policy only covers exits). It reaches
+  # the Docker socket and nothing else: no network, no ports, not on any application network.
+  watchdog:
+    image: ${RB_WATCHDOG_IMAGE:-docker:27-cli}
+    container_name: ${RB_CONTAINER_PREFIX:-rb-prod}-watchdog
+    mem_limit: 64m
+    network_mode: none
+    environment:
+      RB_WATCHDOG_PREFIX: ${RB_CONTAINER_PREFIX:-rb-prod}
+      RB_WATCHDOG_INTERVAL_S: ${RB_WATCHDOG_INTERVAL_S:-15}
+    command: ["/bin/sh", "/watchdog.sh"]
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./prod/watchdog.sh:/watchdog.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "test -S /var/run/docker.sock"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  # Services the base file defines that the overlay does not otherwise change: a memory limit only.
+  sinkhole:
+    mem_limit: 64m
+  seed:
+    mem_limit: 256m
