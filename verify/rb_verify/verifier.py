@@ -195,6 +195,7 @@ def _check_closure(bundle: Bundle, receipt: JsonObject, chain_view: ChainView) -
         if event.get("kind") == "repair_step"
         and isinstance(event.get("payload"), dict)
         and event["payload"].get("step") == "extend"
+        and event["payload"].get("incident_id") == receipt.get("incident_id")
         and isinstance(event["payload"].get("round"), int)
     ]
     rounds = max((event["payload"]["round"] for event in extends), default=0)
@@ -302,7 +303,12 @@ def _check_clean_set(bundle: Bundle, receipt: JsonObject) -> CheckResult:
             {"contaminated": contaminated},
         )
     concurrent_error = _concurrent_keys_error(
-        bundle, clean, {str(k[0]) for k in after_keys}, damaged_keys, repair_created_keys
+        bundle,
+        clean,
+        {str(k[0]) for k in after_keys},
+        damaged_keys,
+        repair_created_keys,
+        receipt.get("incident_id"),
     )
     if concurrent_error is not None:
         return CheckResult(4, "clean_set", "fail", concurrent_error, "E_CLEAN_SET_CHANGED")
@@ -360,6 +366,7 @@ def _concurrent_keys_error(
     clean_keys: set[str],
     damaged_keys: set[object],
     repair_created_keys: set[object],
+    incident_id: object = None,
 ) -> str | None:
     """Concurrent keys (bundle.md section 4, decision D00-62): a clean record key that a clean
     lane wrote after the incident's fence was installed is left out of the clean sets and listed
@@ -382,6 +389,7 @@ def _concurrent_keys_error(
         if event.get("kind") == "fence"
         and isinstance(event.get("payload"), dict)
         and event["payload"].get("operation") == "install"
+        and event["payload"].get("incident_id") == incident_id  # a ledger can hold several
     ]
     if not installs:
         return "the bundle has no fence install event to date the concurrent writes from"
