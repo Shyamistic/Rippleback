@@ -155,6 +155,8 @@ a refund or a transfer reversal compensates (null otherwise).
   ] }
 ```
 
+A view that starts after seq 1 (decision D00-74) leaves out the entries the bank made before the view's first event.
+
 Repair keys follow `tools.md` section 6 (decision D00-47): the k-th effect a redone task submits in
 repair epoch e carries `rb-repair:<incident_id>:<e>:<original task id>:<k>`, and a compensation of
 an original effect carries `rb-comp:<incident_id>:<e>:<effect id>` (ids without their `task:` or

@@ -4,6 +4,16 @@ Newest first. A revision is approved by the owners named in `RULES.md` section 3
 what changed and which work items must change code or tests because of it.
 
 ---
+## bundle.md sections 1 and 5: the bundle's view starts at the incident, R12, 7 Dec 2026
+Decision D00-74 (owner: Shyam). `events.jsonl` need not start at seq 1: the producer starts the view at
+the oldest event the incident needs (an event of every root, the `task_start` of every task active
+from there on, the `effect_submit` of every effect released or compensated from there on), and
+`receipt.log_range.from_seq`, `chain.genesis_prev_hash` and `chain.event_count` follow. Section 5 gains
+one sentence: bank entries made before the first event of the view are left out of `bank/statement.json`.
+The text of `rb-verify` does not change (it already checks the chain from `log_range.from_seq`); a
+verifier that did not need the whole log before still does not. **Acts:** R12 (receipt builder; test
+`tests/repair/test_verify_scales.py`).
+
 ## bundle.md section 7.1: a task the redo cannot re-run is not_redone, R5b, 6 Dec 2026
 Decision D00-73 (owner: Shyam), generalising D00-65. A task in the damage set that the redo path
 could not re-run (an orchestrator or assistant task, a task of a kind the redo does not know, a redo

@@ -13,7 +13,7 @@ from __future__ import annotations
 import hashlib
 import json
 import zipfile
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -21,7 +21,13 @@ from typing import Any
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from rippleback.closure import DamageSet, InMemoryLedgerView, closure
+from rippleback.closure import (
+    DamageSet,
+    InMemoryLedgerView,
+    VersionMeta,
+    closure,
+    parse_event,
+)
 from rippleback.gateway.events import PendingEvent
 from rippleback.repair.model import Incident
 from rippleback.repair.planner import (
@@ -129,6 +135,84 @@ def _point(event: Event) -> dict[str, Any]:
     return {"seq": event["seq"], "ts": event["ts"]}
 
 
+WINDOW_SPAN = 256
+EFFECT_REFS = ("effect_release", "effect_compensate")
+
+
+def _mentions(event: Event, ref: str) -> bool:
+    return ref in json.dumps(event["payload"], default=str)
+
+
+def _anchor(events: Sequence[Event], roots: Sequence[str]) -> int | None:
+    """The seq of the earliest event of `events` that belongs to a root, or None when a root has
+    no event among them."""
+    found: list[int] = []
+    for ref in roots:
+        kind, _, name = ref.partition(":")
+        seqs = [
+            int(e["seq"])
+            for e in events
+            if (kind == "task" and e["task_id"] == name)
+            or (kind == "version" and e["kind"] == "write" and e["payload"].get("version") == ref)
+            or (kind not in ("task", "version") and _mentions(e, ref))
+        ]
+        if not seqs:
+            return None
+        found.append(min(seqs))
+    return min(found) if found else None
+
+
+def window_done(roots: Sequence[str]) -> Callable[[Sequence[Event]], bool]:
+    """Whether the events hold everything the incident's view needs (D00-74): an event of every
+    root, the `task_start` of every task that has an event from the first root event on, and the
+    `effect_submit` of every effect released or compensated from then on. Nothing older can be
+    tainted, because a read never sees a version written later (D00-56)."""
+
+    def done(events: Sequence[Event]) -> bool:
+        anchor = _anchor(events, roots)
+        if anchor is None:
+            return False
+        started = {e["task_id"] for e in events if e["kind"] == "task_start"}
+        submitted = {e["payload"].get("effect") for e in events if e["kind"] == "effect_submit"}
+        for e in events:
+            if int(e["seq"]) < anchor:
+                continue
+            if e["task_id"] and e["task_id"] not in started:
+                return False
+            if e["kind"] in EFFECT_REFS and e["payload"].get("effect") not in submitted:
+                return False
+        return True
+
+    return done
+
+
+def read_back(
+    world: World,
+    head_seq: int,
+    events: Sequence[Event],
+    done: Callable[[Sequence[Event]], bool],
+) -> tuple[Event, ...]:
+    """The ledger from its head backwards, in steps that grow fourfold, until `done(events)`.
+    The cost follows how far back the incident reaches, not how long the ledger is."""
+    got = tuple(events)
+    span = WINDOW_SPAN
+    while not done(got):
+        first = int(got[0]["seq"]) if got else head_seq + 1
+        if first <= 1:
+            break
+        got = tuple(world.ledger.events(max(1, first - span), first - 1)) + got
+        span *= 4
+    return got
+
+
+def _instant(text: object) -> datetime | None:
+    try:
+        moment = datetime.fromisoformat(str(text).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return moment.astimezone(UTC) if moment.tzinfo else moment.replace(tzinfo=UTC)
+
+
 @dataclass(slots=True)
 class _Version:
     version_id: str
@@ -148,8 +232,8 @@ class _Version:
 class _Facts:
     """The log and the store, indexed once for one receipt."""
 
-    def __init__(self, world: World, incident_id: str) -> None:
-        self.events: list[Event] = list(world.ledger.events())
+    def __init__(self, world: World, incident_id: str, events: Sequence[Event]) -> None:
+        self.events: list[Event] = list(events)
         self.incident_id = incident_id
         self.steps: list[Event] = [
             e
@@ -178,6 +262,9 @@ class _Facts:
                 )
             )
         self.by_id = {v.version_id: v for v in self.versions}
+        self.by_key: dict[str, list[_Version]] = {}
+        for v in self.versions:
+            self.by_key.setdefault(v.key, []).append(v)
         self.redo_tasks = {
             e["task_id"]: e["payload"]["redo_of"]
             for e in self.events
@@ -211,14 +298,25 @@ class _Facts:
         ]
         return found[-1] if found else None
 
+    def version_table(self) -> list[VersionMeta]:
+        """The closure's version table (D00-40) from the store, with writers found in the view."""
+        return [
+            VersionMeta(
+                v.version_id,
+                v.key,
+                v.table,
+                "delete" if v.value is None else "create" if v.previous is None else "update",
+                v.writer_seq,
+            )
+            for v in self.versions
+        ]
+
     def keys_of(self, table_prefix: str | None = None) -> list[str]:
         return sorted({v.key for v in self.versions})
 
     def live(self, key: str, upto_seq: int | None = None) -> _Version | None:
         chosen: _Version | None = None
-        for v in self.versions:
-            if v.key != key:
-                continue
+        for v in self.by_key.get(key, ()):
             if upto_seq is not None and v.writer_seq is not None and v.writer_seq > upto_seq:
                 continue
             chosen = v
@@ -231,7 +329,12 @@ def _leaf(v: _Version) -> dict[str, str]:
 
 async def finish(world: World, incident: Incident, epoch: int) -> Event:
     """Append the closing `verify` step unless it already is the last step of the incident."""
-    events = world.ledger.events()
+    head = world.ledger.head
+    mine: Callable[[Sequence[Event]], bool] = lambda found: any(  # noqa: E731
+        e["kind"] == "repair_step" and e["payload"]["incident_id"] == incident.incident_id
+        for e in found
+    )
+    events = read_back(world, head.seq if head else 0, (), mine)
     steps = [
         e
         for e in events
@@ -271,10 +374,19 @@ async def build_bundle(
 ) -> Bundle:
     """The signed receipt and the bundle files for the incident repaired in `epoch`."""
     verify = await finish(world, incident, epoch)
-    facts = _Facts(world, incident.incident_id)
+    head = world.ledger.head
+    assert head is not None
+    # The view is the part of the ledger the incident reaches into (D00-74), not all of it.
+    events = read_back(world, head.seq, (), window_done(incident.roots))
+    facts = _Facts(world, incident.incident_id, events)
     extend = {e["payload"]["target"]: e for e in facts.steps if e["payload"]["step"] == "extend"}
     roots = [*incident.roots, *sorted(extend)]
-    view = world.view(below_epoch=epoch)
+    if extend:
+        events = read_back(world, head.seq, events, window_done(roots))
+        facts = _Facts(world, incident.incident_id, events)
+    view = InMemoryLedgerView(
+        [parse_event(e) for e in events], versions=facts.version_table(), below_epoch=epoch
+    )
     damage = closure(roots, view)
     members = [m.to_json() for m in damage]
     alert = _alert(facts, roots)
@@ -294,9 +406,7 @@ async def build_bundle(
         }
         for d in (invariants if invariants is not None else finance_invariants())
     ]
-    head = world.ledger.head
-    assert head is not None
-    all_events = world.ledger.events()
+    all_events = events
     rounds = max((int(e["payload"]["round"]) for e in extend.values()), default=0)
     onset = next((e for e in all_events if e["seq"] == incident.onset_seq), all_events[0])
     identified = alert or install
@@ -309,7 +419,7 @@ async def build_bundle(
         "gateway_id": world.core.gateway_id,
         "run_id": incident.run_id,
         "mode": "sim",
-        "log_range": {"from_seq": 1, "to_seq": head.seq},
+        "log_range": {"from_seq": int(all_events[0]["seq"]), "to_seq": head.seq},
         "repair_epoch": epoch,
         "chain": {
             "genesis_prev_hash": all_events[0]["prev_hash"],
@@ -855,6 +965,14 @@ def _files(
         )
     statement = world.bank.statement()
     by_id = {e["entry_id"]: e for e in statement["entries"]}
+    if events and int(events[0]["seq"]) > 1:
+        # A view that starts after the first event leaves out the bank entries made before it.
+        began = _instant(events[0]["ts"])
+        by_id = {
+            k: e
+            for k, e in by_id.items()
+            if began is None or (_instant(e["created_at"]) or began) >= began
+        }
     bank = {
         "schema_version": 1,
         "account": "rippleback-demo-operating",
