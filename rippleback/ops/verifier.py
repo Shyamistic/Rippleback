@@ -21,7 +21,7 @@ from typing import Any, Final
 from .envelope import JsonObject, backend_restarting
 
 logger = logging.getLogger("rippleback.ops.verifier")
-VERIFY_TIMEOUT_S: Final = 6.0
+VERIFY_TIMEOUT_S: Final = 25.0
 
 
 def verifier_command() -> list[str] | None:
