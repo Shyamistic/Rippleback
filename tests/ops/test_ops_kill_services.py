@@ -1,7 +1,8 @@
 """R12: kill each backend service in turn while an MCP client calls every tool (in process).
 
-The real gateway, store, effect server and LLM proxy run over loopback as in `test_ops_judge_session`
-(scripted model, no monitor). Each service is put in two failure states in turn, "down" (refuses
+The real gateway, store, effect server and LLM proxy run over loopback, as in
+`test_ops_judge_session` (scripted model, no monitor).
+Each service is put in two failure states in turn, "down" (refuses
 every request) and "hang" (accepts and never answers), while a judge's client calls every tool the
 server lists. Every call must come back inside its deadline with a result or a plain error that
 names no stack frame, and the first call after the service returns must work, with no restart of
@@ -102,7 +103,7 @@ class HttpxShim:
     def __getattr__(self, name: str) -> Any:
         return getattr(httpx2, name)
 
-    def ASGITransport(self, app: Any, **kwargs: Any) -> Any:  # noqa: N802
+    def ASGITransport(self, app: Any, **kwargs: Any) -> Any:
         return httpx2.ASGITransport(app=self.switches.wrap(app), **kwargs)
 
 
@@ -155,7 +156,7 @@ def test_no_killed_service_makes_a_tool_hang_or_leak_a_trace(
             switches.by_name["gateway"] = control
             transport = httpx2.ASGITransport(app=control, client=("10.30.0.2", 50000))
             backend = GatewayBackend(config, control_transport=transport)
-            async with backend.running(), serving(OpsServer(config, backend)) as url:  # noqa: SIM117
+            async with backend.running(), serving(OpsServer(config, backend)) as url:
                 names: set[str] = set()
                 round_number = 0
                 for service in SERVICES:

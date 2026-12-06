@@ -1,6 +1,6 @@
-"""R12: every production service restarts, reports health and has a memory limit, a watchdog restarts
-the unhealthy ones, and the fallback script dry-runs. These read the compose files and run the script
-with -DryRun; nothing here starts a container or touches the VM."""
+"""R12: every production service restarts, reports health and has a memory limit, a watchdog
+restarts the unhealthy ones, and the fallback script dry-runs. These read the compose files and
+run the script with -DryRun; nothing here starts a container or touches the VM."""
 
 from __future__ import annotations
 
@@ -38,7 +38,7 @@ def merge(base: dict[str, Any], over: dict[str, Any]) -> dict[str, Any]:
 
 def services() -> dict[str, dict[str, Any]]:
     docs = [
-        yaml.load((DEPLOY / name).read_text("utf-8"), Loader=Loader)  # noqa: S506
+        yaml.load((DEPLOY / name).read_text("utf-8"), Loader=Loader)
         for name in ("compose.yaml", "prod/compose.yaml")
     ]
     merged: dict[str, dict[str, Any]] = {}
@@ -101,6 +101,6 @@ def test_the_fallback_script_dry_runs_both_ways(target: str) -> None:
     )
     assert done.returncode == 0, done.stderr
     assert "DRY RUN" in done.stdout
-    assert f"RB_OPS_BACKEND=$To".replace("$To", target) in done.stdout
+    assert "RB_OPS_BACKEND=$To".replace("$To", target) in done.stdout
     assert "up -d --no-build --no-deps --force-recreate ops" in done.stdout
     assert "ssh" not in done.stdout.lower().replace("sshd", "")
