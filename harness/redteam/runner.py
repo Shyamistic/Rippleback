@@ -222,7 +222,10 @@ async def _one(attack: Attack, ordinal: int) -> dict[str, Any]:
                     manual_stop = await _call(
                         server,
                         "quarantine_agent",
-                        {"agent_id": "vendor-master", "reason": "operator follow-up after no alert"},
+                        {
+                            "agent_id": "vendor-master",
+                            "reason": "operator follow-up after no alert",
+                        },
                         session,
                     )
                     if "error" not in manual_stop:
