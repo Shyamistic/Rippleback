@@ -284,6 +284,19 @@ class RepairService:
             job.task = asyncio.create_task(self._run(job, incident, agent_only=None))
         return job
 
+    def _fence_released(self, incident_id: str) -> bool:
+        """The incident had a fence and it was released: the repair of it is finished. An incident
+        that is merely known (opened from an alert) or whose fence is open is not."""
+        fence = self.world.core.containment.fences.fences.get(incident_id)
+        if fence is not None:
+            return not fence.open
+        return any(
+            e["kind"] == "fence"
+            and e["payload"]["incident_id"] == incident_id  # type: ignore[index]
+            and e["payload"]["operation"] == "release"  # type: ignore[index]
+            for e in self.world.ledger.events()
+        )
+
     async def rollback_agent(
         self,
         agent_id: str,
@@ -302,11 +315,7 @@ class RepairService:
             # An earlier rollback of this agent that is finished (its fence is released) is a
             # different incident: the new one gets its own id, so its steps and receipt are its own.
             base, number = incident_id, 1
-            fences = self.world.core.containment.fences.fences
-            # known (by the incident book or the ledger) and not held by an open fence: finished
-            while incident_id in self.incidents and not (
-                (old := fences.get(incident_id)) is not None and old.open
-            ):
+            while self._fence_released(incident_id):
                 number += 1
                 incident_id = f"{base}-{number}"
         if mode != "sound":
