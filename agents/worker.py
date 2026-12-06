@@ -128,6 +128,13 @@ async def run() -> int:
     return 0
 
 
+def _describe(error: BaseException) -> str:
+    """The error, with the errors inside an exception group spelled out."""
+    if isinstance(error, BaseExceptionGroup):
+        return "; ".join(_describe(inner) for inner in error.exceptions)
+    return f"{type(error).__name__}: {error}"
+
+
 async def redo(runtime: TaskRuntime, role: str, request: dict[str, Any]) -> dict[str, Any]:
     """Run the redo tasks the repair service queues for this agent, concurrently.
 
@@ -152,7 +159,7 @@ async def redo(runtime: TaskRuntime, role: str, request: dict[str, Any]) -> dict
             execution = task.result()
             done.append({"task_id": execution.task_id, "result": execution.result})
         except Exception as error:  # the redo task ended as an error; the repair sees it
-            done.append({"error": f"{type(error).__name__}: {error}"[:300]})
+            done.append({"error": _describe(error)[:600]})
     return {"ok": True, "redone": done}
 
 

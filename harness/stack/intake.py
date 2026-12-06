@@ -18,6 +18,7 @@ import asyncio
 import json
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from collections.abc import Callable
@@ -72,11 +73,12 @@ def redo_once(prefix: str, role: str, token: str, wait: float, linger: float) ->
     `linger` seconds after the last grant it started. The repair waits up to 180 s for its redo
     tasks, so a poll that starts within `wait` of the repair's `execute` is in time.
     """
+    errors = tempfile.TemporaryFile()  # noqa: SIM115
     process = subprocess.Popen(
         ["docker", "exec", "-i", f"{prefix}-agent-{role}", "python", "-m", "agents.worker", "run"],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
-        stderr=subprocess.DEVNULL,
+        stderr=errors,
         text=True,
         encoding="utf-8",
         errors="replace",
@@ -91,10 +93,13 @@ def redo_once(prefix: str, role: str, token: str, wait: float, linger: float) ->
         process.stdin.flush()
         answer = json.loads(process.stdout.readline() or "{}")
         if answer.get("redone") or not answer.get("ok"):  # an idle poll says nothing
-            print(f"redo {role}: {json.dumps(answer)[:400]}", file=sys.stderr, flush=True)
+            errors.seek(0)
+            tail = errors.read().decode("utf-8", "replace")[-400:]
+            print(f"redo {role}: {json.dumps(answer)[:400]} {tail}", file=sys.stderr, flush=True)
     finally:
         process.kill()
         process.wait()
+        errors.close()
 
 
 def serve_redo(prefix: str, role: str, wait: float = 20.0, linger: float = 6.0) -> None:
