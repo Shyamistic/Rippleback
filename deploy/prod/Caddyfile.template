@@ -5,7 +5,7 @@
     __EMAIL_DIRECTIVE__
 }
 
-{$RB_HOSTNAME} {
+{$RB_HOSTNAME}__BACKUP_HOST__ {
     encode gzip
     # One JSON line per request, with its status, on the container's output.
     log {

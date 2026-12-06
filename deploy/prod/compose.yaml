@@ -181,6 +181,7 @@ services:
       - ops_net
     environment:
       RB_HOSTNAME: ${RB_HOSTNAME:?RB_HOSTNAME is not set; see deploy/.env.example}
+      RB_HOSTNAME_BACKUP: ${RB_HOSTNAME_BACKUP:-}
       RB_OPS_PORT: ${RB_OPS_PORT:-8000}
       RB_TLS_MODE: ${RB_TLS_MODE:-production}
       RB_LETSENCRYPT_STAGING: ${RB_LETSENCRYPT_STAGING:-false}

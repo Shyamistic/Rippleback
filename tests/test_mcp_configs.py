@@ -25,6 +25,11 @@ def _documented_endpoint() -> str:
     return found.pop()
 
 
+def _backup_endpoint() -> str:
+    """The same server under its nip.io name, listed in the instructions as the backup URL."""
+    return _documented_endpoint().replace(".sslip.io", ".nip.io")
+
+
 def _urls_in(path: Path) -> set[str]:
     return {u.rstrip(".,;") for u in URL.findall(path.read_text(encoding="utf-8"))}
 
@@ -49,7 +54,8 @@ def test_every_config_file_names_the_documented_endpoint() -> None:
     assert len(files) >= 5, "expected the config files and the instructions"
     for path in files:
         hosts = {u for u in _urls_in(path) if u.endswith(ENDPOINT_PATH)}
-        assert hosts <= {endpoint}, f"{path.relative_to(ROOT)} names {hosts - {endpoint}}"
+        allowed = {endpoint, _backup_endpoint()} if path.suffix == ".md" else {endpoint}
+        assert hosts <= allowed, f"{path.relative_to(ROOT)} names {hosts - allowed}"
     for path in MCP.rglob("*.json"):
         assert _urls_in(path) == {endpoint}, f"{path.relative_to(ROOT)} must name {endpoint}"
 

@@ -1,6 +1,7 @@
 # Connect your AI to Rippleback
 
 Endpoint: `https://rippleback-35-154-156-136.sslip.io/mcp`. Streamable HTTP, no key, no login, public.
+Backup URL (same server, its own TLS certificate, served by Caddy as a second hostname): `https://rippleback-35-154-156-136.nip.io/mcp`. Use it only if the primary name does not resolve for you.
 Check it first: `curl https://rippleback-35-154-156-136.sslip.io/healthz` answers `{"status":"ok", ...}`.
 
 | Your client | File here | Where it goes |
