@@ -15,7 +15,9 @@ import yaml
 DEPLOY = Path(__file__).resolve().parents[2] / "deploy"
 ONE_SHOT = {"seed"}  # runs once and exits, so it has no health to report
 MIB = 1024 * 1024
-BUDGET_MIB = 6144  # an 8 GB VM leaves 2 GB for the OS, Docker and the page cache
+BUDGET_MIB = (
+    3328  # a 4 GB VM leaves 0.75 GB for the OS and Docker; limits are caps, not reservations
+)
 
 
 class Loader(yaml.SafeLoader):
@@ -62,7 +64,11 @@ def test_every_prod_service_restarts_reports_health_and_has_a_memory_limit() -> 
         assert service.get("restart") in ("unless-stopped", "always"), f"{name}: restart policy"
         assert service.get("healthcheck", {}).get("test"), f"{name}: healthcheck"
         assert service.get("mem_limit"), f"{name}: memory limit"
-    total = sum(megabytes(str(s["mem_limit"])) for s in found.values() if "mem_limit" in s)
+    total = sum(
+        megabytes(str(s["mem_limit"]))
+        for n, s in found.items()
+        if "mem_limit" in s and n not in ONE_SHOT
+    )
     assert total <= BUDGET_MIB, f"memory limits add up to {total} MiB, over {BUDGET_MIB} MiB"
 
 

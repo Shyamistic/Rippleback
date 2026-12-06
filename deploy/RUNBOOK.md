@@ -183,8 +183,8 @@ re-run health, Inspector and certificate checks. Do not use AWS credentials on t
 ## 4b. Crash resistance and the one-command fallback (R12)
 
 Every service in `deploy/compose.yaml` plus `deploy/prod/compose.yaml` has `restart: unless-stopped`
-(the one-shot `seed` excepted), a healthcheck and a `mem_limit`. The limits add up to about 5.6 GB, so the
-stack fits an 8 GB VM with 2 GB left for the OS and Docker (`tests/deploy/test_prod_hardening.py`).
+(the one-shot `seed` excepted), a healthcheck and a `mem_limit`. The limits add up to about 3.1 GB, sized for the 4 GB VM (on an
+8 GB VM they are still caps, so nothing needs changing); the OS and Docker keep the rest (`tests/deploy/test_prod_hardening.py`).
 A restart policy only covers a container that exits, so the `watchdog` service restarts any container
 Docker reports `unhealthy`, at most once a minute each, and logs one line per restart
 (`docker logs rb-prod-watchdog`). It has the Docker socket and no network. Agent containers are checked
