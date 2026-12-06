@@ -263,8 +263,8 @@ class _Facts:
             )
         self.by_id = {v.version_id: v for v in self.versions}
         self.by_key: dict[str, list[_Version]] = {}
-        for v in self.versions:
-            self.by_key.setdefault(v.key, []).append(v)
+        for each in self.versions:
+            self.by_key.setdefault(each.key, []).append(each)
         self.redo_tasks = {
             e["task_id"]: e["payload"]["redo_of"]
             for e in self.events
@@ -338,9 +338,9 @@ async def finish(world: World, incident: Incident, epoch: int) -> Event:
     steps = [
         e
         for e in events
-        if e["kind"] == "repair_step" and e["payload"]["incident_id"] == incident.incident_id  # type: ignore[index]
+        if e["kind"] == "repair_step" and e["payload"]["incident_id"] == incident.incident_id
     ]
-    if steps and steps[-1]["payload"]["step"] == "verify":  # type: ignore[index]
+    if steps and steps[-1]["payload"]["step"] == "verify":
         return steps[-1]
     async with world.core.commit_lock:
         [ref] = await world.core.append_locked(
