@@ -44,9 +44,10 @@ from .runtime import Reply, TaskRun
 
 REDO_TIMEOUT_SECONDS = 180.0
 
-REDOABLE_KINDS = frozenset({"queue"})
-"""The kinds of task the container redo can re-run. A task of any other kind is recorded as not
-redone with its reason, and the repair goes on (D00-73)."""
+REDOABLE_KINDS = frozenset({"queue", "step"})
+"""The kinds of task the container redo can re-run: a task that claims from its queue, and a task
+that works one plan step (the grant names the step, and the worker runs that step again). A task
+of any other kind is recorded as not redone with its reason, and the repair goes on (D00-73)."""
 
 
 def task_kind(original: TaskRun) -> str:
@@ -75,8 +76,6 @@ def cannot_rerun_reason(kind: str, original: TaskRun) -> str:
         )
     if kind == "assistant":
         return "an assistant task is a model run on a prompt the repair does not hold"
-    if kind == "step":
-        return "a plan-step task has no queue item to claim and its step is not re-run here"
     first = original.calls[0].tool if original.calls else "no call"
     return f"the redo path does not know how to re-run a task that starts with {first}"
 
@@ -132,11 +131,14 @@ class ContainerRedoScheduler(RedoScheduler):
         sessions: list[RedoSession] = []
         self._identities = {}
         redoable: list[RedoSpec] = []
+        step_keys: dict[str, str] = {}
         for spec in self.specs:
             original = book.get(task_id_of(spec.task))
             kind = task_kind(original)
             if kind in REDOABLE_KINDS:
                 redoable.append(spec)
+                if kind == "step":  # the step the task worked, named by its first call
+                    step_keys[spec.task] = str(original.calls[0].arguments["key"])
             else:
                 await ctx.not_redone_task(
                     spec.task, not_redone(spec.task, cannot_rerun_reason(kind, original))
@@ -177,6 +179,7 @@ class ContainerRedoScheduler(RedoScheduler):
                     "config_version": grant.config_version,
                     "epoch": grant.epoch,
                     "redo_of": spec.task,
+                    **({"step_key": step_keys[spec.task]} if spec.task in step_keys else {}),
                 }
             )
         watchers = [asyncio.create_task(self._watch(s)) for s in sessions]
