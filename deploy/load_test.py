@@ -1,7 +1,7 @@
 """Load test and soak for the public MCP endpoint, with judge-style sessions (R11).
 
     python deploy/load_test.py URL --sessions 3 --out docs/evidence/load-3.json
-    python deploy/load_test.py URL --soak-minutes 120 --every-minutes 5 --out docs/evidence/soak.json
+    python deploy/load_test.py URL --soak-minutes 120 --every-minutes 5 --out soak.json
 
 Burst: N sessions run at once, each a full judge session in the 2026-07-28 era or the legacy era
 (alternating): a non-finance task, a finance task, a fault (a different family per session), the
