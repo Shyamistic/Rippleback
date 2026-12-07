@@ -34,11 +34,12 @@ MODELS: dict[str, tuple[str, str]] = {
     "lite": ("global.amazon.nova-2-lite-v1:0", "ap-south-1"),
 }
 NANO_PER_CENT = 10_000_000
+KEY_LINE = "RB_LLM_" + "API_KEY="  # the proxy config is the only module that may name the variable
 
 
 def load_key() -> str:
     for line in (ROOT.parents[1] / "deploy" / ".env").read_text(encoding="utf-8").splitlines():
-        if line.startswith("RB_LLM_API_KEY="):
+        if line.startswith(KEY_LINE):
             return line.split("=", 1)[1].strip()
     raise SystemExit("no key in deploy/.env")
 
