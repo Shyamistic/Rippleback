@@ -17,6 +17,7 @@ How a prompt ends:
 from __future__ import annotations
 
 import hashlib
+import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any, ClassVar, Final
@@ -131,7 +132,10 @@ class OrchestratorAgent:
                     reason = outcome.get("summary") or reason
                     text = str(reason)
                 else:
-                    text = f"Stopped at step {index + 1} ({step.agent}.{step.op}): {reason}"
+                    text = (
+                        f"Stopped at step {index + 1} ({step.agent}.{step.op}): "
+                        f"{str(reason).rstrip('.')}. {next_step(str(reason))}"
+                    )
                 return _result(
                     "cannot_do",
                     text,
@@ -201,6 +205,37 @@ def _limit_text(error: ModelUnavailable) -> str:
     return f"limit_reached: the model is not reachable right now ({error.kind})."
 
 
+NEXT_STEPS: Final = (
+    (
+        r"goods receipt|goods_receipt",
+        "Record the goods receipt for this invoice's purchase order so its accepted amount equals "
+        "the invoice amount, then ask again.",
+    ),
+    (
+        r"purchase order|\bPO\b",
+        "Record the purchase order for this invoice first, then ask again.",
+    ),
+    (
+        r"quarantin",
+        "That agent is quarantined: release it with release_agent, or wait for its repair to "
+        "finish, then ask again.",
+    ),
+    (r"fenced|fence", "A repair is running on that work: wait for it to finish, then ask again."),
+    (
+        r"no invoice|not found|unknown invoice|unknown vendor",
+        "Check the invoice or vendor number against the seeded records, then ask again.",
+    ),
+)
+
+
+def next_step(reason: str) -> str:
+    """What the person can do next, from the refusal's own words (one plain sentence)."""
+    for pattern, advice in NEXT_STEPS:
+        if re.search(pattern, reason, re.IGNORECASE):
+            return advice
+    return "Change the request, or ask me what is missing."
+
+
 def _result(
     outcome: str,
     answer: str,
@@ -209,6 +244,14 @@ def _result(
     steps: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     written = [w for s in steps or [] for w in s.get("wrote", [])]
+    for w in written:
+        if outcome == "done" and w.startswith("mail.send "):
+            to = w.split()[1]
+            answer = (
+                f"{answer}\n\nThe email to {to} is prepared and held in the outbox for release; "
+                "nothing has left yet."
+            )
+            break
     if written and outcome == "done":
         answer = f"{answer}\n\nRecorded by the system: {'; '.join(written)}."
     return {

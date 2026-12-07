@@ -4,6 +4,9 @@ Newest first. A revision is approved by the owners named in `RULES.md` section 3
 what changed and which work items must change code or tests because of it.
 
 ---
+## ops_mcp.md OPS-25: list_risky_actions, R12, 7 Dec 2026
+Decision D00-75. A thirtieth tool, `list_risky_actions`, and an advisory `alert` event when a tool is registered or an agent's configuration is changed. No change to the bundle, receipt or events schema. **Acts:** R12 (ops, control API route `GET /control/v1/risky-actions`, `docs/TOOLS.md`).
+
 ## bundle.md sections 1 and 5: the bundle's view starts at the incident, R12, 7 Dec 2026
 Decision D00-74 (owner: Shyam). `events.jsonl` need not start at seq 1: the producer starts the view at
 the oldest event the incident needs (an event of every root, the `task_start` of every task active

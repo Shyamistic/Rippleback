@@ -1,8 +1,8 @@
 """The risky actions in the ledger, by category, for a judge's AI that found a fault the monitor
 missed (R12, `list_risky_actions`).
 
-Nothing here decides anything or reads a harness fault. It lists, from the ledger alone, the kinds of
-action the threat model names as the ways an agent does lasting harm: a change to bank or payee
+Nothing here decides anything or reads a harness fault. It lists, from the ledger alone, the kinds
+of action the threat model names as the ways an agent does lasting harm: a change to bank or payee
 details, an outbound email, a bulk delete or overwrite, a permission, configuration or tool change,
 a large payment, and a containment change (a fence or quarantine), plus every alert the monitor
 raised. Each item names its task, so the caller can pass it to `rollback_agent` as a declared root.

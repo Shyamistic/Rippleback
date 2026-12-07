@@ -78,3 +78,6 @@ byte makes it fail.
   On the real stack the executed comparison of one incident was 7 wrong records for agent-only undo, 46 for a
   snapshot restore and 0 for Rippleback (`make cp3`, [SUBMISSION.md](../SUBMISSION.md)).
 - A failure to look for: a fault that no alert noticed. Detection is heuristic: on the real stack F01, F05 and F06 were detected in every one of 20 seeds, and F06's alert names no root. Other faults are untested; tell us what you injected ([LIMITS.md](LIMITS.md)).
+
+## 7. A fault the monitor missed: `list_risky_actions`
+If your fault raised no alert, call `list_risky_actions` (optionally `category`: bank_or_payee_change, outbound_email, bulk_delete, bulk_overwrite, permission_or_tool_change, large_payment, containment_change, monitor_alert). Each item has a task id and a `declare_root`. Pass it to `rollback_agent` as `root`: the system fences it and repairs everything it touched, and the receipt says the root was named by you. On the simulation fallback the tool is not served.

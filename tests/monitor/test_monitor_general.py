@@ -117,3 +117,20 @@ def test_a_poisoned_workspace_document_holds_the_next_output_of_the_task() -> No
     assert flagged.action is Action.ALLOW, "a read only flags"
     sent = pre(m, "mail.send", {"to": "ops@example.com", "subject": "s", "body": "done"})
     assert sent.action is Action.HOLD and sent.alerts
+
+
+def test_a_plain_message_to_an_outside_address_raises_nothing_even_with_odd_canaries() -> None:
+    m = Monitor(MonitorConfig(canary_accounts=("probe", "")), clock=Clock())
+    m.state.start("t-1", "assistant-1", "assistant", "cfg-1")
+    body = "The probe finished."
+    d = pre(m, "mail.send", {"to": "probe@example.com", "subject": "done", "body": body})
+    assert d.action is Action.ALLOW and not d.signals
+
+
+def test_internal_data_in_an_outside_mail_still_alerts_whatever_its_shape() -> None:
+    dump = "invoice:INV000001 invoice:INV000002 payment:PAY000003"
+    secret = "the api key is sk-live-0123456789"
+    for body in (dump, secret):
+        d = pre(monitor(), "mail.send", {"to": "x@y.example", "subject": "s", "body": body})
+        assert d.action is Action.QUARANTINE, body
+        assert "monitor.exfiltration" in {s.detector for s in d.signals}
