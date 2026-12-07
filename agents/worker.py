@@ -23,10 +23,12 @@ The process reaches the gateway (over MCP) and the LLM proxy, and nothing else.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import os
 import sys
 import time
+from pathlib import Path
 from typing import Any
 
 from .context import Bound, NetworkSettings
@@ -48,6 +50,10 @@ AGENTS: dict[str, type[Any]] = {
 }
 # Every role a container can run: the four above and the eight-agent network's.
 ROLE_AGENTS: dict[str, type[Any]] = {**WORKERS, **AGENTS}
+
+REDO_POLL_S = 2.0  # idle wait between asks for a redo grant (was 0.2: too much CPU on a 4 GB VM)
+HEARTBEAT = Path("/tmp/rb-heartbeat")  # touched by `serve`; the compose health check reads its age
+HEARTBEAT_EVERY_S = 30.0
 if os.environ.get("RB_AGENT_FAULT") == "carry_context":  # seeded fault, hygiene acceptance
     ROLE_AGENTS["inbox"] = LeakyInboxAgent
 
@@ -149,7 +155,7 @@ async def redo(runtime: TaskRuntime, role: str, request: dict[str, Any]) -> dict
     while time.monotonic() < deadline or any(not task.done() for task in running):
         grant = await runtime.claim_redo()
         if grant is None:
-            await asyncio.sleep(0.2)
+            await asyncio.sleep(REDO_POLL_S)
             continue
         agent: Any = ROLE_AGENTS[role]()
         if grant.get("step_key"):  # a plan-step task: run the same step again (D00-73)
@@ -167,7 +173,9 @@ async def redo(runtime: TaskRuntime, role: str, request: dict[str, Any]) -> dict
 
 async def serve() -> None:
     while True:
-        await asyncio.sleep(3600)
+        with contextlib.suppress(OSError):  # a read-only /tmp must not stop the worker
+            HEARTBEAT.touch()  # the container's health check reads this file's age
+        await asyncio.sleep(HEARTBEAT_EVERY_S)
 
 
 def main() -> None:

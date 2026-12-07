@@ -102,7 +102,7 @@ def redo_once(prefix: str, role: str, token: str, wait: float, linger: float) ->
         errors.close()
 
 
-def serve_redo(prefix: str, role: str, wait: float = 20.0, linger: float = 6.0) -> None:
+def serve_redo(prefix: str, role: str, wait: float = 90.0, linger: float = 6.0) -> None:
     """Poll for redo grants in one agent container, forever (a thread per role)."""
     mint = minted(prefix)
     while True:

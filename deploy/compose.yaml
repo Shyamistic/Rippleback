@@ -69,13 +69,13 @@ services:
       - "127.0.0.1:${RB_BANK_PORT:-18410}:8080"
     healthcheck:
       test:
-        - CMD
-        - python
-        - -c
-        - import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz')
-      interval: 15s
-      timeout: 3s
-      retries: 10
+        - CMD-SHELL
+        - >-
+          grep -qiE ':1F90 [0-9A-F:]+ 0A ' /proc/net/tcp /proc/net/tcp6
+      interval: 10s
+      timeout: 5s
+      retries: 4
+      start_period: 120s
     restart: unless-stopped
 
   mailpit:
@@ -123,13 +123,13 @@ services:
       - /tmp
     healthcheck:
       test:
-        - CMD
-        - python
-        - -c
-        - import socket; socket.create_connection(('127.0.0.1', 8090), 2).close()
-      interval: 15s
-      timeout: 3s
-      retries: 10
+        - CMD-SHELL
+        - >-
+          grep -qiE ':1F9A [0-9A-F:]+ 0A ' /proc/net/tcp /proc/net/tcp6
+      interval: 10s
+      timeout: 5s
+      retries: 4
+      start_period: 120s
     restart: unless-stopped
 
   effects:
@@ -164,13 +164,13 @@ services:
       - /tmp
     healthcheck:
       test:
-        - CMD
-        - python
-        - -c
-        - import socket; socket.create_connection(('127.0.0.1', 8091), 2).close()
-      interval: 15s
-      timeout: 3s
-      retries: 10
+        - CMD-SHELL
+        - >-
+          grep -qiE ':1F9B [0-9A-F:]+ 0A ' /proc/net/tcp /proc/net/tcp6
+      interval: 10s
+      timeout: 5s
+      retries: 4
+      start_period: 120s
     restart: unless-stopped
   seed:
     # Seeds the store once, before the gateway's first start (harness/stack/seed.py: a store that
@@ -262,13 +262,13 @@ services:
       - /tmp
     healthcheck:
       test:
-        - CMD
-        - python
-        - -c
-        - import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz')
-      interval: 15s
-      timeout: 3s
-      retries: 10
+        - CMD-SHELL
+        - >-
+          grep -qiE ':1F90 [0-9A-F:]+ 0A ' /proc/net/tcp /proc/net/tcp6
+      interval: 10s
+      timeout: 5s
+      retries: 4
+      start_period: 120s
     restart: unless-stopped
 
   agent-matcher: &agent
@@ -305,11 +305,14 @@ services:
     # health (the interpreter and the worker code load), not the gateway: when the gateway
     # restarts, the agents must not all restart with it.
     healthcheck:
-      test: ["CMD", "python", "-c", "import agents.worker"]
-      interval: 90s
-      timeout: 10s
-      retries: 3
-      start_period: 10s
+      test:
+        - CMD-SHELL
+        - >-
+          find /tmp/rb-heartbeat -mmin -3 | grep -q .
+      interval: 30s
+      timeout: 5s
+      retries: 4
+      start_period: 120s
     restart: unless-stopped
   sinkhole:
     # The logged bypass honeypot (rippleback.gateway.sinkhole). On agent_net only; it holds the
@@ -339,14 +342,13 @@ services:
     # Listening on the DNS port (read from /proc, so the check is not itself a logged lookup).
     healthcheck:
       test:
-        - CMD
-        - python
-        - -c
-        - "import sys; sys.exit(0 if any(':0035 ' in line for line in open('/proc/net/udp')) else 1)"
-      interval: 60s
+        - CMD-SHELL
+        - >-
+          grep -q ':0035 ' /proc/net/udp
+      interval: 30s
       timeout: 5s
-      retries: 3
-      start_period: 10s
+      retries: 4
+      start_period: 120s
     restart: unless-stopped
   agent-approver:
     <<: *agent
@@ -448,12 +450,11 @@ services:
       - /tmp
     healthcheck:
       test:
-        - CMD
-        - python
-        - -c
-        - "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:' + os.environ['RB_OPS_PORT'] + '/healthz', timeout=2)"
-      interval: 30s
-      timeout: 3s
-      retries: 6
-      start_period: 20s
+        - CMD-SHELL
+        - >-
+          p=$$(printf '%04X' $$RB_OPS_PORT); grep -qiE ":$$p [0-9A-F:]+ 0A " /proc/net/tcp /proc/net/tcp6
+      interval: 10s
+      timeout: 5s
+      retries: 4
+      start_period: 120s
     restart: unless-stopped

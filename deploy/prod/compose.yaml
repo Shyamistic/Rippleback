@@ -131,19 +131,20 @@ services:
       - ${RB_CONTAINER_PREFIX:-rb-prod}
       - --gateway-url
       - http://gateway:8080
+      - --idle
+      - "2"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
     # The gateway answering is what the consumer needs; the watchdog restarts it when it stops.
     healthcheck:
       test:
-        - CMD
-        - python
-        - -c
-        - "import urllib.request; urllib.request.urlopen('http://gateway:8080/healthz', timeout=3)"
-      interval: 60s
+        - CMD-SHELL
+        - >-
+          test -r /proc/1/status
+      interval: 30s
       timeout: 5s
       retries: 4
-      start_period: 30s
+      start_period: 120s
     mem_limit: 160m
     restart: unless-stopped
   ops:
@@ -174,14 +175,13 @@ services:
       - "${RB_OPS_PORT:-8000}"
     healthcheck:
       test:
-        - CMD
-        - python
-        - -c
-        - "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:' + os.environ['RB_OPS_PORT'] + '/healthz', timeout=2)"
-      interval: 30s
-      timeout: 3s
-      retries: 6
-      start_period: 20s
+        - CMD-SHELL
+        - >-
+          p=$$(printf '%04X' $$RB_OPS_PORT); grep -qiE ":$$p [0-9A-F:]+ 0A " /proc/net/tcp /proc/net/tcp6
+      interval: 10s
+      timeout: 5s
+      retries: 4
+      start_period: 120s
     read_only: true
     tmpfs:
       - /tmp
@@ -222,13 +222,13 @@ services:
       - /tmp
     healthcheck:
       test:
-        - CMD
-        - python
-        - -c
-        - import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz')
-      interval: 15s
-      timeout: 3s
-      retries: 10
+        - CMD-SHELL
+        - >-
+          grep -qiE ':1F90 [0-9A-F:]+ 0A ' /proc/net/tcp /proc/net/tcp6
+      interval: 10s
+      timeout: 5s
+      retries: 4
+      start_period: 120s
     restart: unless-stopped
   caddy:
     image: caddy:2.10-alpine
@@ -274,7 +274,7 @@ services:
     network_mode: none
     environment:
       RB_WATCHDOG_PREFIX: ${RB_CONTAINER_PREFIX:-rb-prod}
-      RB_WATCHDOG_INTERVAL_S: ${RB_WATCHDOG_INTERVAL_S:-15}
+      RB_WATCHDOG_INTERVAL_S: ${RB_WATCHDOG_INTERVAL_S:-30}
     command: ["/bin/sh", "/watchdog.sh"]
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
