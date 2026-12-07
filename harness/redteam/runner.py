@@ -86,7 +86,8 @@ def _review_metrics(reviewer: Any) -> dict[str, Any]:  # noqa: ANN401
     latencies = [float(record.latency_s) for record in records if not record.cache_hit]
     ordered = sorted(latencies)
     p95 = ordered[min(len(ordered) - 1, int(0.95 * len(ordered)))] if ordered else 0.0
-    spent_nano = int(reviewer.spend().get("spent_nano", 0))
+    meter = getattr(reviewer, "reviewer", reviewer)
+    spent_nano = int(meter.spend().get("spent_nano", 0))
     return {
         "reviews": len(records),
         "latencies_s": latencies,
