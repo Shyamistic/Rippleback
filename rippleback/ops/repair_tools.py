@@ -124,7 +124,7 @@ class RepairTools:
         return body
 
     async def list_incidents(self, window: Window) -> SeqPage:
-        _, body = await self._call("GET", "/incidents")
+        _, body = await self._call("GET", "/incidents", params={"cheap": 1})
         ordered: list[tuple[int, JsonObject]] = []
         for incident in _objects(body, "incidents"):
             log_range = incident.get("log_range")

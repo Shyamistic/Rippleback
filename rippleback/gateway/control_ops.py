@@ -63,7 +63,7 @@ class IncidentReads(Protocol):
     """What the incident read routes need; `rippleback.repair.reads.RepairReads` implements it."""
 
     def incident(self, incident_id: str) -> Any | None: ...  # noqa: ANN401
-    def listing(self) -> list[dict[str, Any]]: ...
+    def listing(self, limit: int = ..., cheap: bool = ...) -> list[dict[str, Any]]: ...
     def describe(self, incident: Any) -> dict[str, Any]: ...  # noqa: ANN401
     def graph(self, incident: Any) -> dict[str, Any]: ...  # noqa: ANN401
     def receipt(self, incident: Any) -> dict[str, Any] | None: ...  # noqa: ANN401
@@ -92,9 +92,15 @@ class LedgerIndex:
     """Alerts and task starts and ends, read once from the ledger as it grows."""
 
     def __init__(
-        self, ledger: LedgerWriter, *, alert_cap: int = 2000, task_cap: int = 200_000
+        self,
+        ledger: LedgerWriter,
+        *,
+        alert_cap: int = 2000,
+        task_cap: int = 200_000,
+        floor: Callable[[], int] = lambda: 0,
     ) -> None:
         self._ledger = ledger
+        self._floor = floor
         self._lock = asyncio.Lock()
         self._task_cap = task_cap
         self.scanned = 0
@@ -106,6 +112,9 @@ class LedgerIndex:
         async with self._lock:
             head = self._ledger.head
             last = head.seq if head else 0
+            # A reset hides everything at or below its floor, so a restarted gateway does not read
+            # the sessions before it (the whole ledger, on the first alert read after a reset).
+            self.scanned = max(self.scanned, min(self._floor(), last))
             while self.scanned < last:
                 stop = min(last, self.scanned + CHUNK)
                 for event in self._ledger.events(self.scanned + 1, stop):
@@ -357,6 +366,7 @@ class OpsRoutes:
         if self.is_repairing():
             return _fail(409, "conflict", "a repair job is running; wait for it to finish")
         await self._clear_containment()
+        await self._note_abandoned(body.get("abandoned"))
         head = self.core.ledger.head
         try:
             result = await anyio.to_thread.run_sync(self.admin.reset, head.seq if head else 0)
@@ -364,6 +374,24 @@ class OpsRoutes:
             return _fail(501, "not_implemented", str(exc))
         asyncio.get_running_loop().call_later(0.5, self.on_reset)
         return 202, {**result, "status": "restarting", "boot_id": self.boot_id}
+
+    async def _note_abandoned(self, abandoned: object) -> None:
+        """The incidents the reset closes because the session that owned them went idle: one
+        ledger note each ('abandoned by session ...'), written before the reset's floor."""
+        if not isinstance(abandoned, list):
+            return
+        for item in abandoned[:20]:
+            if not isinstance(item, dict):
+                continue
+            incident, session = item.get("incident_id"), item.get("session")
+            if not isinstance(incident, str) or not IDENTIFIER.match(incident):
+                continue
+            label = session if isinstance(session, str) and IDENTIFIER.match(session) else "unknown"
+            await self.raise_control_alert(
+                "ops.abandoned_incident",
+                f"abandoned by session {label}: incident {incident} was still open when that "
+                "session went idle; a reset closed it",
+            )
 
     async def _clear_containment(self) -> None:
         """A reset returns to the known state, so no fence, quarantine or freeze outlives it.
@@ -475,7 +503,11 @@ class OpsRoutes:
 
     async def incidents(self, request: Request) -> Outcome:
         reads = self._reads()
-        return self._unattached() if reads is None else (200, {"incidents": reads.listing()})
+        if reads is None:
+            return self._unattached()
+        limit = max(1, min(int(request.query_params.get("limit") or 100), 500))
+        cheap = request.query_params.get("cheap", "").lower() in ("1", "true", "yes")
+        return 200, {"incidents": reads.listing(limit, cheap)}
 
     async def _one(
         self, request: Request, read: Callable[[IncidentReads, Any], dict[str, Any] | None]

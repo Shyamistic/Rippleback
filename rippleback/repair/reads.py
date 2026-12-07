@@ -23,7 +23,7 @@ from .planner import plan, preview
 from .service import RepairService
 
 __all__ = ["TIMING_NOTES", "RepairReads", "verify_summary"]
-ALERT_SCAN = 4000
+LISTING_LIMIT = 100
 TIMING_NOTES = {
     "t_identify_s": "from the fault's first write (incident onset event) to the first alert that "
     "names the root; when an operator named the root, to the event that installed the fence",
@@ -68,6 +68,8 @@ class RepairReads:
     def __init__(self, service: RepairService) -> None:
         self.service = service
         self.world = service.world
+        self._pending: dict[str, tuple[tuple[int, int, int], list[str]]] = {}
+        self._damage_size: dict[str, int] = {}
 
     def incident(self, incident_id: str) -> Incident | None:
         """The incident, opened from its fence when containment made it before any repair call.
@@ -90,12 +92,7 @@ class RepairReads:
 
     def _alerts(self) -> list[Any]:
         """The alert events of the recent ledger, newest first, above the reset floor."""
-        head = self.world.ledger.head
-        if head is None:
-            return []
-        floor = self.service.floor()
-        tail = self.world.ledger.events(max(1, head.seq - ALERT_SCAN, floor + 1))
-        return [e for e in reversed(tail) if e["kind"] == "alert"]
+        return self.service.tail.recent_alerts()
 
     def _alert_roots(self, incident_id: str) -> tuple[str, ...]:
         for event in self._alerts():
@@ -122,6 +119,26 @@ class RepairReads:
         )
         return damage, view, rplan
 
+    def _pending_key(self, incident: Incident) -> tuple[int, int, int]:
+        """What can change an incident's pending approvals once its bundle exists: a new bundle,
+        a new approval, or a new extension root. A new ledger event cannot (the plan is the one the
+        receipt was built from)."""
+        book = self.service.bundles.get(incident.incident_id)
+        approvals = self.world.core.approvals.for_incident(incident.incident_id)
+        extensions = self.service._extension_roots(incident.incident_id)
+        return id(book), len(approvals), len(extensions)
+
+    def pending_cached(self, incident: Incident) -> list[str]:
+        """`pending_steps`, computed once per `_pending_key`. The plan is a closure over the whole
+        ledger, so the listing (which every health check calls) must not rebuild it each time."""
+        key = self._pending_key(incident)
+        held = self._pending.get(incident.incident_id)
+        if held is not None and held[0] == key:
+            return list(held[1])
+        steps = self.pending_steps(incident)
+        self._pending[incident.incident_id] = (key, steps)
+        return list(steps)
+
     def pending_steps(self, incident: Incident) -> list[str]:
         """Targets of the plan's gated steps that no granted approval covers yet."""
         _, _, rplan = self._plan(incident)
@@ -135,21 +152,37 @@ class RepairReads:
         covered = {a.target for a in granted if a.scope == "open_item"}
         return [s.target for s in rplan.steps if s.needs_approval and s.target not in covered]
 
-    def status(self, incident: Incident) -> str:
+    def status(self, incident: Incident, *, cached: bool = False) -> str:
         bundle = self.service.bundles.get(incident.incident_id)
         if bundle is None:
             fenced = incident.incident_id in self.world.core.containment.fences.fences
             return "fenced" if fenced else "open"
-        return "awaiting_approval" if self.pending_steps(incident) else "repaired"
+        pending = self.pending_cached(incident) if cached else self.pending_steps(incident)
+        return "awaiting_approval" if pending else "repaired"
 
-    def describe(self, incident: Incident) -> dict[str, Any]:
+    def describe(self, incident: Incident, *, cheap: bool = False) -> dict[str, Any]:
+        """One incident. `cheap` is for listings: it never builds a closure over the ledger. An
+        incident with no receipt shows the damage-set size from the last exact read (`get_incident`,
+        a repair or the graph) or None; one with a receipt shows its pending approvals from the
+        cache. `get_incident` (not cheap) is always exact."""
         bundle = self.service.bundles.get(incident.incident_id)
+        if bundle is not None and cheap:
+            pending = self.pending_cached(incident)
+        else:
+            pending = self.pending_steps(incident) if bundle is not None else []
+            if bundle is not None:
+                self._pending[incident.incident_id] = (self._pending_key(incident), pending)
+        if bundle is None:
+            fenced = incident.incident_id in self.world.core.containment.fences.fences
+            status = "fenced" if fenced else "open"
+        else:
+            status = "awaiting_approval" if pending else "repaired"
         body: dict[str, Any] = {
             "incident_id": incident.incident_id,
             "roots": [{"ref": root} for root in incident.roots],
-            "status": self.status(incident),
+            "status": status,
             "log_range": {"from_seq": incident.log_range[0], "to_seq": incident.log_range[1]},
-            "pending_approval": self.pending_steps(incident),
+            "pending_approval": pending,
             "receipt_available": bundle is not None,
         }
         if incident.incident_id.endswith("-agent-only"):
@@ -163,9 +196,13 @@ class RepairReads:
             ]
             body["timings"] = self.timings(incident, bundle.receipt)
             body["verify_summary"] = verify_summary(bundle.receipt)
+        elif cheap:
+            body["counts"] = {"damage_set": self._damage_size.get(incident.incident_id)}
         else:
             _, _, rplan = self._plan(incident)
-            body["counts"] = {"damage_set": rplan.strategy_plan.preview["damage_set"]}
+            size = rplan.strategy_plan.preview["damage_set"]
+            self._damage_size[incident.incident_id] = size
+            body["counts"] = {"damage_set": size}
         return body
 
     def timings(self, incident: Incident, receipt: dict[str, Any]) -> dict[str, Any]:
@@ -240,16 +277,25 @@ class RepairReads:
         bundle = self.service.bundles.get(incident.incident_id)
         return None if bundle is None else _export(bundle)
 
-    def listing(self) -> list[dict[str, Any]]:
+    def listing(self, limit: int = LISTING_LIMIT, cheap: bool = False) -> list[dict[str, Any]]:
+        """The newest `limit` incidents, newest first. With `cheap` (the ops server asks for it:
+        health and listing run every few seconds) nothing here builds a closure, so the cost grows
+        with the alerts since the last call, not with the ledger; see `describe(cheap=True)`. The
+        default is exact, as the console API reads it."""
         for incident_id in list(self.world.core.containment.fences.fences):
             self.incident(incident_id)
+        named_ids: dict[str, None] = {}
         for event in self._alerts():
             named = cast(dict[str, Any], event["payload"]).get("incident_id")
             if isinstance(named, str):
+                named_ids[named] = None
+        for named in named_ids:
+            if named not in self.service.incidents:
                 self.incident(named)
-        items = [self.describe(i) for i in self.service.incidents.values()]
-        items.sort(key=lambda item: item["log_range"]["to_seq"], reverse=True)
-        return items
+        newest = sorted(
+            self.service.incidents.values(), key=lambda i: i.log_range[1], reverse=True
+        )[: max(1, limit)]
+        return [self.describe(i, cheap=cheap) for i in newest]
 
 
 def _export(bundle: Bundle) -> dict[str, Any]:

@@ -219,6 +219,11 @@ class GatewayBackend(RepairTools, OpsBackend):
         self._capabilities: frozenset[str] = frozenset()
         self._llm_used: int | None = None
         self._generation = 0
+        self._abandoned: list[dict[str, str]] = []
+
+    def note_abandoned(self, items: list[tuple[str, str]]) -> None:
+        """Incidents the next reset closes because their session went idle: (incident, session)."""
+        self._abandoned = [{"incident_id": i, "session": s} for i, s in items]
 
     def capabilities(self) -> frozenset[str]:
         return self._capabilities
@@ -302,7 +307,8 @@ class GatewayBackend(RepairTools, OpsBackend):
             found.add("register_tool")
         if await _answers(control, "GET", f"{CONTROL}/incidents/{PROBE_ID}/damage", expected=404):
             found.add("get_damage_graph")
-        if await _answers(control, "GET", f"{CONTROL}/incidents"):
+        # limit=1: this probe runs every few seconds, and a full listing must not be what it asks.
+        if await _answers(control, "GET", f"{CONTROL}/incidents", params={"limit": 1, "cheap": 1}):
             found |= {
                 "list_incidents",
                 "get_incident",
@@ -372,7 +378,7 @@ class GatewayBackend(RepairTools, OpsBackend):
         open_fences = containment.get("incidents_open") if isinstance(containment, dict) else None
         incidents_open = open_fences if isinstance(open_fences, int) else 0
         if "list_incidents" in self._capabilities:
-            status, body = await self._call("GET", "/incidents")
+            status, body = await self._call("GET", "/incidents", params={"cheap": 1})
             if status == 200:
                 incidents = _objects(body, "incidents")
                 incidents_open = sum(1 for item in incidents if item.get("status") != "repaired")
@@ -819,9 +825,11 @@ class GatewayBackend(RepairTools, OpsBackend):
         }
 
     async def reset_demo_data(self) -> JobWork:
+        abandoned, self._abandoned = self._abandoned, []
+
         async def work(progress: ProgressFn) -> JsonObject:
             progress("Restoring the baseline snapshot and restarting the gateway.")
-            status, started = await self._call("POST", "/reset", body={})
+            status, started = await self._call("POST", "/reset", body={"abandoned": abandoned})
             if status == 409:
                 raise OpsError(
                     ErrorCode.CONFLICT, "A repair is running; wait for it to finish, then reset."

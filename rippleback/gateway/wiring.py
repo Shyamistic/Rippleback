@@ -188,6 +188,12 @@ def build_from_settings(settings: GatewaySettings) -> Gateway:
         if settings.effects_url:
             attach_repair(gateway, settings, settings.pg_dsn, settings.effects_url)
     attach_admin(gateway, settings.pg_dsn)
+    if settings.pg_dsn:
+
+        async def warm() -> None:
+            await keep_indexes_warm(gateway)
+
+        gateway.background.append(warm)
     if monitor is not None:
         gateway.core.on_release.append(monitor.forget_agent)
         reviewer = LlmMonitor.from_env(os.environ, monitor, gateway.core)  # RB_LLM_MONITOR=on
@@ -195,6 +201,29 @@ def build_from_settings(settings: GatewaySettings) -> Gateway:
             reviewer.attach()
             logger.warning("llm monitor on", extra={"model": reviewer.reviewer.config.model})
     return gateway
+
+
+async def keep_indexes_warm(gateway: Gateway, interval: float = 2.0) -> None:
+    """Read new ledger events into the alert, task and incident indexes as they arrive (R15).
+
+    The control API's reads then cost what was appended since the last pass, and the first read
+    after a start does not have to scan the ledger while a judge waits. Each pass reads in chunks
+    that let the event loop answer between them."""
+    import asyncio
+
+    while True:
+        try:
+            ops = gateway.control_api.ops
+            await ops.index.refresh()
+            reads = ops.incident_reads
+            tail = getattr(getattr(reads, "service", None), "tail", None)
+            if tail is not None:
+                await tail.warm()
+        except asyncio.CancelledError:
+            raise
+        except Exception:  # a failed pass is tried again; reads still work without it
+            logger.exception("index warm-up failed")
+        await asyncio.sleep(interval)
 
 
 class PgTwin:

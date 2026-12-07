@@ -36,6 +36,7 @@ from .executor import Repaired, effect_states, incident_epoch, repair
 from .model import Incident
 from .planner import plan, preview
 from .sim import World
+from .tail import LedgerTail
 
 JobStatus = Literal["queued", "running", "awaiting_approval", "done", "error"]
 
@@ -158,6 +159,7 @@ class RepairService:
         it, not at the sessions before the reset (those were restored and are not this incident)."""
         self.signing_key = signing_key or Ed25519PrivateKey.generate()
         self.witness = LocalWitness(world.core.gateway_id)
+        self.tail = LedgerTail(world.ledger, lambda: self.floor())
         self.incidents: dict[str, Incident] = IncidentBook(self._from_fence_events)
         self.cancel_roots: set[str] = set()
         self.jobs: dict[str, Job] = {}
@@ -168,21 +170,16 @@ class RepairService:
 
     # ----- incidents -------------------------------------------------------------------------
     def _from_fence_events(self, incident_id: str) -> Incident | None:
-        """An incident known only by its fence events: its roots are the install's roots."""
-        installs = [
-            e
-            for e in self.world.ledger.events()
-            if e["kind"] == "fence"
-            and e["payload"]["incident_id"] == incident_id  # type: ignore[index]
-            and e["payload"]["operation"] == "install"  # type: ignore[index]
-        ]
-        if not installs:
+        """An incident known only by its fence events: its roots are the install's roots. The
+        install comes from the ledger tail, which reads each event once (not the whole ledger per
+        lookup)."""
+        first = self.tail.last_install(incident_id)
+        if first is None:
             return None
-        first = installs[-1]
         head = self.world.ledger.head
-        last = head.seq if head else int(first["seq"])  # type: ignore[call-overload]
-        roots = tuple(str(r) for r in first["payload"]["roots"])  # type: ignore[index]
-        return Incident(incident_id, "run_real", roots, 1, int(first["seq"]), (1, last))  # type: ignore[call-overload]
+        last = head.seq if head else int(first["seq"])
+        roots = tuple(str(r) for r in first["payload"]["roots"])
+        return Incident(incident_id, "run_real", roots, 1, int(first["seq"]), (1, last))
 
     def open_incident(
         self,
@@ -223,13 +220,7 @@ class RepairService:
         return dict(preview(rplan))
 
     def _extension_roots(self, incident_id: str) -> list[str]:
-        return sorted(
-            str(e["payload"]["target"])  # type: ignore[index]
-            for e in self.world.ledger.events()
-            if e["kind"] == "repair_step"
-            and e["payload"]["incident_id"] == incident_id  # type: ignore[index]
-            and e["payload"]["step"] == "extend"  # type: ignore[index]
-        )
+        return self.tail.extension_roots(incident_id)
 
     async def approve(self, incident_id: str, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
         """Record an approval (D00-49). Without a `damage_set_hash` it binds to the current plan."""

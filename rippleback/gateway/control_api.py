@@ -139,7 +139,7 @@ class ControlAPI:
         # Quarantine, freeze, release, holds, halt and fences (W07, rippleback/contain/control.py).
         routes += ContainmentControl(core.containment).routes(PREFIX, self._get, self._post)
         # The real-stack routes of the ops tools (rippleback/gateway/control_ops.py).
-        self.ops = OpsRoutes(core, LedgerIndex(core.ledger))
+        self.ops = OpsRoutes(core, LedgerIndex(core.ledger, floor=lambda: self.ops.floor))
         self.ops.is_repairing = self._repairing
         routes += self.ops.routes(PREFIX, self._get, self._post)
         self._app = Starlette(routes=routes)
