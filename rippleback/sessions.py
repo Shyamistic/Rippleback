@@ -33,7 +33,7 @@ KINDS: Final = ("task", "incident", "job")
 class Limits:
     requests_per_minute: int = 120
     tasks: int = 40
-    model_actions: int = 30
+    model_actions: int = 300
     """Model-driven actions (a task, a repair run, a fault that runs a task) per session."""
 
 
@@ -106,14 +106,17 @@ class SessionRegistry:
             return Refusal(
                 "task_limit",
                 f"This session has already started {limit.tasks} tasks, which is the limit "
-                "for one session. Nothing was started.",
+                "for one session. Nothing was started. To continue, start a new session (send a "
+                "different X-Rippleback-Session header, or connect with a new client).",
             )
         if model_action and s.model_actions >= limit.model_actions:
             return Refusal(
                 "spend_limit",
                 f"This session has used its model budget of {limit.model_actions} AI-driven "
                 "actions. Anything that needs the model is refused now; reads, receipts and "
-                "repairs of work already done still work.",
+                "repairs of work already done still work. To continue, start a new session "
+                "(send a different X-Rippleback-Session header, or connect with a new client "
+                "and address); this count does not clear with time.",
             )
         s.stamps.append(now)
         if model_action:

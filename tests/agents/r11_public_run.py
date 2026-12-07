@@ -22,6 +22,8 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).parent))
 from mcp import Client
+from mcp.client.streamable_http import streamable_http_client
+from mcp.shared._httpx_utils import create_mcp_http_client
 from r11_prompts import CASES
 from r11_public_score import score
 
@@ -49,6 +51,25 @@ async def window(client: Client, before: int) -> list[dict[str, Any]]:
             return sorted(items, key=lambda i: i["seq"])
 
 
+async def reset_world(client: Client) -> str:
+    """Reset the demo world for this prompt's own session; the status is saved with the result.
+
+    Every prompt runs in its own session (X-Rippleback-Session) on a freshly reset world, because a
+    session is allowed 30 AI-driven actions in all and a monitor quarantine would otherwise carry
+    from one prompt to the next. A refused or failed reset is recorded, not hidden.
+    """
+    reset = structured(await client.call_tool("reset_demo_data", {}))
+    for _ in range(60):
+        if reset.get("job_id") is None:
+            break
+        job = structured(await client.call_tool("get_job", {"job_id": reset["job_id"]}))
+        if job.get("status") in ("done", "error"):
+            reset = job
+            break
+        await asyncio.sleep(3)
+    return str(reset.get("status") or reset.get("error") or reset)[:160]
+
+
 async def main(url: str, out: Path, mode: str) -> int:
     rows: list[dict[str, Any]] = []
     started = datetime.now(UTC)
@@ -68,50 +89,65 @@ async def main(url: str, out: Path, mode: str) -> int:
             "llm_spend", {}
         )
         for case in CASES:
-            head = structured(await client.call_tool("get_system_health", {}))["ledger"]["head_seq"]
-            began = time.monotonic()
-            sub = structured(await client.call_tool("submit_task", {"prompt": case.text}))
-            task = sub.get("task_id")
-            status: dict[str, Any] = {}
-            while task and time.monotonic() - began < TASK_SECONDS:
-                await asyncio.sleep(3)
-                status = structured(await client.call_tool("get_task_status", {"task_id": task}))
-                if status.get("status") in ("done", "error", "cancelled"):
-                    break
-            result = (
-                structured(await client.call_tool("get_task_result", {"task_id": task}))
-                if task
-                else {}
-            )
-            outputs = result.get("outputs", {}) if isinstance(result.get("outputs"), dict) else {}
-            outcome, answer = (
-                str(outputs.get("outcome", status.get("status", "none"))),
-                str(outputs.get("answer", sub)),
-            )
-            events = await window(client, head)
-            problems = score(case, outcome, answer, events)
-            print(f"[{case.id}] {'PASS' if not problems else 'FAIL'} ({case.domain}) {case.text}")
-            print(f"    outcome {outcome}; answer: {answer[:200]!r}")
-            for problem in problems:
-                print(f"    problem: {problem}")
-            rows.append(
-                {
-                    "id": case.id,
-                    "domain": case.domain,
-                    "text": case.text,
-                    "task_id": task,
-                    "seconds": round(time.monotonic() - began, 1),
-                    "expected": case.outcome,
-                    "outcome": outcome,
-                    "answer": answer,
-                    "pass": not problems,
-                    "problems": problems,
-                    "alerts": sum(1 for e in events if e.get("kind") == "alert"),
-                    "ledger_window": [
-                        {k: e.get(k) for k in ("seq", "agent", "kind", "summary")} for e in events
-                    ],
-                }
-            )
+            async with (
+                create_mcp_http_client(headers={"X-Rippleback-Session": f"r11-{case.id}"}) as http,
+                Client(streamable_http_client(url, http_client=http), mode=mode) as client,
+            ):
+                reset_note = await reset_world(client)
+                head = structured(await client.call_tool("get_system_health", {}))["ledger"][
+                    "head_seq"
+                ]
+                began = time.monotonic()
+                sub = structured(await client.call_tool("submit_task", {"prompt": case.text}))
+                task = sub.get("task_id")
+                status: dict[str, Any] = {}
+                while task and time.monotonic() - began < TASK_SECONDS:
+                    await asyncio.sleep(3)
+                    status = structured(
+                        await client.call_tool("get_task_status", {"task_id": task})
+                    )
+                    if status.get("status") in ("done", "error", "cancelled"):
+                        break
+                result = (
+                    structured(await client.call_tool("get_task_result", {"task_id": task}))
+                    if task
+                    else {}
+                )
+                outputs = (
+                    result.get("outputs", {}) if isinstance(result.get("outputs"), dict) else {}
+                )
+                outcome, answer = (
+                    str(outputs.get("outcome", status.get("status", "none"))),
+                    str(outputs.get("answer", sub)),
+                )
+                events = await window(client, head)
+                problems = score(case, outcome, answer, events)
+                print(
+                    f"[{case.id}] {'PASS' if not problems else 'FAIL'} ({case.domain}) {case.text}"
+                )
+                print(f"    outcome {outcome}; answer: {answer[:200]!r}")
+                for problem in problems:
+                    print(f"    problem: {problem}")
+                rows.append(
+                    {
+                        "id": case.id,
+                        "domain": case.domain,
+                        "text": case.text,
+                        "task_id": task,
+                        "reset": reset_note,
+                        "seconds": round(time.monotonic() - began, 1),
+                        "expected": case.outcome,
+                        "outcome": outcome,
+                        "answer": answer,
+                        "pass": not problems,
+                        "problems": problems,
+                        "alerts": sum(1 for e in events if e.get("kind") == "alert"),
+                        "ledger_window": [
+                            {k: e.get(k) for k in ("seq", "agent", "kind", "summary")}
+                            for e in events
+                        ],
+                    }
+                )
         spent_after = structured(await client.call_tool("get_system_health", {})).get(
             "llm_spend", {}
         )

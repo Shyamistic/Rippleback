@@ -194,7 +194,7 @@ receipt as not redone, each with its reason; their output is not claimed to be r
   root, or to the fence when you named the root yourself.
 - **Model cost is capped.** Amazon Nova answers the agents. The proxy caps total spend (500 cents) and
   one task (20 cents); past that a call answers `limit_reached` in words.
-- **Each session has limits.** 120 requests a minute, 40 tasks and 30 model-driven actions; a limit
+- **Each session has limits.** 120 requests a minute, 40 tasks and 300 model-driven actions; a limit
   answers a sentence, never an error trace.
 - **A held or refused call is not an error.** The monitor may hold a mail or a payment; the task then
   ends with a plain sentence, and `get_alerts` shows why.

@@ -13,7 +13,7 @@ $deadline = (Get-Date).AddMinutes($Minutes)
 while ((Get-Date) -lt $deadline) {
     "=== $((Get-Date).ToUniversalTime().ToString('o'))" | Out-File -Append -Encoding ascii $Out
     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15 "ubuntu@$StaticIp" `
-        "free -m | sed -n '1,3p'; docker stats --no-stream --format '{{.Name}} {{.MemUsage}} {{.CPUPerc}}' | sort -k2 -h | tail -6; uptime" 2>&1 |
+        "free -m | sed -n '1,3p'; top -b -n1 | sed -n 3p; docker stats --no-stream --format '{{.Name}} {{.MemUsage}} {{.CPUPerc}}' | sort -k2 -h | tail -6; uptime" 2>&1 |
         Out-File -Append -Encoding ascii $Out
     Start-Sleep -Seconds $EverySeconds
 }

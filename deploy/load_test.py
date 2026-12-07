@@ -25,6 +25,8 @@ from datetime import UTC, datetime
 from typing import Any
 
 from mcp import Client
+from mcp.client.streamable_http import streamable_http_client
+from mcp.shared._httpx_utils import create_mcp_http_client
 
 FAMILIES = ["F05", "F01", "F02"]
 FALLBACK_AGENT = {"F05": "vendor-master", "F01": "inbox", "F02": "approver"}
@@ -90,7 +92,10 @@ async def judge_session(
     started = time.monotonic()
     out: dict[str, Any] = {"session": label, "era": era, "family": family}
     try:
-        async with Client(url, mode=era) as client:
+        async with (
+            create_mcp_http_client(headers={"X-Rippleback-Session": f"load-{label}"}) as http,
+            Client(streamable_http_client(url, http_client=http), mode=era) as client,
+        ):
             j = Judge(client, label, calls)
             await _flow(j, family)
             out["steps"] = j.steps
