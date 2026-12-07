@@ -22,6 +22,7 @@ from collections.abc import Callable, Iterable
 from datetime import UTC, datetime
 from typing import Any
 
+import anyio.to_thread
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from rippleback.effects.clock import parse_timestamp
@@ -167,9 +168,16 @@ class RealWorld(World):
         """
         outbox: RemoteOutbox = self.outbox  # type: ignore[assignment]
         async with self.core.commit_lock:
+            # The outbox is an HTTP call to the effect server (up to its 20 s timeout). This loop
+            # runs every second for the life of the gateway, so those calls go to a worker thread:
+            # made on the event loop they stall every other request, /healthz included (R15). One
+            # read serves all three uses below, and with nothing held there is nothing to release.
+            pending = await anyio.to_thread.run_sync(outbox.pending)
+            if not pending:
+                return []
             blocked = [
                 record.effect_id
-                for record in outbox.pending()
+                for record in pending
                 if not self.core.containment.effect_releasable(
                     f"effect:{record.effect_id}",
                     kind=record.kind,
@@ -177,12 +185,12 @@ class RealWorld(World):
                     agent_id=None,
                 )
             ]
-            refused = self.unrecorded().refused(r.effect_id for r in outbox.pending())
+            refused = self.unrecorded().refused(r.effect_id for r in pending)
             blocked += refused  # fail closed: the ledger never heard of these (D00-68)
             if self.core.review is not None:
                 # The model reviewer's verdict gates the release, up to its timeout (R14).
-                blocked += self.core.review.effect_blocked(outbox.pending())
-            released = outbox.release_due(blocked)
+                blocked += self.core.review.effect_blocked(pending)
+            released = await anyio.to_thread.run_sync(outbox.release_due, blocked)
             alerts = self.unrecorded().alerts(refused)
             if alerts:
                 await self.core.append_locked(alerts)
