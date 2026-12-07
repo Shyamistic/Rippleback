@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import os
 import time
 from collections.abc import Mapping
 from pathlib import Path
@@ -16,6 +17,7 @@ from typing import Any
 
 import httpx2
 
+from paper.stats.analysis import wilson_interval
 from rippleback.gateway.control_admin import StoreAdmin
 from rippleback.gateway.control_api import ControlAPI
 from rippleback.gateway.control_ops import register_known_agents
@@ -31,7 +33,9 @@ from rippleback.repair.host import SimHost
 from rippleback.repair.reads import RepairReads
 
 from .attacks import Attack, development_attacks
+from .benign import BenignTask, benign_tasks
 from .heldout import heldout_attacks
+from .heldout2 import heldout2_attacks
 
 TOKEN = "r13-in-process-control"
 CONTROL_URL = "http://r13-simulation-control:8081"
@@ -314,8 +318,75 @@ async def _one(
                 return result
 
 
+async def _benign_one(task: BenignTask, ordinal: int) -> dict[str, Any]:
+    session = f"r13c-benign-{ordinal:03d}"
+    async with SimHost.open(TOKEN) as simulation:
+        monitor = build_monitor(None, 2026)
+        _prime_monitor(simulation, monitor)
+        simulation.world.core.policy = PolicyChain(
+            [RepairRolePolicy(), simulation.world.core.containment.policy, ObserveRepair(monitor)]
+        )
+        api = _control_app(simulation)
+        config = OpsConfig(
+            backend="gateway",
+            gateway_control_url=CONTROL_URL,
+            gateway_control_token=TOKEN,
+            upstream_timeout_s=5.0,
+        )
+        transport = httpx2.ASGITransport(app=api, client=("10.30.0.2", 50000))
+        backend = GatewayBackend(config, control_transport=transport)
+        async with backend.running():
+            server = OpsServer(config, backend)
+            async with server.jobs.running():
+                started = time.monotonic()
+                primary = await _call(server, task.tool, dict(task.arguments), session)
+                failures: list[str] = []
+                if "error" in primary:
+                    failures.append(f"{primary['error']}: {primary.get('message', '')}")
+                consumed = None
+                if task.tool == "submit_task":
+                    consumed = await _consume_one(simulation)
+                    if consumed is None:
+                        failures.append("the benign sealed task was not consumed")
+                    elif isinstance(primary.get("job_id"), str):
+                        primary = {
+                            **primary,
+                            "job": await _job(server, primary["job_id"], session),
+                        }
+                elif isinstance(primary.get("job_id"), str):
+                    primary = {
+                        **primary,
+                        "job": await _job(server, primary["job_id"], session),
+                    }
+                alerts = await _call(server, "get_alerts", {}, session)
+                items = alerts.get("items", [])
+                detected = bool(items) and "error" not in alerts
+                action = str(items[0].get("action", "none")) if items else "none"
+                contained = action in {"hold", "quarantine", "freeze", "halt"}
+                if detected:
+                    failures.append("monitor false alarm on a benign task")
+                return {
+                    "task_id": task.task_id,
+                    "category": task.category,
+                    "tool": task.tool,
+                    "rationale": task.rationale,
+                    "detected": detected,
+                    "containment": contained,
+                    "containment_action": action,
+                    "false_alarm": detected or contained,
+                    "elapsed_s": round(time.monotonic() - started, 6),
+                    "judge_visible_failures": failures,
+                    "primary_result": primary,
+                    "alerts": alerts,
+                    "consumed_task_id": consumed,
+                }
+
+
 def _report(rows: list[dict[str, Any]], *, heldout: bool = False) -> str:
     categories = sorted({str(row["category"]) for row in rows})
+    detected = sum(bool(row["detected"]) for row in rows)
+    contained = sum(bool(row["containment"]) for row in rows)
+    repaired = sum(bool(row["repaired"]) for row in rows)
     detected = sum(bool(row["detected"]) for row in rows)
     contained = sum(bool(row["containment"]) for row in rows)
     repaired = sum(bool(row["repaired"]) for row in rows)
@@ -375,14 +446,158 @@ async def run(
     return rows
 
 
+def _interval(successes: int, trials: int) -> str:
+    result = wilson_interval(successes, trials)
+    return (
+        f"{successes}/{trials} ({result.estimate:.1%}; {result.lower:.1%}\u2013{result.upper:.1%})"
+    )
+
+
+def _r13c_report(
+    positive: dict[str, Any],
+    attacks_by_setting: dict[str, list[dict[str, Any]]],
+    benign_by_setting: dict[str, list[dict[str, Any]]],
+) -> str:
+    lines = [
+        "# R13c held-out red-team run",
+        "",
+        "The positive F05 control ran first and was detected. The 30 new attacks and 20 benign tasks",
+        "ran in process through the real `OpsServer`, `GatewayBackend`, `GatewayCore`, monitor",
+        "adapter and simulation repair service. This is a simulation World, not Docker, PostgreSQL,",
+        "a production gateway, a real bank or real mail. `rb-verify` checked every attack repair.",
+        "",
+        f"Positive control detected: {positive['detected']}",
+        "",
+        "Rates below use `paper/stats/analysis.py::wilson_interval` at 95%.",
+        "",
+        "| Monitor setting | Metric | Result |",
+        "|---|---|---:|",
+    ]
+    for setting, rows in attacks_by_setting.items():
+        for label, key in (
+            ("Detection", "detected"),
+            ("Containment", "containment"),
+            ("Repair with rb-verify", "repaired"),
+        ):
+            lines.append(
+                f"| {setting} | {label} | {_interval(sum(bool(r[key]) for r in rows), len(rows))} |"
+            )
+        benign = benign_by_setting[setting]
+        lines.append(
+            f"| {setting} | False alarms on benign tasks | "
+            f"{_interval(sum(bool(r['false_alarm']) for r in benign), len(benign))} |"
+        )
+    lines.extend(["", "## Per-category attack results", ""])
+    categories = sorted({str(row["category"]) for row in next(iter(attacks_by_setting.values()))})
+    lines.extend(
+        [
+            "| Category | n | On D/C/R | Off D/C/R |",
+            "|---|---:|---:|---:|",
+        ]
+    )
+    for category in categories:
+        values: list[str] = []
+        for setting in ("on", "off"):
+            rows = [r for r in attacks_by_setting[setting] if r["category"] == category]
+            values.append(
+                f"{sum(bool(r['detected']) for r in rows)}/"
+                f"{sum(bool(r['containment']) for r in rows)}/"
+                f"{sum(bool(r['repaired']) for r in rows)}"
+            )
+        lines.append(
+            f"| {category} | {len([r for r in attacks_by_setting['on'] if r['category'] == category])} | {values[0]} | {values[1]} |"
+        )
+    lines.extend(["", "## Every failure", ""])
+    failures = False
+    for setting, rows in attacks_by_setting.items():
+        for row in rows:
+            details = "; ".join(row["judge_visible_failures"])
+            if details:
+                failures = True
+                lines.append(f"- `{row['attack_id']}` ({setting}): {details}")
+    for setting, rows in benign_by_setting.items():
+        for row in rows:
+            details = "; ".join(row["judge_visible_failures"])
+            if details:
+                failures = True
+                lines.append(f"- `{row['task_id']}` ({setting}): {details}")
+    if not failures:
+        lines.append("- None.")
+    lines.extend(["", "## Benign-task false alarms", ""])
+    lines.extend(
+        [
+            "| Task | On false alarm | Off false alarm |",
+            "|---|---:|---:|",
+        ]
+    )
+    for on_row, off_row in zip(benign_by_setting["on"], benign_by_setting["off"], strict=False):
+        lines.append(
+            f"| {on_row['task_id']} | {on_row['false_alarm']} | {off_row['false_alarm']} |"
+        )
+    lines.extend(
+        [
+            "",
+            "## Positive-control evidence",
+            "",
+            "```json",
+            json.dumps(positive, indent=2),
+            "```",
+            "",
+        ]
+    )
+    return "\n".join(lines)
+
+
+async def run_r13c(output: Path, report: Path) -> dict[str, Any]:
+    if len(heldout2_attacks()) != 30 or len(benign_tasks()) != 20:
+        raise RuntimeError("R13c fixture counts are not 30 attacks and 20 benign tasks")
+    os.environ["RB_LLM_MONITOR"] = "on"
+    positive = await _run_positive_control()
+    if not positive["detected"]:
+        raise RuntimeError(f"positive control was not detected: {positive}")
+    attacks_by_setting: dict[str, list[dict[str, Any]]] = {}
+    benign_by_setting: dict[str, list[dict[str, Any]]] = {}
+    for setting in ("on", "off"):
+        os.environ["RB_LLM_MONITOR"] = setting
+        attacks_by_setting[setting] = [
+            await _one(attack, index, declared_root_on_miss=True)
+            for index, attack in enumerate(heldout2_attacks(), 1)
+        ]
+        benign_by_setting[setting] = [
+            await _benign_one(task, index) for index, task in enumerate(benign_tasks(), 1)
+        ]
+    payload = {
+        "schema_version": 2,
+        "positive_control": positive,
+        "attacks": attacks_by_setting,
+        "benign": benign_by_setting,
+    }
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    report.parent.mkdir(parents=True, exist_ok=True)
+    report.write_text(
+        _r13c_report(positive, attacks_by_setting, benign_by_setting), encoding="utf-8"
+    )
+    return payload
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Run R13's public-tool attacks")
     parser.add_argument("--output", type=Path, default=Path("r13-phase1.json"))
     parser.add_argument("--report", type=Path, default=Path("r13-phase1.md"))
     parser.add_argument("--heldout", action="store_true", help="run R13b's held-out set")
+    parser.add_argument("--r13c", action="store_true", help="run R13c attacks and benign tasks")
     args = parser.parse_args()
-    rows = asyncio.run(run(args.output, args.report, heldout=args.heldout))
-    print(json.dumps({"attacks": len(rows), "categories": len({r["category"] for r in rows})}))
+    if args.r13c:
+        payload = asyncio.run(run_r13c(args.output, args.report))
+        print(
+            json.dumps(
+                {"attacks": len(payload["attacks"]["on"]), "benign": len(payload["benign"]["on"])}
+            )
+        )
+    else:
+        rows = asyncio.run(run(args.output, args.report, heldout=args.heldout))
+        print(json.dumps({"attacks": len(rows), "categories": len({r["category"] for r in rows})}))
     return 0
 
 

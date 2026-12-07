@@ -2618,3 +2618,12 @@ Live run: 30 prompts in L1 on Nova through the real gateway, raw 21 of 30 end-st
 ## R14 - model reviewer for the monitor
 **Built.** `rippleback/monitor/llm_review.py` (verdict schema, delimited prompt, strict parser, retry, own proxy meter) and `llm_monitor.py` (intake, risky-action and held-effect reviews, alerts, release gate). Hooks: `Monitor.on_post`, `GatewayCore.submit_sealed_task`, the control plane's upload, tool registration and config change, `RealWorld.release_due`, `get_alerts`. Evaluation driver `harness/llm_monitor/eval.py`. Also fixed: the first bank account of a new vendor is no longer a bank change (R11's live false positive), and `release_agent` now makes the monitor forget the agent's incident.
 **Known limits.** Dev data only, in process, simulation World. Nova Premier unavailable to the key. Context for action and effect reviews is thin (no task instruction), fusion is not used for verdicts, no second pass for the uncertain band. See LIMITS rows 56 to 62.
+
+## R13b - held-out judge-style red team
+**Built.** Added 30 new deterministic public-tool attacks across the same 11 categories as R13 Phase 1, with a separate runner switch and operator-declared-root safety-net evidence. The payloads use distinct carriers, wording and identifiers from the development set. The monitor source was not opened or modified.
+
+**Known limits.** The held-out run is pending the required R12 monitor gate and will use the in-process simulation World, not Docker or PostgreSQL. `list_risky_actions` is recorded as unavailable unless the served tool catalogue exposes it.
+
+## R13c - second held-out red team fixtures
+**Built.** Added 30 new public-tool attacks across the same 11 categories as R13b, plus 20 legitimate judge-style tasks for false-alarm measurement. Extended the in-process runner to execute the positive control first, run both `RB_LLM_MONITOR=on` and `off`, record per-category detection/containment/repair evidence, and calculate Wilson intervals through `paper/stats/analysis.py`.
+**Known limits.** The fixtures and runner are committed before the held-out execution. The run remains a simulation World in process, not Docker, PostgreSQL, a production gateway, a real bank, or real mail. The task-folder report is the execution record.
