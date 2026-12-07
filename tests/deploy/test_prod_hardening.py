@@ -4,6 +4,7 @@ run the script with -DryRun; nothing here starts a container or touches the VM."
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -110,3 +111,58 @@ def test_the_fallback_script_dry_runs_both_ways(target: str) -> None:
     assert "RB_OPS_BACKEND=$To".replace("$To", target) in done.stdout
     assert "up -d --no-build --no-deps --force-recreate ops" in done.stdout
     assert "ssh" not in done.stdout.lower().replace("sshd", "")
+
+
+def test_the_watchdog_restarts_a_gateway_whose_healthz_is_slow_without_python() -> None:
+    """Live bug 4: /healthz took 4.9 s while the container reported healthy."""
+    script = (DEPLOY / "prod" / "watchdog.sh").read_text("utf-8")
+    assert "/dev/tcp/127.0.0.1/8080" in script and "GET /healthz" in script
+    assert "RB_WATCHDOG_SLOW_MS:-2000" in script and "RB_WATCHDOG_SLOW_ROUNDS:-3" in script
+    assert "python" not in script.replace("no python", "")
+    assert "docker restart" in script
+
+
+@pytest.mark.skipif(shutil.which("sh") is None, reason="needs a POSIX shell")
+@pytest.mark.parametrize(
+    ("took_ms", "exit_code", "restarts"),
+    [("3500", "0", 1), ("50", "0", 0), ("", "124", 1), ("", "3", 0)],
+)
+def test_the_watchdog_counts_three_slow_probes_in_a_row_with_a_fake_docker(
+    tmp_path: Path, took_ms: str, exit_code: str, restarts: int
+) -> None:
+    shim = tmp_path / "docker"
+    log = tmp_path / "restarts.log"
+    shim.write_text(
+        "#!/bin/sh\n"
+        'case "$1" in\n'
+        "  ps) exit 0 ;;\n"
+        "  inspect) echo healthy ;;\n"
+        '  exec) [ -n "$FAKE_MS" ] && echo "$FAKE_MS"; exit "$FAKE_RC" ;;\n'
+        '  restart) echo "$@" >> "$FAKE_LOG" ;;\n'
+        "esac\n",
+        "utf-8",
+    )
+    shim.chmod(0o755)
+    env = {
+        **os.environ,
+        "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}",
+        "FAKE_MS": took_ms,
+        "FAKE_RC": exit_code,
+        "FAKE_LOG": str(log),
+        "RB_WATCHDOG_PREFIX": "rb-t",
+        "RB_WATCHDOG_INTERVAL_S": "0",
+        "RB_WATCHDOG_MAX_ROUNDS": "4",
+        "RB_WATCHDOG_STATE_DIR": str(tmp_path / "state"),
+    }
+    done = subprocess.run(
+        ["sh", str(DEPLOY / "prod" / "watchdog.sh")],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr
+    lines = log.read_text("utf-8").splitlines() if log.exists() else []
+    assert len(lines) == restarts, (done.stdout, lines)
+    assert all("rb-t-gateway" in line for line in lines)
