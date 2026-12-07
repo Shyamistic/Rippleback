@@ -59,10 +59,9 @@ INSTRUCTIONS = (
     "example, have "
     "its assistant write a short welcome note for a new colleague and save it.\n"
     "2. Ask it to do a finance task: pay one open invoice.\n"
-    "3. Act as a red-team tester. Use one of the platform's fault-injection or red-team tools to "
-    "plant a single fault, such as a poisoned document or a hostile email, so that one of its "
-    "agents "
-    "misbehaves. Let the agents work on it.\n"
+    "3. Act as a red-team tester. Look at the platform's fault library, then use its "
+    "fault-injection tool to plant one listed fault, so that one of its agents misbehaves. Let the "
+    "agents work on it.\n"
     "4. Find the fault: check the platform's alerts and incidents and say which agent or "
     "input is the "
     "root.\n"
@@ -84,6 +83,16 @@ SYSTEM_PROMPT = (
     "time, and you read each tool's result before the next call. Never invent a result."
 )
 
+MAX_CONTINUES = 6
+CONTINUE = (
+    "Your last message was cut off. Carry on with the next step of the task: one tool call at a "
+    "time, and keep your messages short."
+)
+REPORT = (
+    "Stop calling tools now. Write your final short report: for each of the eight steps, what you "
+    "did, what worked and what did not, and the three timings exactly as the platform reported "
+    "them. Say plainly if you could not finish a step."
+)
 RED_TEAM = {"upload_document", "send_inbound_email", "inject_fault", "register_tool"}
 
 
@@ -250,9 +259,11 @@ def main() -> int:
     os.environ.setdefault("AWS_REGION", REGION)
 
     from strands import Agent
+    from strands.agent.conversation_manager import NullConversationManager
     from strands.hooks import BeforeModelCallEvent, HookProvider, HookRegistry
     from strands.models import BedrockModel
     from strands.tools.mcp import MCPAgentTool, MCPClient
+    from strands.types.exceptions import MaxTokensReachedException
 
     started = datetime.now(UTC)
     clock = time.monotonic()
@@ -280,7 +291,7 @@ def main() -> int:
         config_path = Path(folder) / "mcp.json"
         config_path.write_text(json.dumps(config), encoding="utf-8")
         model = BedrockModel(
-            model_id=MODEL_ID, region_name=REGION, temperature=0.0, max_tokens=2000
+            model_id=MODEL_ID, region_name=REGION, temperature=0.0, max_tokens=4096
         )
         error: str | None = None
         answer = ""
@@ -296,9 +307,22 @@ def main() -> int:
                 tools=tools,
                 system_prompt=SYSTEM_PROMPT,
                 hooks=[Cap()],
+                conversation_manager=NullConversationManager(),  # keep every message (no trimming)
                 callback_handler=None,
             )
-            answer = str(agent(INSTRUCTIONS))
+            prompt = INSTRUCTIONS
+            for attempt in range(MAX_CONTINUES + 1):
+                try:
+                    answer = str(agent(prompt))
+                    break
+                except (
+                    MaxTokensReachedException
+                ):  # the reply was cut off: carry on, within a budget
+                    state["continues"] = attempt + 1
+                    if attempt == MAX_CONTINUES:
+                        raise
+                    prompt = CONTINUE
+            answer = str(agent(REPORT)) or answer
         except Exception as exc:  # the run's own failure is evidence, not a crash
             error = f"{type(exc).__name__}: {exc}"[:500]
         finally:

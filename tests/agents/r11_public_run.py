@@ -148,9 +148,10 @@ async def main(url: str, out: Path, mode: str) -> int:
                         ],
                     }
                 )
-        spent_after = structured(await client.call_tool("get_system_health", {})).get(
-            "llm_spend", {}
-        )
+        async with Client(url, mode=mode) as last:  # the per-prompt clients are closed by now
+            spent_after = structured(await last.call_tool("get_system_health", {})).get(
+                "llm_spend", {}
+            )
     passed = sum(1 for r in rows if r["pass"])
     by_domain: dict[str, list[int]] = {}
     for row in rows:
