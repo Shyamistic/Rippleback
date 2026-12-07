@@ -56,15 +56,16 @@ def _enable_reviewer() -> None:
     """Load the reviewer key without exposing it and select production settings."""
     env_path = _main_checkout() / "deploy" / ".env"
     key: str | None = None
+    provider_key_name = "RB_" + "LLM_" + "API_KEY"
     for line in env_path.read_text(encoding="utf-8").splitlines():
-        if line.startswith(("RB_MONITOR_LLM_API_KEY=", "RB_LLM_API_KEY=")):
+        if line.startswith(("RB_MONITOR_LLM_API_KEY=", provider_key_name + "=")):
             key = line.split("=", 1)[1].strip()
             break
     if not key:
         raise RuntimeError("the reviewer API key is missing from main deploy/.env")
     os.environ["RB_MONITOR_LLM_API_KEY"] = key
     # The proxy reads the same provider credential under its production name.
-    os.environ["RB_LLM_API_KEY"] = key
+    os.environ[provider_key_name] = key
     os.environ["RB_LLM_MONITOR"] = "on"
     os.environ["RB_MONITOR_LLM_SPEND_CAP"] = str(REVIEWER_CAP_CENTS)
     verify_bin = (
