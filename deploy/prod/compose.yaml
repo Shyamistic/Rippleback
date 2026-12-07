@@ -44,6 +44,11 @@ services:
     environment:
       # Only the LLM proxy holds the provider key.
       RB_LLM_API_KEY: !reset null
+      # The model reviewer of the monitor (R14), off unless the VM's .env says on. It is the one
+      # place besides the LLM proxy that holds a model key: its own variable, in this service only.
+      RB_LLM_MONITOR: ${RB_LLM_MONITOR:-off}
+      RB_MONITOR_LLM_API_KEY: ${RB_MONITOR_LLM_API_KEY:-}
+      RB_MONITOR_LLM_SPEND_CAP: ${RB_MONITOR_LLM_SPEND_CAP:-300}
     # The gateway is reached by agents and the private ops control plane, never by
     # the public host. Keep all three original networks and add only ops_net.
     networks:
