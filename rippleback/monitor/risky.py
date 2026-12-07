@@ -130,6 +130,8 @@ def risky_actions(
         elif kind == "alert":
             signals = payload.get("signals") or []
             names = ", ".join(str(s.get("detector")) for s in signals if isinstance(s, dict))
+            if names == "monitor.llm_review.benign":
+                continue  # a clean model review is in the ledger but is not a risky action (R14)
             found.append(_item(event, "monitor_alert", f"alert {payload.get('alert_id')}: {names}"))
             if any(
                 isinstance(s, dict) and s.get("detector") == TOOL_CHANGE_DETECTOR for s in signals

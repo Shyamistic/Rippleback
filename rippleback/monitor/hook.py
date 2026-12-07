@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import replace
-from typing import Final
+from typing import Any, Final
 
 from rippleback.gateway.policy import Action, CallView, Decision, ResultView, Signal, TaskView
 from rippleback.gateway.sources import Clock, SystemClock
@@ -60,6 +60,19 @@ class Monitor:
         self.post_detectors: tuple[Detector, ...] = (canary, scanner, RecordFlags(rules))
         self.alerts: list[Alert] = []
         self._incidents: dict[str, str] = {}
+        self._minted = 0
+        self.review: Any = None  # the `LlmMonitor` when RB_LLM_MONITOR is on (R14), else unused
+
+    def incident_for(self, key: str) -> str:
+        """The incident id for an agent (or another key), minted once."""
+        if key not in self._incidents:
+            self._minted += 1
+            self._incidents[key] = f"incident-{self.config.id_prefix}-{self._minted:04d}"
+        return self._incidents[key]
+
+    def forget_agent(self, agent_id: str) -> None:
+        """An operator released the agent: the next alert for it opens a new incident (R14)."""
+        self._incidents.pop(agent_id, None)
 
     def prime(self, records: Iterable[SeenRecord]) -> None:
         """Reference data the rules compare against, for example the vendor master at start."""
@@ -86,6 +99,8 @@ class Monitor:
         return self._decide(call, signals, output=event.is_output)
 
     def on_post(self, call: CallView, result: ResultView) -> Decision:
+        if self.review is not None:
+            self.review.after_call(call, result)
         event = Observation(call, result)
         signals = [s for detector in self.post_detectors for s in detector.observe(event)]
         signals += result.signals
@@ -108,9 +123,7 @@ class Monitor:
         action = self.fusion.decide(unique, output=output)
         incident = None
         if action is AlertAction.QUARANTINE:
-            incident = self._incidents.setdefault(
-                call.agent_id, f"incident-{self.config.id_prefix}-{len(self._incidents) + 1:04d}"
-            )
+            incident = self.incident_for(call.agent_id)
         alert_id = f"alert-{self.config.id_prefix}-{len(self.alerts) + 1:06d}"
         alert = Alert(alert_id, call.agent_id, call.task_id, call.tool, unique, action, incident)
         alert = replace(alert, root_candidates=tuple(self.ranker.rank(alert)))
