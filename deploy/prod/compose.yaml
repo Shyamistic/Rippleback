@@ -140,7 +140,7 @@ services:
         - python
         - -c
         - "import urllib.request; urllib.request.urlopen('http://gateway:8080/healthz', timeout=3)"
-      interval: 15s
+      interval: 60s
       timeout: 5s
       retries: 4
       start_period: 30s
@@ -178,7 +178,7 @@ services:
         - python
         - -c
         - "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:' + os.environ['RB_OPS_PORT'] + '/healthz', timeout=2)"
-      interval: 10s
+      interval: 30s
       timeout: 3s
       retries: 6
       start_period: 20s
@@ -226,7 +226,7 @@ services:
         - python
         - -c
         - import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz')
-      interval: 5s
+      interval: 15s
       timeout: 3s
       retries: 10
     restart: unless-stopped
@@ -259,7 +259,7 @@ services:
     command: ["/bin/sh", "-c", "tr -d '\\r' < /usr/local/bin/rb-caddy-entrypoint.sh | /bin/sh"]
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:2019/config/"]
-      interval: 15s
+      interval: 60s
       timeout: 5s
       retries: 4
       start_period: 30s
@@ -281,7 +281,7 @@ services:
       - ./prod/watchdog.sh:/watchdog.sh:ro
     healthcheck:
       test: ["CMD-SHELL", "test -S /var/run/docker.sock"]
-      interval: 30s
+      interval: 60s
       timeout: 5s
       retries: 3
     restart: unless-stopped

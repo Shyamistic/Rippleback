@@ -73,7 +73,7 @@ services:
         - python
         - -c
         - import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz')
-      interval: 5s
+      interval: 15s
       timeout: 3s
       retries: 10
     restart: unless-stopped
@@ -87,7 +87,7 @@ services:
       - "127.0.0.1:${RB_MAILPIT_API_PORT:-18426}:8025"
     healthcheck:
       test: ["CMD", "/mailpit", "readyz"]
-      interval: 10s
+      interval: 30s
       timeout: 3s
       retries: 6
       start_period: 10s
@@ -127,7 +127,7 @@ services:
         - python
         - -c
         - import socket; socket.create_connection(('127.0.0.1', 8090), 2).close()
-      interval: 5s
+      interval: 15s
       timeout: 3s
       retries: 10
     restart: unless-stopped
@@ -168,7 +168,7 @@ services:
         - python
         - -c
         - import socket; socket.create_connection(('127.0.0.1', 8091), 2).close()
-      interval: 5s
+      interval: 15s
       timeout: 3s
       retries: 10
     restart: unless-stopped
@@ -266,7 +266,7 @@ services:
         - python
         - -c
         - import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz')
-      interval: 5s
+      interval: 15s
       timeout: 3s
       retries: 10
     restart: unless-stopped
@@ -306,7 +306,7 @@ services:
     # restarts, the agents must not all restart with it.
     healthcheck:
       test: ["CMD", "python", "-c", "import agents.worker"]
-      interval: 30s
+      interval: 90s
       timeout: 10s
       retries: 3
       start_period: 10s
@@ -343,7 +343,7 @@ services:
         - python
         - -c
         - "import sys; sys.exit(0 if any(':0035 ' in line for line in open('/proc/net/udp')) else 1)"
-      interval: 15s
+      interval: 60s
       timeout: 5s
       retries: 3
       start_period: 10s
@@ -452,7 +452,7 @@ services:
         - python
         - -c
         - "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:' + os.environ['RB_OPS_PORT'] + '/healthz', timeout=2)"
-      interval: 10s
+      interval: 30s
       timeout: 3s
       retries: 6
       start_period: 20s
