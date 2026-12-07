@@ -168,6 +168,11 @@ class OpsBackend(ABC):
         """
         return None
 
+    def note_abandoned(self, items: list[tuple[str, str]]) -> None:
+        """Incidents (incident id, session label) the next reset closes because their session went
+        idle. A backend with a ledger writes a note for each; the others ignore it."""
+        return None
+
     def _unsupported(self, tool: str) -> OpsError:
         return OpsError(ErrorCode.UNSUPPORTED, f"This demo backend does not offer {tool} yet.")
 

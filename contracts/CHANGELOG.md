@@ -4,6 +4,9 @@ Newest first. A revision is approved by the owners named in `RULES.md` section 3
 what changed and which work items must change code or tests because of it.
 
 ---
+## ops_mcp.md OPS-22 amended, control API /incidents?limit and /reset body, R15, 8 Dec 2026
+Decision D00-78. Sessions expire after 10 idle minutes; incidents are readable by every session; a refusal names the owner and the expiry. The control API's GET /incidents takes limit (default 100) and lists without building any closure; POST /reset takes bandoned (a list of {incident_id, session}) and writes one advisory alert per entry before the reset's floor. Who must act: the ops server and the gateway change together (done in R15); no other work item.
+
 ## events: `alert` events from the model reviewer, R14, 8 Dec 2026
 Decision D00-77. With `RB_LLM_MONITOR=on` the monitor adds a model reviewer. Each review is one `alert` event: detectors `monitor.llm_review` (suspicious: soft, action `none`; malicious at or above the threshold: hard, action `quarantine`), `monitor.llm_review.benign` (a clean review: action `none`, left out of `get_alerts` and `list_risky_actions`), `monitor.llm_review.unavailable` and `monitor.reviewer_address` (soft, action `none`). No schema change: the events schema, the ledger's kind list, the bundle and the receipt are as they were. The bank-change state no longer treats the first account of a new vendor as a change. **Acts:** nobody; the flag is off by default.
 ## ops_mcp.md OPS-26: verify_receipt can return the bundle, R11, 7 Dec 2026

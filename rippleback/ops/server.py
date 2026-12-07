@@ -29,7 +29,14 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
-from rippleback.sessions import Limits, SessionRegistry, session_key
+from rippleback.sessions import (
+    IDLE_EXPIRY_S,
+    Limits,
+    SessionRegistry,
+    in_words,
+    session_key,
+    session_label,
+)
 
 from .args import Args
 from .backend import ALL_TOOLS, OpsBackend
@@ -60,8 +67,8 @@ ASYNC_START_TIMEOUT_S: Final = 2.0
 LOCAL_SESSION: Final = "local"
 CURRENT_SESSION: ContextVar[str] = ContextVar("rb_ops_session", default=LOCAL_SESSION)
 SCOPED_IDS: Final = (("task", "task_id"), ("incident", "incident_id"), ("job", "job_id"))
-FILTERED_LISTINGS: Final = frozenset({"list_incidents", "get_alerts"})
 INCIDENT_SOURCES: Final = frozenset({"quarantine_agent", "get_job", "inject_fault"})
+INCIDENT_MUTATORS: Final = {"approve_repair": "approve", "execute_repair": "execute"}
 TASK_DONE: Final = frozenset({"done", "error", "cancelled"})
 
 
@@ -81,6 +88,14 @@ def limits_from_env(env: Mapping[str, str]) -> Limits:
         number("RB_SESSION_TASKS", base.tasks),
         number("RB_SESSION_MODEL_ACTIONS", base.model_actions),
     )
+
+
+def expiry_from_env(env: Mapping[str, str]) -> float:
+    """`RB_SESSION_EXPIRY_S`: seconds of silence after which a session owns nothing."""
+    try:
+        return max(1.0, float(env.get("RB_SESSION_EXPIRY_S", "") or IDLE_EXPIRY_S))
+    except ValueError:
+        return IDLE_EXPIRY_S
 
 
 def _find(value: object, name: str) -> list[str]:
@@ -256,7 +271,9 @@ class OpsServer:
         )
         self.spend = SpendCap(cap_minor=config.spend_cap_minor, currency=config.spend_currency)
         self.context = ToolContext(backend, self.jobs, self.spend, IdempotencyCache())
-        self.sessions = SessionRegistry(limits_from_env(os.environ))
+        self.sessions = SessionRegistry(limits_from_env(os.environ), expiry_from_env(os.environ))
+        self._now = time.monotonic
+        self._quarantined_by: dict[str, str] = {}
         self._served: frozenset[str] | None = None
         self._specs: dict[str, ToolSpec] = {}
         self.lowlevel: Server[Any] = Server(
@@ -306,7 +323,7 @@ class OpsServer:
         else:
             refusal = self.sessions.admit(
                 session,
-                time.monotonic(),
+                self._now(),
                 starts_task=name == "submit_task",
                 model_action=spec.spends_llm,
             )
@@ -349,12 +366,16 @@ class OpsServer:
             return error_result(backend_restarting())
 
     def _scope(self, session: str, args: Args) -> None:
-        """An id another session owns is unknown to this one; an id nobody owns is claimed."""
+        """A task or job another live session owns is unknown to this one; one nobody owns (or
+        whose owner expired) is claimed. Incidents are readable by every session and are not
+        claimed by reading them (`_incident_guard` covers the actions)."""
         for kind, name in SCOPED_IDS:
+            if kind == "incident":
+                continue
             value = args.string(name, max_length=200)
             if value is None:
                 continue
-            if not self.sessions.claim(session, kind, value, time.monotonic()):
+            if not self.sessions.claim(session, kind, value, self._now()):
                 raise not_found(
                     kind,
                     value,
@@ -363,7 +384,7 @@ class OpsServer:
                 )
 
     def _claim(self, session: str, spec: ToolSpec, result: JsonObject) -> JsonObject:
-        now = time.monotonic()
+        now = self._now()
         for task in _find(result, "task_id") if spec.name == "submit_task" else []:
             self.sessions.claim(session, "task", task, now)
         for job in _find(result, "job_id"):
@@ -371,16 +392,8 @@ class OpsServer:
         if spec.name in INCIDENT_SOURCES:
             for incident in _find(result, "incident_id"):
                 self.sessions.claim(session, "incident", incident, now)
-        if spec.name in FILTERED_LISTINGS:
-            for key, value in list(result.items()):
-                if isinstance(value, list):
-                    result[key] = [
-                        item
-                        for item in value
-                        if not isinstance(item, dict)
-                        or not isinstance(item.get("incident_id"), str)
-                        or self.sessions.visible(session, "incident", item["incident_id"])
-                    ]
+                if spec.name == "inject_fault":
+                    self.sessions.share(session, "incident", incident)
         return result
 
     async def _still_open(self, kind: str, identifier: str) -> bool:
@@ -395,13 +408,55 @@ class OpsServer:
             return True  # cannot tell, so do not wipe
 
     async def _reset_refusal(self, session: str) -> JsonObject | None:
-        """A reset wipes the shared world: refuse while another session has work still open."""
-        for kind, identifier in sorted(self.sessions.foreign_open(session)):
+        """A reset wipes the shared world: refuse while another live session has work still open.
+        Work an expired session left open does not block it; the reset closes its incidents with a
+        ledger note ('abandoned by session ...')."""
+        now = self._now()
+        for kind, identifier, owner in sorted(self.sessions.foreign_work(session, now)):
             if await self._still_open(kind, identifier):
-                refusal = self.sessions.reset_refusal(kind, identifier)
+                refusal = self.sessions.reset_refusal(kind, identifier, owner, now)
                 return limit_note(refusal.reason, refusal.message, 60)
             self.sessions.close(kind, identifier)
+        abandoned: list[tuple[str, str]] = []
+        gone = self.sessions.foreign_work(session, now, expired=True)
+        for kind, identifier, owner in sorted(gone):
+            if kind == "incident" and await self._still_open(kind, identifier):
+                abandoned.append((identifier, session_label(owner)))
+        self.backend.note_abandoned(abandoned)
         return None
+
+    async def _incident_guard(self, session: str, spec: ToolSpec, args: Args) -> JsonObject | None:
+        """Approving or executing a repair, or releasing a quarantine, belongs to the session that
+        started the incident while that session is live. Anyone may when its owner has expired or
+        there is none. A refusal says who owns it and when that ends."""
+        now = self._now()
+        verb = INCIDENT_MUTATORS.get(spec.name)
+        if verb is not None:
+            incident = args.string("incident_id", max_length=200)
+            if incident is None or self.sessions.may_change(session, "incident", incident, now):
+                return None
+            owner = self.sessions.owner("incident", incident)
+            thing = f"incident {incident}"
+        elif spec.name == "release_agent":
+            agent = (args.string("agent_id", max_length=200) or "").removeprefix("agent:")
+            owner = self._quarantined_by.get(agent)
+            if owner is None or owner == session or self.sessions.expired(owner, now):
+                return None
+            verb, thing = "release", f"the quarantine of {agent}"
+        else:
+            return None
+        assert owner is not None
+        left = self.sessions.expires_in(owner, now) or 0.0
+        return limit_note(
+            "incident_owned",
+            f"{thing[0].upper()}{thing[1:]} belongs to session {session_label(owner)}, the "
+            f"session that started it. Only that session can {verb} it while it is live; that "
+            f"ownership expires in {in_words(left)} unless the session makes another call (it "
+            f"expires after {in_words(self.sessions.expiry_s)} without one), after which any "
+            "session can. You can still read it, and you can start your own with inject_fault. "
+            "Nothing was changed.",
+            max(1, int(left)),
+        )
 
     async def _repair_in_use(self, session: str, args: Args) -> JsonObject | None:
         """`rollback_agent` repairs one incident per agent, shared by every judge: refuse it
@@ -412,13 +467,19 @@ class OpsServer:
         suffix = "-agent-only" if args.string("mode", max_length=40) == "agent_only" else ""
         incident = f"rollback-{agent.removeprefix('agent:')}{suffix}"
         owner = self.sessions.owner("incident", incident)
-        if owner is None or owner == session:
+        now = self._now()
+        if owner is None or owner == session or self.sessions.expired(owner, now):
+            if owner is not None and owner != session:
+                self.sessions.release("incident", incident)  # the owner is gone: take it over
             return None
         if await self._still_open("incident", incident):
+            left = self.sessions.expires_in(owner, now) or 0.0
             return limit_note(
                 "incident_in_use",
-                f"Another session is already repairing {agent} (incident {incident}) and has not "
-                "finished. Nothing was started. Wait for it, or work on a different agent.",
+                f"Another session ({session_label(owner)}) is already repairing {agent} "
+                f"(incident {incident}) and has not finished; if it stops calling, that ends in "
+                f"{in_words(left)}. Nothing was started. Wait for it, or work on a different "
+                "agent.",
                 60,
             )
         self.sessions.release("incident", incident)
@@ -432,12 +493,25 @@ class OpsServer:
             busy = await self._repair_in_use(session, args)
             if busy is not None:
                 return busy
+        guarded = await self._incident_guard(session, spec, args)
+        if guarded is not None:
+            return guarded
         if spec.name == "reset_demo_data":
             refused = await self._reset_refusal(session)
             if refused is not None:
                 return refused
             self.sessions.clear_work()
-        return self._claim(session, spec, await self._dispatch(spec, args))
+            self._quarantined_by.clear()
+        result = self._claim(session, spec, await self._dispatch(spec, args))
+        if spec.name == "quarantine_agent" and "error" not in result:
+            agent = (args.string("agent_id", max_length=200) or "").removeprefix("agent:")
+            if agent:
+                self._quarantined_by[agent] = session
+        elif spec.name == "release_agent":
+            self._quarantined_by.pop(
+                (args.string("agent_id", max_length=200) or "").removeprefix("agent:"), None
+            )
+        return result
 
     async def _dispatch(self, spec: ToolSpec, args: Args) -> JsonObject:
         if spec.spends_llm:

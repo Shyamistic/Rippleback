@@ -59,3 +59,76 @@ def test_ids_belong_to_the_first_session_that_works_on_them() -> None:
     assert reg.owns("a", "task", "task-1") and not reg.owns("b", "task", "task-1")
     assert not reg.visible("b", "task", "task:task-1") and reg.visible("a", "task", "task-1")
     assert not reg.claim("b", "task", "task-1", 2.0), "a second session cannot take it"
+
+
+def test_an_idle_session_expires_and_its_open_incident_stops_blocking_a_reset() -> None:
+    reg = SessionRegistry()
+    reg.admit("a", 0.0)
+    reg.own_incident("a", "inc-1", 0.0)
+    reg.admit("b", 100.0)
+    refused = reg.guard_reset("b", 100.0)
+    assert refused is not None and refused.reason == "reset_refused"
+    assert "inc-1" in refused.message
+    assert "expires in about 9 minutes" in refused.message, refused.message
+    assert "Nothing was changed" in refused.message
+    reg.admit("b", 590.0)
+    assert reg.guard_reset("b", 590.0) is not None, "still live at 590 s"
+    again = reg.guard_reset("b", 599.0)
+    assert again is not None and "less than a minute" in again.message
+    reg.admit("b", 601.0)
+    assert reg.guard_reset("b", 601.0) is None, "a's ownership expired at 600 s"
+    assert reg.foreign_work("b", 601.0, expired=True) == [("incident", "inc-1", "a")]
+
+
+def test_a_call_keeps_a_session_live_and_an_unowned_incident_never_blocks() -> None:
+    reg = SessionRegistry()
+    reg.admit("a", 0.0)
+    reg.own_incident("a", "inc-1", 0.0)
+    reg.admit("a", 500.0)
+    reg.admit("b", 700.0)
+    assert reg.guard_reset("b", 700.0) is not None, "a called at 500 s, so it lives to 1100 s"
+    reg.release("incident", "inc-1")
+    assert reg.guard_reset("b", 700.0) is None, "an incident nobody owns blocks nothing"
+
+
+def test_a_session_can_always_reset_its_own_world() -> None:
+    reg = SessionRegistry()
+    reg.admit("a", 0.0)
+    reg.own_incident("a", "inc-1", 0.0)
+    reg.own_task("a", "task-1", 0.0)
+    assert reg.guard_reset("a", 1.0) is None
+
+
+def test_every_session_reads_every_incident_but_changes_only_its_own_or_an_expired_one() -> None:
+    reg = SessionRegistry()
+    reg.admit("a", 0.0)
+    reg.admit("b", 0.0)
+    assert reg.claim("a", "incident", "inc-1", 0.0)
+    assert reg.visible("b", "incident", "inc-1"), "an incident is never hidden"
+    assert not reg.may_change("b", "incident", "inc-1", 10.0)
+    assert reg.may_change("a", "incident", "inc-1", 10.0)
+    assert reg.may_change("b", "incident", "inc-nobody", 10.0), "no owner: any session"
+    reg.share("b", "incident", "inc-1")
+    assert reg.may_change("b", "incident", "inc-1", 10.0), "b injected a fault that produced it"
+    reg2 = SessionRegistry()
+    reg2.admit("a", 0.0)
+    reg2.claim("a", "incident", "inc-2", 0.0)
+    reg2.admit("c", 650.0)
+    assert reg2.may_change("c", "incident", "inc-2", 650.0), "a expired at 600 s"
+    assert reg2.claim("c", "task", "task-9", 650.0)
+    reg2.claim("a", "task", "task-8", 0.0)
+    assert reg2.claim("c", "task", "task-8", 650.0), "a task of an expired session passes on"
+
+
+def test_idle_sessions_with_no_open_work_are_forgotten_so_the_registry_stays_small() -> None:
+    reg = SessionRegistry()
+    for n in range(3000):
+        reg.admit(f"visitor-{n}", float(n))
+    reg.admit("late", 3000.0 + 3700.0)
+    reg.prune(3000.0 + 3700.0)
+    assert len(reg._sessions) < 20, len(reg._sessions)
+    holder = SessionRegistry()
+    holder.admit("h", 0.0)
+    holder.own_incident("h", "inc-1", 0.0)
+    holder.prune(10_000.0)
+    assert holder.owner("incident", "inc-1") == "h", "open work is kept until a reset"

@@ -56,12 +56,18 @@ def test_two_sessions_each_submit_and_one_repairs_while_the_other_is_kept_out(
             incident = job["result"]["incident_id"]
 
             # B can neither see it, nor wipe it, nor repair the same agent over it.
-            hidden = structured(await b.call_tool("get_incident", {"incident_id": incident}))
-            assert hidden["error"] == "not_found"
-            assert not structured(await b.call_tool("list_incidents", {}))["items"]
+            seen = structured(await b.call_tool("get_incident", {"incident_id": incident}))
+            assert seen["incident_id"] == incident, "an incident is readable by every session"
+            listed = structured(await b.call_tool("list_incidents", {}))["items"]
+            assert incident in [i["incident_id"] for i in listed]
+            owned = structured(await b.call_tool("approve_repair", {"incident_id": incident}))
+            assert owned["status"] == "incident_owned", owned
+            assert "belongs to session" in owned["note"] and "expires in" in owned["note"]
+            assert "Nothing was changed" in owned["note"]
             wiped = structured(await b.call_tool("reset_demo_data", {}))
             assert wiped["status"] == "reset_refused" and incident in wiped["note"]
             assert "Nothing was changed" in wiped["note"] and "Traceback" not in wiped["note"]
+            assert "expires in" in wiped["note"], "the refusal says how long until it expires"
             busy = structured(await b.call_tool("rollback_agent", {"agent_id": "vendor-master"}))
             assert busy["status"] == "incident_in_use" and "Another session" in busy["note"]
             still = structured(await a.call_tool("get_incident", {"incident_id": incident}))
@@ -86,6 +92,70 @@ def test_two_sessions_each_submit_and_one_repairs_while_the_other_is_kept_out(
             # With A's incident repaired, B's reset goes through.
             reset = structured(await b.call_tool("reset_demo_data", {}))
             assert reset["status"] == "accepted"
+
+    anyio.run(main)
+
+
+def test_a_finished_session_that_left_an_incident_open_does_not_wedge_the_reset(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Live bug 1: a session left an incident open and every reset answered 'refused' for ever."""
+    monkeypatch.setenv("RB_VERIFY_BIN", str(RB_VERIFY))
+
+    async def main() -> None:
+        clock = {"t": 1000.0}
+        server = _server()
+        server._now = lambda: clock["t"]
+        async with (
+            serving(server) as url,
+            mcp_client(url, "legacy", headers("judge-a")) as a,
+            mcp_client(url, "legacy", headers("judge-b")) as b,
+        ):
+            started = structured(await a.call_tool("rollback_agent", {"agent_id": "vendor-master"}))
+            job = await settled(a, started["job_id"])
+            assert job["status"] == "awaiting_approval", job
+            incident = job["result"]["incident_id"]
+            clock["t"] += 300  # five minutes later, a is still live
+            refused = structured(await b.call_tool("reset_demo_data", {}))
+            assert refused["status"] == "reset_refused"
+            assert "expires in about 5 minutes" in refused["note"], refused["note"]
+            mutate = structured(await b.call_tool("execute_repair", {"incident_id": incident}))
+            assert mutate["status"] == "incident_owned"
+            clock["t"] += 301  # a has made no call for more than ten minutes
+            seen = structured(await b.call_tool("get_incident", {"incident_id": incident}))
+            assert seen["incident_id"] == incident
+            # B may now act on what A left, and a reset no longer waits for A.
+            approved = structured(await b.call_tool("approve_repair", {"incident_id": incident}))
+            assert approved.get("status") != "incident_owned", approved
+            reset = structured(await b.call_tool("reset_demo_data", {}))
+            assert reset["status"] == "accepted", reset
+
+    anyio.run(main)
+
+
+def test_only_the_session_that_quarantined_an_agent_releases_it_until_that_session_expires() -> (
+    None
+):
+    async def main() -> None:
+        clock = {"t": 50.0}
+        server = _server()
+        server._now = lambda: clock["t"]
+        async with serving(server):
+            held = await server.call("quarantine_agent", {"agent_id": "payments"}, None, "judge-a")
+            assert not held.is_error, held.structured_content
+            refused = await server.call("release_agent", {"agent_id": "payments"}, None, "judge-b")
+            note = refused.structured_content
+            assert note["status"] == "incident_owned" and "belongs to session" in note["note"]
+            assert "expires in" in note["note"] and "Nothing was changed" in note["note"]
+            assert (await server.call("get_agent", {"agent_id": "payments"})).structured_content[
+                "state"
+            ] == "quarantined"
+            own = await server.call("release_agent", {"agent_id": "payments"}, None, "judge-a")
+            assert not own.is_error and own.structured_content["state"] == "running"
+            await server.call("quarantine_agent", {"agent_id": "payments"}, None, "judge-a")
+            clock["t"] += 601
+            later = await server.call("release_agent", {"agent_id": "payments"}, None, "judge-b")
+            assert not later.is_error and later.structured_content["state"] == "running"
 
     anyio.run(main)
 
