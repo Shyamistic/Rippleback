@@ -30,6 +30,7 @@ from rippleback.effects.bank_client import BankClient
 from rippleback.ledger import PostgresLedger
 from rippleback.llmproxy.gateway_hook import from_env as payload_hook_from_env
 from rippleback.monitor import Monitor, MonitorConfig, SeenRecord, canary_records
+from rippleback.monitor.llm_monitor import LlmMonitor
 from rippleback.receipt.twin import TwinState
 from rippleback.repair.journal import CallJournal
 from rippleback.repair.reads import RepairReads
@@ -187,6 +188,12 @@ def build_from_settings(settings: GatewaySettings) -> Gateway:
         if settings.effects_url:
             attach_repair(gateway, settings, settings.pg_dsn, settings.effects_url)
     attach_admin(gateway, settings.pg_dsn)
+    if monitor is not None:
+        gateway.core.on_release.append(monitor.forget_agent)
+        reviewer = LlmMonitor.from_env(os.environ, monitor, gateway.core)  # RB_LLM_MONITOR=on
+        if reviewer is not None:
+            reviewer.attach()
+            logger.warning("llm monitor on", extra={"model": reviewer.reviewer.config.model})
     return gateway
 
 

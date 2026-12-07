@@ -141,6 +141,8 @@ class GatewayCore:
         self.approvals = Approvals(self)
         self.latency = LatencyWindow()
         self.agents: dict[str, AgentInfo] = {}
+        self.on_release: list[Callable[[str], None]] = []  # told when an agent is released
+        self.review: Any = None  # the monitor's model reviewer when RB_LLM_MONITOR is on (R14)
         self.timer = timer
         # Repair on containers (rippleback.repair.containers): the journal records each committed
         # call, the router answers the calls of a redone task, and `redo_grants` holds the redo
@@ -298,7 +300,10 @@ class GatewayCore:
         data = prompt.encode("utf-8")
         digest = self.documents.put(data, source="sealed_prompt")
         task = SealedTask(self.tasks.mint(), sha256_hex(data), f"document:{digest}", prompt, sealed)
-        return self.intake.submit(task, idempotency_key)
+        queued = self.intake.submit(task, idempotency_key)
+        if self.review is not None:
+            self.review.intake("prompt", f"task:{task.task_id}", prompt)
+        return queued
 
     async def change_config(
         self,
@@ -350,6 +355,8 @@ class GatewayCore:
 
     def release(self, agent_id: str) -> list[str]:
         self.tokens.resume(agent_id)
+        for hook in self.on_release:
+            hook(agent_id)
         return [f"task:{task_id}" for task_id in self.tasks.open_for(agent_id)]
 
     # ----- calls -------------------------------------------------------------------------------

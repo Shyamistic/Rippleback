@@ -179,6 +179,9 @@ class RealWorld(World):
             ]
             refused = self.unrecorded().refused(r.effect_id for r in outbox.pending())
             blocked += refused  # fail closed: the ledger never heard of these (D00-68)
+            if self.core.review is not None:
+                # The model reviewer's verdict gates the release, up to its timeout (R14).
+                blocked += self.core.review.effect_blocked(outbox.pending())
             released = outbox.release_due(blocked)
             alerts = self.unrecorded().alerts(refused)
             if alerts:

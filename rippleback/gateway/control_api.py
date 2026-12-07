@@ -364,6 +364,10 @@ class ControlAPI:
             changed_by=str(changed_by)[:128],
         )
         changed = [n for n, v in (("prompt", prompt), ("tools", tools), ("model", model_id)) if v]
+        if self.core.review is not None and isinstance(prompt, str) and prompt:
+            self.core.review.intake(
+                "config", f"config:{change.config_version}", f"new prompt of {agent_id}:\n{prompt}"
+            )
         await self.ops.raise_control_alert(
             "monitor.config_change",
             f"the configuration of {agent_id} changed ({', '.join(changed)}) by {changed_by}",

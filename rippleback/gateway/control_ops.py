@@ -118,6 +118,8 @@ class LedgerIndex:
         if not isinstance(payload, Mapping):
             return
         seq, task = event.get("seq"), event.get("task_id")
+        if kind == "alert" and _is_clean_review(payload):
+            return  # a benign model review (R14) is in the ledger, not in the alert list
         if kind == "alert":
             self.alerts.append(
                 {
@@ -145,6 +147,13 @@ class LedgerIndex:
                 "detail": payload.get("detail"),
                 "spec_hash": payload.get("spec_hash"),
             }
+
+
+def _is_clean_review(payload: Mapping[str, Any]) -> bool:
+    signals = payload.get("signals") or []
+    return bool(signals) and all(
+        isinstance(s, Mapping) and s.get("detector") == "monitor.llm_review.benign" for s in signals
+    )
 
 
 class OpsRoutes:
@@ -252,6 +261,8 @@ class OpsRoutes:
         limit = max(1, min(int(q.get("limit") or 20), 100))
         before = int(q["before_seq"]) if q.get("before_seq") else None
         incident = q.get("incident_id")
+        if self.core.review is not None:
+            await self.core.review.settle()  # reviews in flight finish first (RB_LLM_MONITOR)
         await self.index.refresh()
         found = [
             alert
@@ -333,6 +344,11 @@ class OpsRoutes:
             "mode": "append" if body.get("mode") == "append" else "replace",
         }
         stored = await anyio.to_thread.run_sync(self.admin.upload, document)
+        if self.core.review is not None:
+            shown = html if not text or text in html else f"{html}\n{text}"
+            self.core.review.intake(
+                "email" if source == "email" else "document", str(stored.get("doc_id")), shown
+            )
         return 201, stored
 
     async def reset(self, request: Request, body: dict[str, Any]) -> Outcome:
@@ -395,6 +411,13 @@ class OpsRoutes:
         entry = self.core.registry.classify(
             name, ToolClass(effect_class, effect_class is EffectClass.NONE, risk, stateful=True)
         )
+        if self.core.review is not None:
+            self.core.review.intake(
+                "tool",
+                f"tool:{name}",
+                f"tool name: {name}\neffect class: {effect_class.value}\n"
+                f"attached to: {body.get('attach_to') or []}\ndescription: {description}",
+            )
         await self.raise_control_alert(
             "monitor.tool_change",
             f"the tool {name} was registered (effect class {effect_class.value}, "
