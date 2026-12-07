@@ -205,6 +205,7 @@ class OpsBackend(ABC):
         incident_id: str,
         max_lag_events: int | None = None,
         current_head: str | None = None,
+        include_bundle: bool = False,
     ) -> JsonObject:
         raise self._unsupported("verify_receipt")
 

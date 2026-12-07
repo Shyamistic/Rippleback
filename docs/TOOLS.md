@@ -205,6 +205,7 @@ Runs on: simulation World. Read-only. Answers at once.
 | `incident_id` | string | yes | The incident's id from list_incidents or get_alerts. |
 | `max_lag_events` | integer | no | Freshness check. How many ledger events may have happened after the receipt ended. 0 means the receipt must end at the current head. Leave out to skip. |
 | `current_head` | string | no | Freshness check. The ledger head you read yourself, as SEQ:HASH, for example from the witness. Leave out to use the stack's own live head. |
+| `include_bundle` | boolean, default `false` | no | Also return the export bundle that was checked, as JSON, so you can save it and run rb-verify on your own machine (see scripts/verify_public.ps1). |
 
 ### `get_document`
 

@@ -332,6 +332,7 @@ class RepairTools:
         incident_id: str,
         max_lag_events: int | None = None,
         current_head: str | None = None,
+        include_bundle: bool = False,
     ) -> JsonObject:
         verifier = verifier_command()
         if verifier is None:
@@ -380,6 +381,7 @@ class RepairTools:
             "verdict": verdict,
             "checks": checks,
             **asked,
+            **({"bundle": bundle} if include_bundle else {}),
             "verifier": "rb-verify, the independent checker, run on this incident's export bundle",
             "ran_on": self.ran_on,
         }

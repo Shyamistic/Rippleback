@@ -255,6 +255,9 @@ def test_verify_receipt_rejects_a_stale_receipt_when_asked(monkeypatch: pytest.M
         ask = {"incident_id": incident_id}
         plain = structured(await client.call_tool("verify_receipt", ask))
         assert plain["verdict"] == "pass" and "freshness" not in plain
+        assert "bundle" not in plain
+        kept = structured(await client.call_tool("verify_receipt", {**ask, "include_bundle": True}))
+        assert kept["verdict"] == "pass" and kept["bundle"], "the checked bundle is returned (OPS-26)"
         current = {**ask, "current_head": f"{head}:{digest}", "max_lag_events": 0}
         fresh = structured(await client.call_tool("verify_receipt", current))
         assert fresh["verdict"] == "pass" and fresh["freshness"]["result"] == "pass", fresh

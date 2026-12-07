@@ -4,6 +4,8 @@ Newest first. A revision is approved by the owners named in `RULES.md` section 3
 what changed and which work items must change code or tests because of it.
 
 ---
+## ops_mcp.md OPS-26: verify_receipt can return the bundle, R11, 7 Dec 2026
+Decision D00-76. `verify_receipt` takes `include_bundle` and returns the bundle it checked. No change to the bundle, receipt or events schema. **Acts:** R11 (ops `verify_receipt`, `docs/TOOLS.md`, `scripts/verify_public.*`).
 ## ops_mcp.md OPS-25: list_risky_actions, R12, 7 Dec 2026
 Decision D00-75. A thirtieth tool, `list_risky_actions`, and an advisory `alert` event when a tool is registered or an agent's configuration is changed. No change to the bundle, receipt or events schema. **Acts:** R12 (ops, control API route `GET /control/v1/risky-actions`, `docs/TOOLS.md`).
 

@@ -8,7 +8,7 @@ from typing import Final
 
 from .args import Args
 from .backend import ActionLogQuery
-from .catalog import PAGING, SESSION, ToolContext, ToolSpec, integer, text, text_list
+from .catalog import PAGING, SESSION, ToolContext, ToolSpec, boolean, integer, text, text_list
 from .envelope import JsonObject, invalid_input, not_found
 from .neutralize import neutralize_document
 from .pagination import page_result, read_window
@@ -131,7 +131,10 @@ async def _verify_receipt(ctx: ToolContext, args: Args) -> JsonObject:
             "'1204:' followed by 64 hex characters."
         )
     return await ctx.backend.verify_receipt(
-        _incident(args), lag, head.strip().lower() if head else None
+        _incident(args),
+        lag,
+        head.strip().lower() if head else None,
+        args.boolean("include_bundle", default=False),
     )
 
 
@@ -365,6 +368,11 @@ OBSERVE_SPECS: tuple[ToolSpec, ...] = (
             "current_head": text(
                 "Freshness check. The ledger head you read yourself, as SEQ:HASH, for example "
                 "from the witness. Leave out to use the stack's own live head."
+            ),
+            "include_bundle": boolean(
+                "Also return the export bundle that was checked, as JSON, so you can save it and "
+                "run rb-verify on your own machine (see scripts/verify_public.ps1).",
+                False,
             ),
             **SESSION,
         },
