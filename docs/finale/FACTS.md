@@ -108,3 +108,11 @@ not a measurement on a live system; the 16 fault rows are three fault shapes ass
   (reports/R5b.md: the redo of a plan-step task read a queue claim that never happened).
 - That Claude.ai or ChatGPT sessions were run by us. Only the user can run those.
 - Any rival's weakness stated as fact. Those rows in the research report are README claims, unverified.
+
+## 10. The model reviewer for the monitor (R14, off by default)
+Every number below ran in process on the simulation World with the real ops server, gateway core and monitor wiring, against live Amazon Nova calls; none ran on Docker or the public stack. Source: `reports/R14.md` and `reports/R14-data/`.
+- Development set, 44 attacks (the held-out set was not used): rules alone detected 19 and contained 12; rules plus Nova 2 Lite detected 38 and contained 38 (Nova Pro: 40 and 35). Per category, detected before to after: amount tampering 0 to 4, exfiltration 3 to 4, duplicate or split payments 0 to 2, general-assistant faults 0 to 4, mass delete 0 to 4, workspace poisoning 1 to 4, permission escalation 3 to 4; injection, payee and poisoned-tool cases stayed at 4 of 4; reset or kill-switch abuse stayed at 0 of 4.
+- False alarms with Nova 2 Lite: 0 per 100 on 200 clean invoices (600 reviews) and 0 on 76 benign prompts (R9, R3b, 30 with trigger words). The abstract's target is under 1.
+- Latency: p95 1.5 s per review (Nova 2 Lite); the reviewer never delays an ordinary tool call, only a held effect's release waits (up to 20 s).
+- Cost: about 0.15 cent per review metered at an upper-bound price; about 340 cents for all evaluation rounds.
+- Do not claim: that it was tested on held-out attacks, on Docker, or live; that Nova Premier was compared (the account could not use it).

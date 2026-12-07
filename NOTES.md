@@ -1176,10 +1176,16 @@ store) and failed on a default Postgres (`max_connections` 100), on main too and
 **Known limits.** The deterministic candidates exercise the F05 simulation surface, so non-F05 families are classified invalid by the scorer. A live Nova availability check succeeded at the 300-cent cap and spent 1 cent, but returned no parseable variants; the campaign therefore used deterministic variants. Run a fresh mutation budget for later evaluations. The monitor source was not opened or modified.
 
 ## R7a - implicit tasks, an external Strands app, A2A
-**Built.** Milestone 1 (merged): ippleback/gateway/implicit.py, one task per session keyed by the credential's jti, opened at the first 	ools/list or 	ools/call, ended on token expiry, 120 s idle or shutdown, with small hooks in core.py, 	okens.py, mcp_server.py, control_api.py, gent_api.py. Contract: 	ools.md 1.1, D00-63. epair/planner.py, eceipt/builder.py and b-verify treat an implicit task as 
-ot_redone and require the two external_app.* unmediated channels (E_IMPLICIT_TASK). Then: examples/external_app/ (an AWS Strands Agents 1.69.0 application, its mcpServers files, demo.py), docs/EXTERNAL_APP.md, and ippleback/a2a/ (A2A message/send mapped onto msg.send, 	ools.md 1.2, D00-64).
+**Built.** Milestone 1 (merged): 
+ippleback/gateway/implicit.py, one task per session keyed by the credential's jti, opened at the first 	ools/list or 	ools/call, ended on token expiry, 120 s idle or shutdown, with small hooks in core.py, 	okens.py, mcp_server.py, control_api.py, gent_api.py. Contract: 	ools.md 1.1, D00-63. 
+epair/planner.py, 
+eceipt/builder.py and 
+b-verify treat an implicit task as 
+ot_redone and require the two external_app.* unmediated channels (E_IMPLICIT_TASK). Then: examples/external_app/ (an AWS Strands Agents 1.69.0 application, its mcpServers files, demo.py), docs/EXTERNAL_APP.md, and 
+ippleback/a2a/ (A2A message/send mapped onto msg.send, 	ools.md 1.2, D00-64).
 **Verified.** In process through the real GatewayCore and over HTTP with the MCP SDK client: 	ests/gateway/test_gateway_implicit.py, 	ests/repair/test_implicit_repair.py, 	ests/gateway/test_a2a_mediation.py (same events and damage set for A2A and msg.send in one scenario). The external app ran against the gateway on the simulation World with Amazon Nova on Bedrock: poisoned document, damage set 5, repair, receipt 
-ot_redone, b-verify exit 0 (docs/EXTERNAL_APP.md). .\make.ps1 check passes.
+ot_redone, 
+b-verify exit 0 (docs/EXTERNAL_APP.md). .\make.ps1 check passes.
 **Known limits.** The Docker dev stack run is pending R2b (the orchestrator runs it in the integration pass). A task that reads an implicit task's tainted output is skipped and listed as an open item (D00-65), not redone. A2A is a small JSON-RPC handler, not 2a-sdk, one scenario rather than the dev campaign. Sessions live in memory. D00-63 to D00-65 were chosen because D00-61 and D00-62 are taken (R6, R2b); renumber on a collision.
 ## R8 - finale package
 **Built.** `docs/finale/`: `deck.yaml` (one source for every number, each with a source and what it ran on), `build_deck.py` (python-pptx, 13 slides, speaker notes on each), `video_script.md`, `qa.md`, `finale_runbook.md`, `rehearsal_checklist.md`, `mentor_call.md`; `tests/finale/test_deck.py`; python-pptx and pyyaml in the dev extras.
@@ -1207,7 +1213,11 @@ ot_redone, b-verify exit 0 (docs/EXTERNAL_APP.md). .\make.ps1 check passes.
   dependency (uvicorn has no WebSocket library without it); `uv.lock` gains it. `console/scripts/screens.mjs`
   drives headless Edge through the loop for `docs/finale/screens/`.
 ## R7a - implicit tasks for an unmodified external app (milestone 1)
-**Built.** ippleback/gateway/implicit.py (one task per session, keyed by the credential's jti, opened at the first 	ools/list or 	ools/call, ended on token expiry, 120 s idle or shutdown) with small hooks in core.py, 	okens.py, mcp_server.py, control_api.py and gent_api.py. Contract: 	ools.md section 1.1, D00-63, CHANGELOG entry. epair/planner.py, eceipt/builder.py and b-verify treat an implicit task as 
+**Built.** 
+ippleback/gateway/implicit.py (one task per session, keyed by the credential's jti, opened at the first 	ools/list or 	ools/call, ended on token expiry, 120 s idle or shutdown) with small hooks in core.py, 	okens.py, mcp_server.py, control_api.py and gent_api.py. Contract: 	ools.md section 1.1, D00-63, CHANGELOG entry. 
+epair/planner.py, 
+eceipt/builder.py and 
+b-verify treat an implicit task as 
 ot_redone and require the two external_app.* unmediated channels (E_IMPLICIT_TASK).
 **Verified.** In process through the real GatewayCore: 	ests/gateway/test_gateway_implicit.py (ledger attribution, monitor and policy chain applied, refusal without a valid credential) and 	ests/repair/test_implicit_repair.py (repair, receipt, rb-verify accepts and rejects). .\make.ps1 check passes.
 **Known limits.** Sessions live in memory; after a gateway restart the same token opens a new task. Tokens live at most 15 minutes. D00-63 was chosen because D00-61 and D00-62 are taken in the R2b and R6 worktrees; renumber on a collision.
@@ -2604,3 +2614,7 @@ Live run: 30 prompts in L1 on Nova through the real gateway, raw 21 of 30 end-st
 **Built.** Added 30 new deterministic public-tool attacks across the same 11 categories as R13 Phase 1, with a separate runner switch and operator-declared-root safety-net evidence. The payloads use distinct carriers, wording and identifiers from the development set. The monitor source was not opened or modified.
 
 **Known limits.** The held-out run is pending the required R12 monitor gate and will use the in-process simulation World, not Docker or PostgreSQL. `list_risky_actions` is recorded as unavailable unless the served tool catalogue exposes it.
+
+## R14 - model reviewer for the monitor
+**Built.** `rippleback/monitor/llm_review.py` (verdict schema, delimited prompt, strict parser, retry, own proxy meter) and `llm_monitor.py` (intake, risky-action and held-effect reviews, alerts, release gate). Hooks: `Monitor.on_post`, `GatewayCore.submit_sealed_task`, the control plane's upload, tool registration and config change, `RealWorld.release_due`, `get_alerts`. Evaluation driver `harness/llm_monitor/eval.py`. Also fixed: the first bank account of a new vendor is no longer a bank change (R11's live false positive), and `release_agent` now makes the monitor forget the agent's incident.
+**Known limits.** Dev data only, in process, simulation World. Nova Premier unavailable to the key. Context for action and effect reviews is thin (no task instruction), fusion is not used for verdicts, no second pass for the uncertain band. See LIMITS rows 56 to 62.

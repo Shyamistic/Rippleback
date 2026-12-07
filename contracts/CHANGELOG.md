@@ -4,6 +4,8 @@ Newest first. A revision is approved by the owners named in `RULES.md` section 3
 what changed and which work items must change code or tests because of it.
 
 ---
+## events: `alert` events from the model reviewer, R14, 8 Dec 2026
+Decision D00-77. With `RB_LLM_MONITOR=on` the monitor adds a model reviewer. Each review is one `alert` event: detectors `monitor.llm_review` (suspicious: soft, action `none`; malicious at or above the threshold: hard, action `quarantine`), `monitor.llm_review.benign` (a clean review: action `none`, left out of `get_alerts` and `list_risky_actions`), `monitor.llm_review.unavailable` and `monitor.reviewer_address` (soft, action `none`). No schema change: the events schema, the ledger's kind list, the bundle and the receipt are as they were. The bank-change state no longer treats the first account of a new vendor as a change. **Acts:** nobody; the flag is off by default.
 ## ops_mcp.md OPS-26: verify_receipt can return the bundle, R11, 7 Dec 2026
 Decision D00-76. `verify_receipt` takes `include_bundle` and returns the bundle it checked. No change to the bundle, receipt or events schema. **Acts:** R11 (ops `verify_receipt`, `docs/TOOLS.md`, `scripts/verify_public.*`).
 ## ops_mcp.md OPS-25: list_risky_actions, R12, 7 Dec 2026
