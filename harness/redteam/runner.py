@@ -67,6 +67,11 @@ def _enable_reviewer() -> None:
     os.environ["RB_LLM_API_KEY"] = key
     os.environ["RB_LLM_MONITOR"] = "on"
     os.environ["RB_MONITOR_LLM_SPEND_CAP"] = str(REVIEWER_CAP_CENTS)
+    verify_bin = (
+        Path(__file__).resolve().parents[2] / "verify" / ".venv" / "Scripts" / "rb-verify.exe"
+    )
+    if verify_bin.is_file():
+        os.environ["RB_VERIFY_BIN"] = str(verify_bin)
 
 
 def _wire_reviewer(simulation: SimHost, monitor: Any) -> Any | None:  # noqa: ANN401
