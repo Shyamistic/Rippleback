@@ -184,9 +184,14 @@ class MonitorState:
         return seen
 
     def _observe_record(self, record: SeenRecord, writer: str | None, now: datetime) -> None:
-        if self.bank_change_in(record) or (
-            writer is not None and record.table == "vendor_bank_account"
-        ):
+        # A vendor created on the user's instruction brings a first bank account. That is not a
+        # change: only an account the monitor already knew, or one marked as changed, is (R14).
+        new_account = (
+            writer is not None
+            and record.table == "vendor_bank_account"
+            and (record.key in self.baseline or record.value.get("changed_in_run") is True)
+        )
+        if self.bank_change_in(record) or new_account:
             self.note_bank_change(record, writer, now)
         if record.table == self.config.confirmation_table and writer is not None:
             account = record.value.get("account_id") or key_id(
