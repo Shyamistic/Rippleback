@@ -33,6 +33,7 @@ and hands over a signed receipt that an independent program checks.
 </p>
 
 <p align="center">
+  <a href="https://youtu.be/gRY_zQx-uoE"><b>🎬 Demo video</b></a> •
   <a href="docs/CONNECT.md"><b>🔌 Connect your AI</b></a> •
   <a href="docs/JUDGE_GUIDE.md"><b>⚖️ Judge guide</b></a> •
   <a href="mcp/"><b>🧩 MCP config files</b></a> •
@@ -88,6 +89,8 @@ source in [docs/finale/FACTS.md](docs/finale/FACTS.md).
 ---
 
 ## 🎬 See it work
+
+<p align="center"><b><a href="https://youtu.be/gRY_zQx-uoE">▶ Watch the demo on YouTube: The Undo Paradox</a></b></p>
 
 <table>
   <tr>
