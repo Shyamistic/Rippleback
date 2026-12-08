@@ -1,0 +1,11 @@
+﻿2026-12-07 19:23:36 start; avail MB 5468
+2026-12-07 19:23:43 BEGIN heldout30
+2026-12-07 19:58 END heldout30 (the python process crashed after the 30th prompt, writing the summary: a closed-client bug in the runner; the 30 per-prompt results are in heldout30.out.log). Wrapper script hung; restarted for phases 2 to 5
+2026-12-07 22:54:53 phase 2 start (sampler started)
+2026-12-07 22:55:00 BEGIN ai-session-run1
+2026-12-07 22:56:01 END ai-session-run1 after 1 min
+2026-12-07 22:56:13 BEGIN ai-session-run2
+2026-12-07 22:58:14 END ai-session-run2 after 2 min
+2026-12-07 22:58:23 BEGIN load-3
+2026-12-07 22:59:23 END load-3 after 1 min
+2026-12-07 22:59:29 BEGIN soak-60

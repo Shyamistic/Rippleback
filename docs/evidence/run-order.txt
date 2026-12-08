@@ -1,0 +1,53 @@
+﻿2026-12-07 19:23:36 start; avail MB 5468
+2026-12-07 19:23:43 BEGIN heldout30
+2026-12-07 19:58 END heldout30 (the python process crashed after the 30th prompt, writing the summary: a closed-client bug in the runner; the 30 per-prompt results are in heldout30.out.log). Wrapper script hung; restarted for phases 2 to 5
+2026-12-07 22:54:53 phase 2 start (sampler started)
+2026-12-07 22:55:00 BEGIN ai-session-run1
+2026-12-07 22:56:01 END ai-session-run1 after 1 min
+2026-12-07 22:56:13 BEGIN ai-session-run2
+2026-12-07 22:58:14 END ai-session-run2 after 2 min
+2026-12-07 22:58:23 BEGIN load-3
+2026-12-07 22:59:23 END load-3 after 1 min
+2026-12-07 22:59:29 BEGIN soak-60
+2026-12-07 23:31:22 round 3 start (sampler started)
+2026-12-07 23:32:06 RESET before ai-session-run1: clean check: backend gateway agents {'running': 10, 'quarantined': 0, 'frozen': 0} incidents_open 0 head 9198
+2026-12-07 23:32:06 BEGIN ai-session-run1
+2026-12-07 23:33:06 END ai-session-run1 after 1 min
+2026-12-07 23:33:48 RESET before ai-session-run2: clean check: backend gateway agents {'running': 10, 'quarantined': 0, 'frozen': 0} incidents_open 0 head 9220
+2026-12-07 23:33:48 BEGIN ai-session-run2
+2026-12-07 23:34:49 END ai-session-run2 after 1 min
+2026-12-07 23:35:28 RESET before load-3: clean check: backend gateway agents {'running': 10, 'quarantined': 0, 'frozen': 0} incidents_open 0 head 9242
+2026-12-07 23:35:28 BEGIN load-3
+2026-12-07 23:37:29 END load-3 after 2 min
+2026-12-07 23:40:14 RESET before soak-60: reset attempt 0 {"status": "reset_refused", "note": "Reset refused: another session has an open incident (incident-w14b1207180500-0001), and a reset would wipe it. Nothing was changed. Try again after that session fi
+reset attempt 1 {"status": "reset_refused", "note": "Reset refused: another session has an open incident (incident-w14b1207180500-0001), and a reset would wipe it. Nothing was changed. Try again after that session fi
+reset attempt 2 {"status": "reset_refused", "note": "Reset refused: another session has an open incident (incident-w14b1207180500-0001), and a reset would wipe it. Nothing was changed. Try again after that session fi
+reset attempt 3 {"status": "reset_refused", "note": "Reset refused: another session has an open incident (incident-w14b1207180500-0001), and a reset would wipe it. Nothing was changed. Try again after that session fi
+reset attempt 4 {"status": "reset_refused", "note": "Reset refused: another session has an open incident (incident-w14b1207180500-0001), and a reset would wipe it. Nothing was changed. Try again after that session fi
+reset attempt 5 {"status": "reset_refused", "note": "Reset refused: another session has an open incident (incident-w14b1207180500-0001), and a reset would wipe it. Nothing was changed. Try again after that session fi
+clean check: backend gateway agents {'running': 10, 'quarantined': 1, 'frozen': 0} incidents_open 1 head 10283
+2026-12-07 23:40:14 BEGIN soak-60
+2026-12-07 23:47:49 soak-60 stopped by R11 after 1 min: the reset before it was refused because load-3's finished sessions s2 and s3 left incident-w14b1207180500-0001 open (a reset guard that nothing clears). Output moved to round3-soak-on-dirty-world/. Next: restart the ops container (clears its in-memory sessions), reset, run the soak.
+2026-12-07 23:47:50 round 3 start (sampler started)
+2026-12-07 23:50:44 RESET before soak-60 refused by a leftover session incident: reset attempt 0 {"error": "backend_restarting", "message": "The demo backend is busy restarting; try again in a few seconds.", "retryable": true}
+reset attempt 1 {"status": "reset_refused", "note": "Reset refused: another session has an open incident (incident-w14b1207180500-0001), and a reset would wipe it. Nothing was changed. Try again after that session fi
+reset attempt 2 {"status": "reset_refused", "note": "Reset refused: another session has an open incident (incident-w14b1207180500-0001), and a reset would wipe it. Nothing was changed. Try again after that session fi
+reset attempt 3 {"error": "backend_restarting", "message": "The demo backend is busy restarting; try again in a few seconds.", "retryable": true}
+reset attempt 4 {"status": "reset_refused", "note": "Reset refused: another session has an open incident (incident-w14b1207180500-0001), and a reset would wipe it. Nothing was changed. Try again after that session fi
+reset attempt 5 {"error": "backend_restarting", "message": "The demo backend is busy restarting; try again in a few seconds.", "retryable": true}
+clean check: backend gateway agents {'running': 9, 'quarantined': 2, 'frozen': 0} incidents_open 1 head 10837; restarting the ops container to clear its session table
+2026-12-07 23:51:57 RESET before soak-60: clean check: backend gateway agents {'running': 10, 'quarantined': 0, 'frozen': 0} incidents_open 0 head 10839
+2026-12-07 23:51:57 BEGIN soak-60
+2026-12-08 00:52:02 END soak-60 after 60 min
+2026-12-08 00:54:17 RESET before ai-session-run1: reset attempt 0 {"error": "backend_restarting", "message": "The demo backend is busy restarting; try again in a few seconds.", "retryable": true}
+reset attempt 1 {"error": "backend_restarting", "message": "The demo backend is busy restarting; try again in a few seconds.", "retryable": true}
+reset attempt 2 {"error": "backend_restarting", "message": "The demo backend is busy restarting; try again in a few seconds.", "retryable": true}
+reset attempt 3 {"error": "backend_restarting", "message": "The demo backend is busy restarting; try again in a few seconds.", "retryable": true}
+clean check: backend gateway agents {'running': 10, 'quarantined': 0, 'frozen': 0} incidents_open 0 head 11842
+2026-12-08 00:54:17 BEGIN ai-session-run1
+2026-12-08 00:55:17 END ai-session-run1 after 1 min
+2026-12-08 00:56:04 RESET before ai-session-run2: clean check: backend gateway agents {'running': 10, 'quarantined': 0, 'frozen': 0} incidents_open 0 head 11864
+2026-12-08 00:56:04 BEGIN ai-session-run2
+2026-12-08 00:57:34 END ai-session-run2 after 2 min
+2026-12-08 00:58:20 RESET before handing the endpoint over (final clean state): clean check: backend gateway agents {'running': 10, 'quarantined': 0, 'frozen': 0} incidents_open 0 head 11952
+2026-12-08 00:58:20 ALL DONE

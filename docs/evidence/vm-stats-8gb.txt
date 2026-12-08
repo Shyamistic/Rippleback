@@ -1,0 +1,1092 @@
+=== 2026-12-07T18:01:22.8418063Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2169        4491          40        1368        5508
+Swap:           2047         141        1906
+%Cpu(s): 38.6 us,  9.1 sy,  0.0 ni, 50.0 id,  0.0 wa,  0.0 hi,  2.3 si,  0.0 st 
+ 18:01:24 up  5:06,  1 user,  load average: 1.64, 1.21, 1.02
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+=== 2026-12-07T18:02:24.5946738Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2155        4505          41        1369        5522
+Swap:           2047         141        1906
+%Cpu(s):  0.0 us,  0.0 sy,  0.0 ni,100.0 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ 18:02:26 up  5:07,  1 user,  load average: 2.08, 1.55, 1.15
+=== 2026-12-07T18:03:26.4500007Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2164        4495          41        1370        5513
+Swap:           2047         141        1906
+%Cpu(s):  2.3 us,  0.0 sy,  0.0 ni, 97.7 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ 18:03:28 up  5:08,  1 user,  load average: 2.16, 1.57, 1.18
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+=== 2026-12-07T18:04:29.0558871Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2152        4507          41        1370        5524
+Swap:           2047         141        1906
+%Cpu(s):  2.4 us,  0.0 sy,  0.0 ni, 97.6 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ 18:04:30 up  5:09,  1 user,  load average: 0.91, 1.32, 1.12
+=== 2026-12-07T18:05:30.7119070Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2139        4520          41        1371        5538
+Swap:           2047         141        1906
+%Cpu(s):  2.4 us,  0.0 sy,  0.0 ni, 97.6 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ 18:05:32 up  5:10,  1 user,  load average: 0.56, 1.13, 1.06
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+=== 2026-12-07T18:06:32.4419730Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2275        4382          42        1373        5402
+Swap:           2047         155        1892
+%Cpu(s): 25.6 us,  7.0 sy,  0.0 ni, 65.1 id,  0.0 wa,  0.0 hi,  2.3 si,  0.0 st 
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ 18:06:34 up  5:11,  1 user,  load average: 0.77, 1.07, 1.04
+=== 2026-12-07T18:07:34.1876754Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2247        4410          42        1374        5430
+Swap:           2047         157        1890
+%Cpu(s):  0.0 us,  2.4 sy,  0.0 ni, 97.6 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ 18:07:35 up  5:12,  1 user,  load average: 2.49, 1.55, 1.21
+=== 2026-12-07T18:08:35.7701499Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2260        4396          42        1374        5416
+Swap:           2047         157        1890
+%Cpu(s):  2.3 us,  2.3 sy,  0.0 ni, 95.5 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ 18:08:37 up  5:13,  1 user,  load average: 1.62, 1.44, 1.19
+=== 2026-12-07T18:09:37.5070969Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2255        4401          42        1374        5422
+Swap:           2047         157        1890
+%Cpu(s): 20.0 us, 15.0 sy,  0.0 ni, 65.0 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ 18:09:39 up  5:14,  1 user,  load average: 1.19, 1.34, 1.17
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+=== 2026-12-07T18:10:39.2898424Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2277        4378          42        1375        5399
+Swap:           2047         169        1878
+%Cpu(s): 61.9 us,  2.4 sy,  0.0 ni, 35.7 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ 18:10:40 up  5:15,  1 user,  load average: 1.23, 1.31, 1.17
+=== 2026-12-07T18:11:40.9435782Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2246        4409          42        1376        5431
+Swap:           2047         169        1878
+%Cpu(s):  0.0 us,  0.0 sy,  0.0 ni,100.0 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ 18:11:42 up  5:16,  1 user,  load average: 1.02, 1.26, 1.16
+=== 2026-12-07T18:12:42.5943665Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2227        4428          42        1376        5450
+Swap:           2047         169        1878
+%Cpu(s): 23.8 us,  2.4 sy,  0.0 ni, 73.8 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ 18:12:44 up  5:17,  1 user,  load average: 0.59, 1.09, 1.11
+=== 2026-12-07T18:13:44.3352788Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2223        4432          42        1376        5454
+Swap:           2047         169        1878
+%Cpu(s):  0.0 us,  0.0 sy,  0.0 ni,100.0 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ 18:13:45 up  5:18,  1 user,  load average: 0.36, 0.93, 1.05
+=== 2026-12-07T18:14:45.9004024Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2257        4398          42        1377        5420
+Swap:           2047         169        1878
+%Cpu(s):  0.0 us,  0.0 sy,  0.0 ni,100.0 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ 18:14:47 up  5:19,  1 user,  load average: 1.68, 1.33, 1.19
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+=== 2026-12-07T18:15:47.5222273Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2237        4417          42        1377        5439
+Swap:           2047         169        1878
+%Cpu(s): 88.9 us,  4.4 sy,  0.0 ni,  6.7 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ 18:15:49 up  5:20,  1 user,  load average: 1.08, 1.21, 1.15
+=== 2026-12-07T18:16:49.7463226Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2244        4409          42        1378        5432
+Swap:           2047         169        1878
+%Cpu(s):  2.3 us,  2.3 sy,  0.0 ni, 95.3 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ 18:16:51 up  5:21,  1 user,  load average: 1.10, 1.20, 1.15
+=== 2026-12-07T18:17:51.2935792Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2244        4409          42        1378        5432
+Swap:           2047         169        1878
+%Cpu(s):  2.4 us,  0.0 sy,  0.0 ni, 97.6 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ 18:17:53 up  5:22,  1 user,  load average: 1.34, 1.22, 1.16
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+=== 2026-12-07T18:18:53.5409613Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2230        4424          42        1378        5447
+Swap:           2047         169        1878
+%Cpu(s): 47.6 us,  2.4 sy,  0.0 ni, 50.0 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ 18:18:55 up  5:23,  1 user,  load average: 1.41, 1.22, 1.16
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+=== 2026-12-07T18:19:55.7389222Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2246        4407          42        1379        5431
+Swap:           2047         169        1878
+%Cpu(s):  0.0 us,  2.3 sy,  0.0 ni, 97.7 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ 18:19:57 up  5:24,  1 user,  load average: 1.11, 1.15, 1.14
+=== 2026-12-07T18:20:57.4012673Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2152        4501          42        1379        5525
+Swap:           2047         169        1878
+%Cpu(s): 89.1 us,  8.7 sy,  0.0 ni,  0.0 id,  0.0 wa,  0.0 hi,  2.2 si,  0.0 st 
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ 18:20:59 up  5:25,  1 user,  load average: 0.97, 1.09, 1.12
+=== 2026-12-07T18:21:59.5591651Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2149        4504          43        1380        5528
+Swap:           2047         169        1878
+%Cpu(s):  7.1 us,  0.0 sy,  0.0 ni, 92.9 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ 18:22:01 up  5:26,  1 user,  load average: 2.33, 1.48, 1.25
+=== 2026-12-07T18:23:01.3004372Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2200        4451          43        1381        5476
+Swap:           2047         169        1878
+%Cpu(s):  0.0 us,  2.3 sy,  0.0 ni, 97.7 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ 18:23:02 up  5:27,  1 user,  load average: 1.28, 1.35, 1.22
+=== 2026-12-07T18:24:02.8922329Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2199        4452          43        1381        5477
+Swap:           2047         169        1878
+%Cpu(s):  0.0 us,  2.3 sy,  0.0 ni, 97.7 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ 18:24:04 up  5:28,  1 user,  load average: 1.17, 1.31, 1.22
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+=== 2026-12-07T18:25:04.5918050Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2200        4451          43        1381        5477
+Swap:           2047         169        1878
+%Cpu(s):  0.0 us,  2.3 sy,  0.0 ni, 97.7 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ 18:25:06 up  5:29,  1 user,  load average: 0.92, 1.21, 1.18
+=== 2026-12-07T18:26:06.2165070Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2198        4453          43        1381        5478
+Swap:           2047         169        1878
+%Cpu(s): 31.0 us,  2.4 sy,  0.0 ni, 66.7 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ 18:26:07 up  5:31,  1 user,  load average: 0.55, 1.06, 1.13
+=== 2026-12-07T18:27:07.8216316Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2031        4620          43        1382        5645
+Swap:           2047         169        1878
+%Cpu(s): 95.3 us,  4.7 sy,  0.0 ni,  0.0 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ 18:27:09 up  5:32,  1 user,  load average: 0.89, 1.06, 1.13
+=== 2026-12-07T18:28:10.1913044Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2215        4435          43        1382        5461
+Swap:           2047         169        1878
+%Cpu(s):  0.0 us,  0.0 sy,  0.0 ni,100.0 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ 18:28:11 up  5:33,  1 user,  load average: 1.37, 1.17, 1.16
+=== 2026-12-07T18:29:11.8224487Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2234        4416          43        1382        5442
+Swap:           2047         169        1878
+%Cpu(s): 27.9 us,  0.0 sy,  0.0 ni, 72.1 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ 18:29:13 up  5:34,  1 user,  load average: 0.86, 1.04, 1.11
+=== 2026-12-07T18:30:13.4787395Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2189        4461          43        1383        5487
+Swap:           2047         169        1878
+%Cpu(s):  7.0 us,  2.3 sy,  0.0 ni, 90.7 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ 18:30:14 up  5:35,  1 user,  load average: 0.55, 0.92, 1.07
+=== 2026-12-07T18:31:15.0490038Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2204        4446          43        1383        5472
+Swap:           2047         169        1878
+%Cpu(s):  2.3 us,  0.0 sy,  0.0 ni, 97.7 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ 18:31:16 up  5:36,  1 user,  load average: 0.87, 0.95, 1.07
+=== 2026-12-07T18:32:16.6138367Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        1989        4661          43        1383        5687
+Swap:           2047         169        1878
+%Cpu(s): 90.9 us,  9.1 sy,  0.0 ni,  0.0 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ 18:32:18 up  5:37,  1 user,  load average: 0.66, 0.86, 1.02
+=== 2026-12-07T18:33:18.3519750Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2195        4454          43        1384        5481
+Swap:           2047         169        1878
+%Cpu(s):  0.0 us,  2.4 sy,  0.0 ni, 97.6 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ 18:33:19 up  5:38,  1 user,  load average: 0.78, 0.88, 1.02
+=== 2026-12-07T18:34:19.9472086Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2205        4444          43        1384        5471
+Swap:           2047         169        1878
+%Cpu(s):  2.3 us,  0.0 sy,  0.0 ni, 97.7 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ 18:34:21 up  5:39,  1 user,  load average: 0.78, 0.86, 1.00
+=== 2026-12-07T18:35:21.5565678Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2136        4514          43        1384        5541
+Swap:           2047         169        1878
+%Cpu(s): 25.6 us,  2.3 sy,  0.0 ni, 72.1 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ 18:35:23 up  5:40,  1 user,  load average: 0.63, 0.78, 0.96
+=== 2026-12-07T18:36:23.4620657Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2219        4430          43        1385        5458
+Swap:           2047         169        1878
+%Cpu(s):  2.4 us,  2.4 sy,  0.0 ni, 95.2 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ 18:36:24 up  5:41,  1 user,  load average: 0.68, 0.76, 0.94
+=== 2026-12-07T18:37:25.0948335Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2222        4427          43        1385        5454
+Swap:           2047         169        1878
+%Cpu(s):  0.0 us,  2.3 sy,  0.0 ni, 97.7 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ 18:37:26 up  5:42,  1 user,  load average: 0.81, 0.78, 0.94
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+=== 2026-12-07T18:38:26.8394682Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2197        4451          43        1385        5479
+Swap:           2047         169        1878
+%Cpu(s):  2.3 us,  2.3 sy,  0.0 ni, 95.3 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ 18:38:28 up  5:43,  1 user,  load average: 0.44, 0.68, 0.89
+=== 2026-12-07T18:39:28.4521759Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2204        4444          43        1386        5472
+Swap:           2047         169        1878
+%Cpu(s): 25.6 us,  4.7 sy,  0.0 ni, 67.4 id,  0.0 wa,  0.0 hi,  2.3 si,  0.0 st 
+ 18:39:30 up  5:44,  1 user,  load average: 1.63, 1.07, 1.01
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+=== 2026-12-07T18:40:30.2381228Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2219        4429          43        1386        5457
+Swap:           2047         169        1878
+%Cpu(s):  2.3 us,  0.0 sy,  0.0 ni, 97.7 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ 18:40:31 up  5:45,  1 user,  load average: 0.92, 0.96, 0.98
+=== 2026-12-07T18:41:31.7751431Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2194        4454          43        1386        5482
+Swap:           2047         169        1878
+%Cpu(s):  0.0 us,  0.0 sy,  0.0 ni,100.0 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ 18:41:33 up  5:46,  1 user,  load average: 1.16, 0.97, 0.98
+=== 2026-12-07T18:42:33.4182407Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2215        4433          43        1386        5462
+Swap:           2047         169        1878
+%Cpu(s):  2.4 us,  0.0 sy,  0.0 ni, 97.6 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ 18:42:34 up  5:47,  1 user,  load average: 1.14, 1.01, 1.00
+=== 2026-12-07T18:43:34.9976089Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2212        4435          43        1387        5464
+Swap:           2047         169        1878
+%Cpu(s): 33.3 us,  2.4 sy,  0.0 ni, 64.3 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ 18:43:36 up  5:48,  1 user,  load average: 1.22, 1.03, 1.00
+=== 2026-12-07T18:44:36.5531474Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2225        4423          43        1387        5452
+Swap:           2047         169        1878
+%Cpu(s):  0.0 us,  2.4 sy,  0.0 ni, 97.6 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ 18:44:37 up  5:49,  1 user,  load average: 0.85, 0.95, 0.98
+=== 2026-12-07T18:45:38.1532730Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2211        4436          43        1387        5465
+Swap:           2047         169        1878
+%Cpu(s):  0.0 us,  2.4 sy,  0.0 ni, 97.6 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ 18:45:39 up  5:50,  1 user,  load average: 0.69, 0.90, 0.96
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+=== 2026-12-07T18:46:39.7581337Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2197        4450          43        1387        5479
+Swap:           2047         169        1878
+%Cpu(s): 26.2 us,  0.0 sy,  0.0 ni, 73.8 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ 18:46:41 up  5:51,  1 user,  load average: 0.53, 0.81, 0.92
+=== 2026-12-07T18:47:41.5389200Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2212        4435          43        1388        5465
+Swap:           2047         169        1878
+%Cpu(s): 46.5 us, 14.0 sy,  0.0 ni, 39.5 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ 18:47:42 up  5:52,  1 user,  load average: 0.86, 0.84, 0.92
+=== 2026-12-07T18:48:43.1882883Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2220        4426          43        1388        5456
+Swap:           2047         169        1878
+%Cpu(s): 46.5 us,  4.7 sy,  0.0 ni, 46.5 id,  0.0 wa,  0.0 hi,  2.3 si,  0.0 st 
+ 18:48:44 up  5:53,  1 user,  load average: 1.08, 0.91, 0.94
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+=== 2026-12-07T18:49:45.1373251Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2212        4434          43        1388        5464
+Swap:           2047         169        1878
+%Cpu(s):  0.0 us,  0.0 sy,  0.0 ni,100.0 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ 18:49:46 up  5:54,  1 user,  load average: 0.67, 0.82, 0.91
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+=== 2026-12-07T18:50:46.9227869Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2226        4420          43        1389        5451
+Swap:           2047         169        1878
+%Cpu(s): 25.6 us,  2.3 sy,  0.0 ni, 72.1 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ 18:50:48 up  5:55,  1 user,  load average: 0.48, 0.74, 0.87
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+=== 2026-12-07T18:51:48.6217753Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2207        4439          43        1389        5470
+Swap:           2047         169        1878
+%Cpu(s): 26.2 us,  2.4 sy,  0.0 ni, 69.0 id,  0.0 wa,  0.0 hi,  2.4 si,  0.0 st 
+ 18:51:49 up  5:56,  1 user,  load average: 0.47, 0.68, 0.84
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+=== 2026-12-07T18:52:50.1969768Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2158        4488          43        1389        5519
+Swap:           2047         169        1878
+%Cpu(s): 93.3 us,  6.7 sy,  0.0 ni,  0.0 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ 18:52:52 up  5:57,  1 user,  load average: 1.39, 0.86, 0.89
+=== 2026-12-07T18:53:52.2449573Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2212        4434          43        1389        5465
+Swap:           2047         169        1878
+%Cpu(s):  2.3 us,  0.0 sy,  0.0 ni, 97.7 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ 18:53:53 up  5:58,  1 user,  load average: 1.00, 0.84, 0.88
+=== 2026-12-07T18:54:53.8828647Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2216        4429          43        1390        5460
+Swap:           2047         169        1878
+%Cpu(s): 32.6 us,  7.0 sy,  0.0 ni, 60.5 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ 18:54:55 up  5:59,  1 user,  load average: 1.09, 0.93, 0.91
+=== 2026-12-07T18:55:55.6038130Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2219        4426          43        1390        5457
+Swap:           2047         169        1878
+%Cpu(s):  0.0 us,  2.4 sy,  0.0 ni, 97.6 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ 18:55:56 up  6:00,  1 user,  load average: 0.61, 0.82, 0.87
+=== 2026-12-07T18:56:57.2119878Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2215        4430          43        1390        5461
+Swap:           2047         171        1876
+%Cpu(s):  0.0 us,  2.4 sy,  0.0 ni, 97.6 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ 18:56:58 up  6:01,  1 user,  load average: 0.45, 0.73, 0.84
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+=== 2026-12-07T18:57:58.8599367Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2215        4430          43        1390        5461
+Swap:           2047         171        1876
+%Cpu(s):  2.4 us,  0.0 sy,  0.0 ni, 97.6 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ 18:58:00 up  6:02,  1 user,  load average: 0.71, 0.76, 0.84
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+=== 2026-12-07T18:59:00.5546564Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2196        4448          43        1391        5480
+Swap:           2047         171        1876
+%Cpu(s): 31.0 us,  2.4 sy,  0.0 ni, 64.3 id,  0.0 wa,  0.0 hi,  2.4 si,  0.0 st 
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ 18:59:01 up  6:03,  1 user,  load average: 0.72, 0.73, 0.83
+=== 2026-12-07T19:00:02.1885451Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2231        4414          43        1391        5446
+Swap:           2047         171        1876
+%Cpu(s): 25.6 us,  0.0 sy,  0.0 ni, 74.4 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ 19:00:03 up  6:04,  1 user,  load average: 0.66, 0.71, 0.81
+=== 2026-12-07T19:01:03.8021506Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2186        4458          43        1391        5490
+Swap:           2047         171        1876
+%Cpu(s):  2.3 us,  2.3 sy,  0.0 ni, 95.5 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ 19:01:05 up  6:05,  1 user,  load average: 0.99, 0.78, 0.83
+=== 2026-12-07T19:02:05.5456241Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2222        4422          43        1391        5454
+Swap:           2047         171        1876
+%Cpu(s):  2.3 us,  2.3 sy,  0.0 ni, 95.3 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ 19:02:06 up  6:06,  1 user,  load average: 1.21, 0.88, 0.86
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+=== 2026-12-07T19:03:07.2315649Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2228        4416          43        1392        5448
+Swap:           2047         171        1876
+%Cpu(s):  0.0 us,  2.4 sy,  0.0 ni, 97.6 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ 19:03:08 up  6:08,  1 user,  load average: 0.90, 0.88, 0.86
+=== 2026-12-07T19:04:08.8940663Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2225        4419          43        1392        5452
+Swap:           2047         171        1876
+%Cpu(s): 25.6 us,  2.3 sy,  0.0 ni, 72.1 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ 19:04:10 up  6:09,  1 user,  load average: 0.62, 0.81, 0.84
+=== 2026-12-07T19:05:10.5989132Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2138        4506          43        1392        5539
+Swap:           2047         171        1876
+%Cpu(s): 40.5 us, 14.3 sy,  0.0 ni, 45.2 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ 19:05:11 up  6:10,  1 user,  load average: 0.65, 0.77, 0.82
+=== 2026-12-07T19:06:12.1990441Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2189        4454          43        1393        5487
+Swap:           2047         171        1876
+%Cpu(s):  0.0 us,  0.0 sy,  0.0 ni,100.0 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ 19:06:14 up  6:11,  1 user,  load average: 0.40, 0.68, 0.79
+=== 2026-12-07T19:07:14.4774676Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2247        4396          43        1393        5430
+Swap:           2047         171        1876
+%Cpu(s): 25.6 us,  2.3 sy,  0.0 ni, 72.1 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ 19:07:16 up  6:12,  1 user,  load average: 0.87, 0.74, 0.80
+=== 2026-12-07T19:08:16.2740215Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2147        4496          43        1393        5529
+Swap:           2047         171        1876
+%Cpu(s): 48.8 us,  2.3 sy,  0.0 ni, 48.8 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ 19:08:17 up  6:13,  1 user,  load average: 1.48, 0.94, 0.87
+=== 2026-12-07T19:09:18.0325285Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2212        4431          43        1393        5464
+Swap:           2047         171        1876
+%Cpu(s): 23.3 us,  4.7 sy,  0.0 ni, 69.8 id,  0.0 wa,  0.0 hi,  2.3 si,  0.0 st 
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ 19:09:19 up  6:14,  1 user,  load average: 0.75, 0.83, 0.83
+=== 2026-12-07T19:10:19.7070077Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2213        4430          43        1394        5464
+Swap:           2047         171        1876
+%Cpu(s):  0.0 us,  0.0 sy,  0.0 ni,100.0 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ 19:10:21 up  6:15,  1 user,  load average: 0.62, 0.77, 0.81
+=== 2026-12-07T19:11:21.3941641Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2119        4524          43        1394        5558
+Swap:           2047         171        1876
+%Cpu(s): 50.0 us,  2.3 sy,  0.0 ni, 47.7 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ 19:11:23 up  6:16,  1 user,  load average: 0.87, 0.88, 0.85
+=== 2026-12-07T19:12:23.7032030Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2215        4427          44        1394        5461
+Swap:           2047         171        1876
+%Cpu(s):  0.0 us,  0.0 sy,  0.0 ni,100.0 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ 19:12:25 up  6:17,  1 user,  load average: 1.17, 0.99, 0.89
+=== 2026-12-07T19:13:25.3549014Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2205        4437          44        1395        5471
+Swap:           2047         171        1876
+%Cpu(s): 79.5 us,  6.8 sy,  0.0 ni, 13.6 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ 19:13:26 up  6:18,  1 user,  load average: 0.84, 0.93, 0.88
+=== 2026-12-07T19:14:26.9697584Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2201        4441          44        1395        5476
+Swap:           2047         171        1876
+%Cpu(s): 26.2 us,  0.0 sy,  0.0 ni, 73.8 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ 19:14:28 up  6:19,  1 user,  load average: 0.58, 0.84, 0.85
+=== 2026-12-07T19:15:28.8966879Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2210        4432          44        1395        5467
+Swap:           2047         171        1876
+%Cpu(s):  2.3 us,  2.3 sy,  0.0 ni, 95.3 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ 19:15:30 up  6:20,  1 user,  load average: 0.54, 0.79, 0.84
+=== 2026-12-07T19:16:30.4534245Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2212        4430          44        1395        5465
+Swap:           2047         171        1876
+%Cpu(s):  2.3 us,  2.3 sy,  0.0 ni, 95.3 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ 19:16:31 up  6:21,  1 user,  load average: 0.53, 0.75, 0.82
+=== 2026-12-07T19:17:32.1122448Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2212        4429          44        1396        5464
+Swap:           2047         171        1876
+%Cpu(s): 47.6 us,  2.4 sy,  0.0 ni, 50.0 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ 19:17:33 up  6:22,  1 user,  load average: 0.84, 0.83, 0.84
+=== 2026-12-07T19:18:33.6957437Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2203        4439          44        1396        5474
+Swap:           2047         171        1876
+%Cpu(s):  2.4 us,  0.0 sy,  0.0 ni, 97.6 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ 19:18:34 up  6:23,  1 user,  load average: 0.73, 0.80, 0.83
+=== 2026-12-07T19:19:35.2388150Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2220        4422          44        1396        5457
+Swap:           2047         171        1876
+%Cpu(s):  0.0 us,  2.3 sy,  0.0 ni, 97.7 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ 19:19:36 up  6:24,  1 user,  load average: 0.80, 0.80, 0.83
+=== 2026-12-07T19:20:36.8795977Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2223        4418          44        1396        5453
+Swap:           2047         171        1876
+%Cpu(s): 26.2 us,  0.0 sy,  0.0 ni, 73.8 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ 19:20:38 up  6:25,  1 user,  load average: 0.68, 0.75, 0.81
+=== 2026-12-07T19:21:38.6282110Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2216        4424          44        1397        5460
+Swap:           2047         171        1876
+%Cpu(s):  2.4 us,  2.4 sy,  0.0 ni, 95.2 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ 19:21:40 up  6:26,  1 user,  load average: 0.55, 0.70, 0.79
+=== 2026-12-07T19:22:40.3836454Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2186        4455          44        1397        5490
+Swap:           2047         171        1876
+%Cpu(s):  0.0 us,  0.0 sy,  0.0 ni,100.0 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ 19:22:41 up  6:27,  1 user,  load average: 0.68, 0.70, 0.78
+=== 2026-12-07T19:23:41.9738520Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2195        4446          44        1397        5482
+Swap:           2047         171        1876
+%Cpu(s): 25.6 us,  4.7 sy,  0.0 ni, 69.8 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ 19:23:43 up  6:28,  1 user,  load average: 0.74, 0.74, 0.79
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+=== 2026-12-07T19:24:43.8444671Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2150        4490          44        1398        5527
+Swap:           2047         171        1876
+%Cpu(s):  0.0 us,  0.0 sy,  0.0 ni,100.0 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ 19:24:45 up  6:29,  1 user,  load average: 1.10, 0.95, 0.87
+=== 2026-12-07T19:25:45.5611168Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2154        4485          44        1399        5522
+Swap:           2047         171        1876
+%Cpu(s): 22.0 us,  7.3 sy,  0.0 ni, 70.7 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ 19:25:47 up  6:30,  1 user,  load average: 1.79, 1.11, 0.92
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+=== 2026-12-07T19:26:47.5102555Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2217        4422          44        1399        5459
+Swap:           2047         171        1876
+%Cpu(s): 23.8 us,  4.8 sy,  0.0 ni, 71.4 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ 19:26:49 up  6:31,  1 user,  load average: 0.90, 0.97, 0.89
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 

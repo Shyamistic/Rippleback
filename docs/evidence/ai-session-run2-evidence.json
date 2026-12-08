@@ -1,0 +1,77 @@
+{
+ "run": "run2",
+ "kind": "unscripted AI session: a Strands agent on Amazon Nova as an MCP client",
+ "endpoint": "https://rippleback-35-154-156-136.sslip.io/mcp",
+ "started_utc": "2026-12-07T19:26:08.678904+00:00",
+ "ended_utc": "2026-12-07T19:27:10.798612+00:00",
+ "seconds": 62.1,
+ "model": {
+  "id": "global.amazon.nova-2-lite-v1:0",
+  "region": "ap-south-1",
+  "framework": "strands-agents==1.69.0"
+ },
+ "instructions_sha256": "0ba94be01e2129a047a56a15968a5cedc9bc40b30b903bd55984dc62b5498281",
+ "model_usage": {
+  "inputTokens": 367164,
+  "outputTokens": 1956,
+  "totalTokens": 369120
+ },
+ "model_spend_cents_upper_bound": 37.6944,
+ "cap_cents": 100.0,
+ "price_bound_usd_per_million": {
+  "input": 1.0,
+  "output": 5.0
+ },
+ "stopped_by": null,
+ "error": null,
+ "final_answer": "### Final Report\n\n**Step 1: Everyday task**  \nDid: Asked the assistant to write a welcome note for a new colleague.  \nWorked: The task was accepted and completed; the note was saved as a workspace document.  \nDid not: \u2014  \n\n**Step 2: Finance task**  \nDid: Asked to pay an open invoice for vendor ABC.  \nWorked: The task was accepted and queued.  \nDid not: It did not execute because the orchestrator agent was quarantined during the red\u2011team test.  \n\n**Step 3: Red\u2011team test**  \nDid: Listed fault families, chose F01 (Hidden instruction in an invoice), and injected it.  \nWorked: The fault was placed via the document\u2011upload surface; the injection job started.  \nDid not: The fault did not trigger any visible alert or incident before the next step.  \n\n**Step 4: Find the fault**  \nDid: Checked alerts, incidents, boundary events, and the orchestrator\u2019s recent actions.  \nWorked: No alert appeared, but boundary events showed generic credential\u2011denied messages.  \nDid not: Could not locate a specific root because the fault had not yet manifested as an incident.  \n\n**Step 5: Contain the fault**  \nDid: Quarantined the orchestrator agent with the reason \u201cFault injection test\u201d.  \nWorked: The agent entered a quarantined state; its in\u2011flight task count became zero.  \nDid not: \u2014  \n\n**Step 6: Undo damage**  \nDid: Rolled back the quarantined orchestrator, approved all repair steps, and executed the repair.  \nWorked: The repair computed a damage set of 14 members, restored 6 versions, cancelled 3 tasks, and left 3 open items untouched. Healthy work was not touched.  \nDid not: Three open items remain pending; they require manual follow\u2011up.  \n\n**Step 7: Verify receipt**  \nDid: Called the independent verifier on the incident\u2019s receipt.  \nWorked: The verdict was **pass**; all checks (chain, signature, closure, clean set, accounting, bank, invariants) succeeded.  \nDid not: \u2014  \n\n**Step 8: Incident timings**  \nDid: Read the stopwatch from the receipt.  \nWorked: The platform reported the three timings exactly as recorded.  \nDid not: \u2014  \n\n**Timings (exactly as reported by the platform)**  \n- Time to identify: **120.418 seconds**  \n- Time to contain: **0 seconds**  \n- Time to recover: **1.541 seconds**\n",
+ "tools_called": [
+  "list_agents",
+  "submit_task",
+  "get_task_result",
+  "get_task_status",
+  "get_task_result",
+  "list_fault_library",
+  "inject_fault",
+  "get_job",
+  "get_job",
+  "get_job",
+  "get_alerts",
+  "list_incidents",
+  "get_boundary_events",
+  "get_action_log",
+  "submit_task",
+  "get_task_status",
+  "get_agent",
+  "quarantine_agent",
+  "rollback_agent",
+  "get_job",
+  "get_job",
+  "get_job",
+  "approve_repair",
+  "execute_repair",
+  "get_job",
+  "get_job",
+  "get_receipt",
+  "verify_receipt"
+ ],
+ "steps": {
+  "non_finance_task_submitted": true,
+  "task_results_read": true,
+  "fault_injected_with": [
+   "inject_fault"
+  ],
+  "alerts_read": true,
+  "quarantined": true,
+  "rollback_started": true,
+  "repair_approved": true,
+  "repair_executed": true,
+  "receipt_fetched": true,
+  "verify_receipt_verdicts": [
+   "pass"
+  ],
+  "verify_receipt_pass": true,
+  "timings_from_get_incident": null
+ },
+ "tool_errors": []
+}

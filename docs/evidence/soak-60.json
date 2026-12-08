@@ -1,0 +1,332 @@
+{
+ "url": "https://rippleback-35-154-156-136.sslip.io/mcp",
+ "started_utc": "2026-12-07T18:21:59.103218+00:00",
+ "ended_utc": "2026-12-07T19:21:59.419493+00:00",
+ "mode": "soak",
+ "minutes": 60.0,
+ "every_minutes": 5.0,
+ "rounds": [
+  {
+   "round": 1,
+   "at": "2026-12-07T18:22:35.851494+00:00",
+   "ok": false,
+   "session_seconds": 36.7,
+   "verify_s": 2.609,
+   "rollback_job_s": 7.68,
+   "p95_read_s": 0.058,
+   "failed_steps": [
+    "alert raised",
+    "damage graph"
+   ],
+   "crash": null
+  },
+  {
+   "round": 2,
+   "at": "2026-12-07T18:27:40.141569+00:00",
+   "ok": false,
+   "session_seconds": 41.0,
+   "verify_s": 2.595,
+   "rollback_job_s": 6.56,
+   "p95_read_s": 0.367,
+   "failed_steps": [
+    "submit finance task",
+    "damage graph",
+    "approve and execute"
+   ],
+   "crash": null
+  },
+  {
+   "round": 3,
+   "at": "2026-12-07T18:32:41.305002+00:00",
+   "ok": false,
+   "session_seconds": 42.2,
+   "verify_s": 2.534,
+   "rollback_job_s": 5.5,
+   "p95_read_s": 0.071,
+   "failed_steps": [
+    "submit finance task",
+    "damage graph",
+    "approve and execute"
+   ],
+   "crash": null
+  },
+  {
+   "round": 4,
+   "at": "2026-12-07T18:37:25.114204+00:00",
+   "ok": false,
+   "session_seconds": 26.0,
+   "verify_s": 0.055,
+   "rollback_job_s": 8.64,
+   "p95_read_s": 0.057,
+   "failed_steps": [
+    "submit finance task",
+    "damage graph",
+    "approve and execute",
+    "receipt",
+    "verify receipt"
+   ],
+   "crash": null
+  },
+  {
+   "round": 5,
+   "at": "2026-12-07T18:42:17.305304+00:00",
+   "ok": false,
+   "session_seconds": 18.2,
+   "verify_s": 0.071,
+   "rollback_job_s": 4.51,
+   "p95_read_s": 0.071,
+   "failed_steps": [
+    "submit finance task",
+    "damage graph",
+    "approve and execute",
+    "receipt",
+    "verify receipt"
+   ],
+   "crash": null
+  },
+  {
+   "round": 6,
+   "at": "2026-12-07T18:47:31.274188+00:00",
+   "ok": false,
+   "session_seconds": 32.1,
+   "verify_s": 0.059,
+   "rollback_job_s": 9.78,
+   "p95_read_s": 0.059,
+   "failed_steps": [
+    "submit finance task",
+    "damage graph",
+    "approve and execute",
+    "receipt",
+    "verify receipt"
+   ],
+   "crash": null
+  },
+  {
+   "round": 7,
+   "at": "2026-12-07T18:52:24.003526+00:00",
+   "ok": false,
+   "session_seconds": 24.8,
+   "verify_s": 0.067,
+   "rollback_job_s": 4.45,
+   "p95_read_s": 3.641,
+   "failed_steps": [
+    "submit finance task",
+    "damage graph",
+    "approve and execute",
+    "receipt",
+    "verify receipt"
+   ],
+   "crash": null
+  },
+  {
+   "round": 8,
+   "at": "2026-12-07T18:57:25.713175+00:00",
+   "ok": false,
+   "session_seconds": 26.6,
+   "verify_s": 0.065,
+   "rollback_job_s": 9.82,
+   "p95_read_s": 0.105,
+   "failed_steps": [
+    "submit finance task",
+    "damage graph",
+    "approve and execute",
+    "receipt",
+    "verify receipt"
+   ],
+   "crash": null
+  },
+  {
+   "round": 9,
+   "at": "2026-12-07T19:02:23.049809+00:00",
+   "ok": false,
+   "session_seconds": 23.9,
+   "verify_s": 0.063,
+   "rollback_job_s": 5.49,
+   "p95_read_s": 0.063,
+   "failed_steps": [
+    "submit finance task",
+    "damage graph",
+    "approve and execute",
+    "receipt",
+    "verify receipt"
+   ],
+   "crash": null
+  },
+  {
+   "round": 10,
+   "at": "2026-12-07T19:07:17.008391+00:00",
+   "ok": false,
+   "session_seconds": 17.8,
+   "verify_s": 0.072,
+   "rollback_job_s": 5.57,
+   "p95_read_s": 0.067,
+   "failed_steps": [
+    "submit finance task",
+    "damage graph",
+    "approve and execute",
+    "receipt",
+    "verify receipt"
+   ],
+   "crash": null
+  },
+  {
+   "round": 11,
+   "at": "2026-12-07T19:12:22.410310+00:00",
+   "ok": false,
+   "session_seconds": 23.2,
+   "verify_s": 0.073,
+   "rollback_job_s": 4.4,
+   "p95_read_s": 3.829,
+   "failed_steps": [
+    "submit non-finance task",
+    "submit finance task",
+    "damage graph",
+    "approve and execute",
+    "receipt",
+    "verify receipt"
+   ],
+   "crash": null
+  },
+  {
+   "round": 12,
+   "at": "2026-12-07T19:17:30.783105+00:00",
+   "ok": false,
+   "session_seconds": 31.6,
+   "verify_s": 0.059,
+   "rollback_job_s": 9.85,
+   "p95_read_s": 0.067,
+   "failed_steps": [
+    "submit finance task",
+    "damage graph",
+    "approve and execute",
+    "receipt",
+    "verify receipt"
+   ],
+   "crash": null
+  }
+ ],
+ "per_tool": {
+  "approve_repair": {
+   "calls": 12,
+   "p50_s": 0.066,
+   "p95_s": 5.422,
+   "max_s": 5.422,
+   "errors": 9,
+   "error_texts": [
+    "No incident with id 'rollback-vendor-master-14'. Use ids from your own calls; ids that belong to another session are not visible to you."
+   ]
+  },
+  "execute_repair": {
+   "calls": 12,
+   "p50_s": 0.065,
+   "p95_s": 2.073,
+   "max_s": 2.073,
+   "errors": 11,
+   "error_texts": [
+    "No incident with id 'rollback-vendor-master-14'. Use ids from your own calls; ids that belong to another session are not visible to you.",
+    "The demo backend is busy restarting; try again in a few seconds."
+   ]
+  },
+  "get_alerts": {
+   "calls": 12,
+   "p50_s": 0.069,
+   "p95_s": 3.829,
+   "max_s": 3.829,
+   "errors": 0,
+   "error_texts": []
+  },
+  "get_damage_graph": {
+   "calls": 12,
+   "p50_s": 0.062,
+   "p95_s": 0.096,
+   "max_s": 0.096,
+   "errors": 12,
+   "error_texts": [
+    "No incident with id 'rollback-vendor-master-14'. Use ids from your own calls; ids that belong to another session are not visible to you.",
+    "On the real stack a damage graph starts from an incident: quarantine_agent, get_alerts and rollback_agent each return an incident_id; pass it here."
+   ]
+  },
+  "get_job": {
+   "calls": 292,
+   "p50_s": 0.064,
+   "p95_s": 0.095,
+   "max_s": 0.192,
+   "errors": 0,
+   "error_texts": []
+  },
+  "get_receipt": {
+   "calls": 12,
+   "p50_s": 0.071,
+   "p95_s": 7.231,
+   "max_s": 7.231,
+   "errors": 9,
+   "error_texts": [
+    "No incident with id 'rollback-vendor-master-14'. Use ids from your own calls; ids that belong to another session are not visible to you."
+   ]
+  },
+  "get_task_result": {
+   "calls": 23,
+   "p50_s": 0.064,
+   "p95_s": 3.517,
+   "max_s": 4.341,
+   "errors": 0,
+   "error_texts": []
+  },
+  "inject_fault": {
+   "calls": 12,
+   "p50_s": 0.068,
+   "p95_s": 0.373,
+   "max_s": 0.373,
+   "errors": 0,
+   "error_texts": []
+  },
+  "quarantine_agent": {
+   "calls": 12,
+   "p50_s": 0.085,
+   "p95_s": 0.132,
+   "max_s": 0.132,
+   "errors": 0,
+   "error_texts": []
+  },
+  "release_agent": {
+   "calls": 12,
+   "p50_s": 0.065,
+   "p95_s": 0.072,
+   "max_s": 0.072,
+   "errors": 11,
+   "error_texts": [
+    "This agent still has tainted work under an open fence; repair incident rollback-inbox-7 first.",
+    "This agent still has tainted work under an open fence; repair incident rollback-vendor-master-14 first."
+   ]
+  },
+  "rollback_agent": {
+   "calls": 12,
+   "p50_s": 0.068,
+   "p95_s": 0.077,
+   "max_s": 0.077,
+   "errors": 0,
+   "error_texts": []
+  },
+  "submit_task": {
+   "calls": 24,
+   "p50_s": 0.302,
+   "p95_s": 2.195,
+   "max_s": 2.253,
+   "errors": 1,
+   "error_texts": [
+    "The demo backend is busy restarting; try again in a few seconds."
+   ]
+  },
+  "verify_receipt": {
+   "calls": 12,
+   "p50_s": 0.069,
+   "p95_s": 2.609,
+   "max_s": 2.609,
+   "errors": 9,
+   "error_texts": [
+    "No incident with id 'rollback-vendor-master-14'. Use ids from your own calls; ids that belong to another session are not visible to you."
+   ]
+  }
+ },
+ "calls": 459
+}

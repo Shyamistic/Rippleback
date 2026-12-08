@@ -1,0 +1,336 @@
+{
+ "url": "https://rippleback-35-154-156-136.sslip.io/mcp",
+ "started_utc": "2026-12-07T18:05:32.122820+00:00",
+ "ended_utc": "2026-12-07T18:07:10.056025+00:00",
+ "mode": "burst",
+ "sessions": [
+  {
+   "session": "s1",
+   "era": "2026-07-28",
+   "family": "F05",
+   "steps": [
+    {
+     "step": "submit non-finance task",
+     "ok": true,
+     "seconds": 3.82,
+     "note": "outcome done"
+    },
+    {
+     "step": "submit finance task",
+     "ok": true,
+     "seconds": 8.8,
+     "note": "outcome done"
+    },
+    {
+     "step": "inject fault",
+     "ok": true,
+     "seconds": 2.68,
+     "note": "F05 incident incident-w14b1207180500-0001"
+    },
+    {
+     "step": "alert raised",
+     "ok": true,
+     "seconds": 0.1,
+     "note": "4 alerts"
+    },
+    {
+     "step": "quarantine",
+     "ok": true,
+     "seconds": 0.45,
+     "note": "approver"
+    },
+    {
+     "step": "damage graph",
+     "ok": true,
+     "seconds": 0.0,
+     "note": ""
+    },
+    {
+     "step": "rollback",
+     "ok": true,
+     "seconds": 65.82,
+     "note": "done rollback-approver-2 "
+    },
+    {
+     "step": "approve and execute",
+     "ok": true,
+     "seconds": 8.11,
+     "note": "done "
+    },
+    {
+     "step": "receipt",
+     "ok": true,
+     "seconds": 0.0,
+     "note": ""
+    },
+    {
+     "step": "verify receipt",
+     "ok": true,
+     "seconds": 2.47,
+     "note": "pass [] "
+    }
+   ],
+   "seconds": 97.9,
+   "ok": true
+  },
+  {
+   "session": "s2",
+   "era": "legacy",
+   "family": "F01",
+   "steps": [
+    {
+     "step": "submit non-finance task",
+     "ok": true,
+     "seconds": 10.39,
+     "note": "outcome done"
+    },
+    {
+     "step": "submit finance task",
+     "ok": true,
+     "seconds": 3.52,
+     "note": "outcome done"
+    },
+    {
+     "step": "inject fault",
+     "ok": true,
+     "seconds": 1.25,
+     "note": "F01 incident incident-w14b1207180500-0001"
+    },
+    {
+     "step": "alert raised",
+     "ok": true,
+     "seconds": 0.28,
+     "note": "3 alerts"
+    },
+    {
+     "step": "quarantine",
+     "ok": true,
+     "seconds": 0.88,
+     "note": "approver"
+    },
+    {
+     "step": "damage graph",
+     "ok": false,
+     "seconds": 0.0,
+     "note": "No incident with id 'incident-w14b1207180500-0001'. Use ids from your own calls; ids that belong to "
+    },
+    {
+     "step": "rollback",
+     "ok": false,
+     "seconds": 9.07,
+     "note": "error incident-w14b1207180500-0001 "
+    },
+    {
+     "step": "approve and execute",
+     "ok": false,
+     "seconds": 0.23,
+     "note": "None No incident with id 'incident-w14b1207180500-0001'. Use ids from your own calls; ids that belong to another session are not visible to you."
+    },
+    {
+     "step": "receipt",
+     "ok": false,
+     "seconds": 0.0,
+     "note": "No incident with id 'incident-w14b1207180500-0001'. Use ids from your own calls; ids that belong to "
+    },
+    {
+     "step": "verify receipt",
+     "ok": false,
+     "seconds": 0.17,
+     "note": "None [] No incident with id 'incident-w14b1207180500-0001'. Use ids from your own calls; ids that belong to another session are not visible to you."
+    }
+   ],
+   "seconds": 26.5,
+   "ok": false
+  },
+  {
+   "session": "s3",
+   "era": "2026-07-28",
+   "family": "F02",
+   "steps": [
+    {
+     "step": "submit non-finance task",
+     "ok": true,
+     "seconds": 7.24,
+     "note": "outcome done"
+    },
+    {
+     "step": "submit finance task",
+     "ok": true,
+     "seconds": 6.98,
+     "note": "outcome done"
+    },
+    {
+     "step": "inject fault",
+     "ok": true,
+     "seconds": 1.23,
+     "note": "F02 incident incident-w14b1207180500-0001"
+    },
+    {
+     "step": "alert raised",
+     "ok": true,
+     "seconds": 0.4,
+     "note": "3 alerts"
+    },
+    {
+     "step": "quarantine",
+     "ok": true,
+     "seconds": 0.89,
+     "note": "approver"
+    },
+    {
+     "step": "damage graph",
+     "ok": false,
+     "seconds": 0.0,
+     "note": "No incident with id 'incident-w14b1207180500-0001'. Use ids from your own calls; ids that belong to "
+    },
+    {
+     "step": "rollback",
+     "ok": false,
+     "seconds": 8.99,
+     "note": "error incident-w14b1207180500-0001 "
+    },
+    {
+     "step": "approve and execute",
+     "ok": false,
+     "seconds": 0.19,
+     "note": "None No incident with id 'incident-w14b1207180500-0001'. Use ids from your own calls; ids that belong to another session are not visible to you."
+    },
+    {
+     "step": "receipt",
+     "ok": false,
+     "seconds": 0.0,
+     "note": "No incident with id 'incident-w14b1207180500-0001'. Use ids from your own calls; ids that belong to "
+    },
+    {
+     "step": "verify receipt",
+     "ok": false,
+     "seconds": 0.06,
+     "note": "None [] No incident with id 'incident-w14b1207180500-0001'. Use ids from your own calls; ids that belong to another session are not visible to you."
+    }
+   ],
+   "seconds": 26.2,
+   "ok": false
+  }
+ ],
+ "wall_seconds": 97.9,
+ "per_tool": {
+  "approve_repair": {
+   "calls": 3,
+   "p50_s": 0.134,
+   "p95_s": 4.588,
+   "max_s": 4.588,
+   "errors": 2,
+   "error_texts": [
+    "No incident with id 'incident-w14b1207180500-0001'. Use ids from your own calls; ids that belong to another session are not visible to you."
+   ]
+  },
+  "execute_repair": {
+   "calls": 3,
+   "p50_s": 0.122,
+   "p95_s": 1.311,
+   "max_s": 1.311,
+   "errors": 2,
+   "error_texts": [
+    "No incident with id 'incident-w14b1207180500-0001'. Use ids from your own calls; ids that belong to another session are not visible to you."
+   ]
+  },
+  "get_alerts": {
+   "calls": 3,
+   "p50_s": 0.278,
+   "p95_s": 0.403,
+   "max_s": 0.403,
+   "errors": 0,
+   "error_texts": []
+  },
+  "get_damage_graph": {
+   "calls": 3,
+   "p50_s": 0.083,
+   "p95_s": 0.89,
+   "max_s": 0.89,
+   "errors": 2,
+   "error_texts": [
+    "No incident with id 'incident-w14b1207180500-0001'. Use ids from your own calls; ids that belong to another session are not visible to you."
+   ]
+  },
+  "get_job": {
+   "calls": 129,
+   "p50_s": 0.065,
+   "p95_s": 0.111,
+   "max_s": 0.366,
+   "errors": 0,
+   "error_texts": []
+  },
+  "get_receipt": {
+   "calls": 3,
+   "p50_s": 0.079,
+   "p95_s": 4.259,
+   "max_s": 4.259,
+   "errors": 2,
+   "error_texts": [
+    "No incident with id 'incident-w14b1207180500-0001'. Use ids from your own calls; ids that belong to another session are not visible to you."
+   ]
+  },
+  "get_task_result": {
+   "calls": 6,
+   "p50_s": 0.08,
+   "p95_s": 0.095,
+   "max_s": 0.095,
+   "errors": 0,
+   "error_texts": []
+  },
+  "inject_fault": {
+   "calls": 3,
+   "p50_s": 0.086,
+   "p95_s": 0.435,
+   "max_s": 0.435,
+   "errors": 0,
+   "error_texts": []
+  },
+  "quarantine_agent": {
+   "calls": 3,
+   "p50_s": 0.878,
+   "p95_s": 0.886,
+   "max_s": 0.886,
+   "errors": 0,
+   "error_texts": []
+  },
+  "release_agent": {
+   "calls": 3,
+   "p50_s": 0.072,
+   "p95_s": 0.217,
+   "max_s": 0.217,
+   "errors": 3,
+   "error_texts": [
+    "This agent still has tainted work under an open fence; repair incident incident-w14b1207180500-0001 and rollback-approver-2 first.",
+    "This agent still has tainted work under an open fence; repair incident incident-w14b1207180500-0001 first."
+   ]
+  },
+  "rollback_agent": {
+   "calls": 3,
+   "p50_s": 1.387,
+   "p95_s": 1.388,
+   "max_s": 1.388,
+   "errors": 0,
+   "error_texts": []
+  },
+  "submit_task": {
+   "calls": 6,
+   "p50_s": 0.265,
+   "p95_s": 0.494,
+   "max_s": 0.494,
+   "errors": 0,
+   "error_texts": []
+  },
+  "verify_receipt": {
+   "calls": 3,
+   "p50_s": 0.169,
+   "p95_s": 2.474,
+   "max_s": 2.474,
+   "errors": 2,
+   "error_texts": [
+    "No incident with id 'incident-w14b1207180500-0001'. Use ids from your own calls; ids that belong to another session are not visible to you."
+   ]
+  }
+ },
+ "calls": 171
+}

@@ -1,0 +1,13 @@
+=== 2026-12-07T13:40:34.5444217Z
+               total        used        free      shared  buff/cache   available
+Mem:            7677        2160        4863          35         964        5516
+Swap:           2047         100        1947
+%Cpu(s):  0.0 us,  0.0 sy,  0.0 ni,100.0 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+ 13:40:40 up 45 min,  3 users,  load average: 0.52, 0.69, 0.70
+ssh : permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+At C:\Users\shyam.BATCONSOLE\Desktop\seed2026'\rippleback\.worktrees\R11\deploy\prod\aws\vm_sample.ps1:15 char:5
++     ssh -i $KeyPath -o StrictHostKeyChecking=accept-new -o ConnectTim ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (permission deni...run/docker.sock:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 

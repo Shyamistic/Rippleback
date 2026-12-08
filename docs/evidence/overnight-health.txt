@@ -1,0 +1,11 @@
+﻿2026-12-08 01:00:28 ok {"s": 0.75, "err": false, "backend": "gateway", "q": 0, "inc": 0, "head": 11952}
+2026-12-08 01:05:31 ok {"s": 0.75, "err": false, "backend": "gateway", "q": 0, "inc": 0, "head": 11952}
+2026-12-08 01:10:34 ok {"s": 0.65, "err": false, "backend": "gateway", "q": 0, "inc": 0, "head": 11952}
+2026-12-08 01:15:37 ok {"s": 0.63, "err": false, "backend": "gateway", "q": 0, "inc": 0, "head": 11952}
+2026-12-08 01:20:39 ok {"s": 0.87, "err": false, "backend": "gateway", "q": 0, "inc": 0, "head": 11952}
+2026-12-08 01:25:42 ok {"s": 0.66, "err": false, "backend": "gateway", "q": 0, "inc": 0, "head": 11952}
+2026-12-08 01:30:45 ok {"s": 0.69, "err": false, "backend": "gateway", "q": 0, "inc": 0, "head": 11952}
+2026-12-08 01:35:47 ok {"s": 0.58, "err": false, "backend": "gateway", "q": 0, "inc": 0, "head": 11952}
+2026-12-08 01:40:49 ok {"s": 0.59, "err": false, "backend": "gateway", "q": 0, "inc": 0, "head": 11952}
+2026-12-08 01:45:52 ok {"s": 0.68, "err": false, "backend": "gateway", "q": 0, "inc": 0, "head": 11952}
+2026-12-08 01:50:54 ok {"s": 0.62, "err": false, "backend": "gateway", "q": 0, "inc": 0, "head": 11952}

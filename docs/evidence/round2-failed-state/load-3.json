@@ -1,0 +1,336 @@
+{
+ "url": "https://rippleback-35-154-156-136.sslip.io/mcp",
+ "started_utc": "2026-12-07T17:28:27.669291+00:00",
+ "ended_utc": "2026-12-07T17:29:07.209472+00:00",
+ "mode": "burst",
+ "sessions": [
+  {
+   "session": "s1",
+   "era": "2026-07-28",
+   "family": "F05",
+   "steps": [
+    {
+     "step": "submit non-finance task",
+     "ok": true,
+     "seconds": 11.55,
+     "note": "outcome done"
+    },
+    {
+     "step": "submit finance task",
+     "ok": false,
+     "seconds": 3.64,
+     "note": "outcome error"
+    },
+    {
+     "step": "inject fault",
+     "ok": true,
+     "seconds": 3.71,
+     "note": "F05 incident incident-w14b1207140017-0001"
+    },
+    {
+     "step": "alert raised",
+     "ok": true,
+     "seconds": 0.09,
+     "note": "9 alerts"
+    },
+    {
+     "step": "quarantine",
+     "ok": true,
+     "seconds": 0.46,
+     "note": "approver"
+    },
+    {
+     "step": "damage graph",
+     "ok": false,
+     "seconds": 0.0,
+     "note": "No incident with id 'incident-w14b1207140017-0001'. Use ids from your own calls; ids that belong to "
+    },
+    {
+     "step": "rollback",
+     "ok": true,
+     "seconds": 6.11,
+     "note": "done rollback-approver "
+    },
+    {
+     "step": "approve and execute",
+     "ok": false,
+     "seconds": 5.91,
+     "note": "None The demo backend is busy restarting; try again in a few seconds."
+    },
+    {
+     "step": "receipt",
+     "ok": true,
+     "seconds": 0.0,
+     "note": ""
+    },
+    {
+     "step": "verify receipt",
+     "ok": true,
+     "seconds": 2.5,
+     "note": "pass [] "
+    }
+   ],
+   "seconds": 39.5,
+   "ok": false
+  },
+  {
+   "session": "s2",
+   "era": "legacy",
+   "family": "F01",
+   "steps": [
+    {
+     "step": "submit non-finance task",
+     "ok": true,
+     "seconds": 12.51,
+     "note": "outcome done"
+    },
+    {
+     "step": "submit finance task",
+     "ok": false,
+     "seconds": 1.31,
+     "note": "outcome error"
+    },
+    {
+     "step": "inject fault",
+     "ok": true,
+     "seconds": 3.87,
+     "note": "F01 incident incident-w14b1207140017-0001"
+    },
+    {
+     "step": "alert raised",
+     "ok": true,
+     "seconds": 0.13,
+     "note": "10 alerts"
+    },
+    {
+     "step": "quarantine",
+     "ok": true,
+     "seconds": 0.69,
+     "note": "approver"
+    },
+    {
+     "step": "damage graph",
+     "ok": true,
+     "seconds": 0.0,
+     "note": ""
+    },
+    {
+     "step": "rollback",
+     "ok": true,
+     "seconds": 7.37,
+     "note": "done rollback-approver "
+    },
+    {
+     "step": "approve and execute",
+     "ok": false,
+     "seconds": 0.12,
+     "note": "None No incident with id 'rollback-approver'. Use ids from your own calls; ids that belong to another session are not visible to you."
+    },
+    {
+     "step": "receipt",
+     "ok": false,
+     "seconds": 0.0,
+     "note": "No incident with id 'rollback-approver'. Use ids from your own calls; ids that belong to another ses"
+    },
+    {
+     "step": "verify receipt",
+     "ok": false,
+     "seconds": 0.06,
+     "note": "None [] No incident with id 'rollback-approver'. Use ids from your own calls; ids that belong to another session are not visible to you."
+    }
+   ],
+   "seconds": 29.7,
+   "ok": false
+  },
+  {
+   "session": "s3",
+   "era": "2026-07-28",
+   "family": "F02",
+   "steps": [
+    {
+     "step": "submit non-finance task",
+     "ok": true,
+     "seconds": 7.22,
+     "note": "outcome done"
+    },
+    {
+     "step": "submit finance task",
+     "ok": false,
+     "seconds": 7.97,
+     "note": "outcome error"
+    },
+    {
+     "step": "inject fault",
+     "ok": true,
+     "seconds": 3.71,
+     "note": "F02 incident incident-w14b1207140017-0001"
+    },
+    {
+     "step": "alert raised",
+     "ok": true,
+     "seconds": 0.09,
+     "note": "9 alerts"
+    },
+    {
+     "step": "quarantine",
+     "ok": true,
+     "seconds": 0.69,
+     "note": "approver"
+    },
+    {
+     "step": "damage graph",
+     "ok": false,
+     "seconds": 0.0,
+     "note": "No incident with id 'incident-w14b1207140017-0001'. Use ids from your own calls; ids that belong to "
+    },
+    {
+     "step": "rollback",
+     "ok": true,
+     "seconds": 7.18,
+     "note": "done rollback-approver "
+    },
+    {
+     "step": "approve and execute",
+     "ok": false,
+     "seconds": 0.17,
+     "note": "None No incident with id 'rollback-approver'. Use ids from your own calls; ids that belong to another session are not visible to you."
+    },
+    {
+     "step": "receipt",
+     "ok": false,
+     "seconds": 0.0,
+     "note": "No incident with id 'rollback-approver'. Use ids from your own calls; ids that belong to another ses"
+    },
+    {
+     "step": "verify receipt",
+     "ok": false,
+     "seconds": 0.07,
+     "note": "None [] No incident with id 'rollback-approver'. Use ids from your own calls; ids that belong to another session are not visible to you."
+    }
+   ],
+   "seconds": 27.8,
+   "ok": false
+  }
+ ],
+ "wall_seconds": 39.5,
+ "per_tool": {
+  "approve_repair": {
+   "calls": 3,
+   "p50_s": 0.064,
+   "p95_s": 3.846,
+   "max_s": 3.846,
+   "errors": 2,
+   "error_texts": [
+    "No incident with id 'rollback-approver'. Use ids from your own calls; ids that belong to another session are not visible to you."
+   ]
+  },
+  "execute_repair": {
+   "calls": 3,
+   "p50_s": 0.107,
+   "p95_s": 2.068,
+   "max_s": 2.068,
+   "errors": 3,
+   "error_texts": [
+    "No incident with id 'rollback-approver'. Use ids from your own calls; ids that belong to another session are not visible to you.",
+    "The demo backend is busy restarting; try again in a few seconds."
+   ]
+  },
+  "get_alerts": {
+   "calls": 3,
+   "p50_s": 0.094,
+   "p95_s": 0.13,
+   "max_s": 0.13,
+   "errors": 0,
+   "error_texts": []
+  },
+  "get_damage_graph": {
+   "calls": 3,
+   "p50_s": 0.231,
+   "p95_s": 1.17,
+   "max_s": 1.17,
+   "errors": 2,
+   "error_texts": [
+    "No incident with id 'incident-w14b1207140017-0001'. Use ids from your own calls; ids that belong to another session are not visible to you."
+   ]
+  },
+  "get_job": {
+   "calls": 69,
+   "p50_s": 0.094,
+   "p95_s": 0.293,
+   "max_s": 0.516,
+   "errors": 0,
+   "error_texts": []
+  },
+  "get_receipt": {
+   "calls": 3,
+   "p50_s": 0.088,
+   "p95_s": 4.579,
+   "max_s": 4.579,
+   "errors": 2,
+   "error_texts": [
+    "No incident with id 'rollback-approver'. Use ids from your own calls; ids that belong to another session are not visible to you."
+   ]
+  },
+  "get_task_result": {
+   "calls": 6,
+   "p50_s": 0.071,
+   "p95_s": 0.523,
+   "max_s": 0.523,
+   "errors": 0,
+   "error_texts": []
+  },
+  "inject_fault": {
+   "calls": 3,
+   "p50_s": 0.085,
+   "p95_s": 0.109,
+   "max_s": 0.109,
+   "errors": 0,
+   "error_texts": []
+  },
+  "quarantine_agent": {
+   "calls": 3,
+   "p50_s": 0.691,
+   "p95_s": 0.692,
+   "max_s": 0.692,
+   "errors": 0,
+   "error_texts": []
+  },
+  "release_agent": {
+   "calls": 3,
+   "p50_s": 0.55,
+   "p95_s": 1.179,
+   "max_s": 1.179,
+   "errors": 3,
+   "error_texts": [
+    "This agent still has tainted work under an open fence; repair incident incident-w14b1207140017-0001 and rollback-approver first."
+   ]
+  },
+  "rollback_agent": {
+   "calls": 3,
+   "p50_s": 1.17,
+   "p95_s": 1.915,
+   "max_s": 1.915,
+   "errors": 0,
+   "error_texts": []
+  },
+  "submit_task": {
+   "calls": 6,
+   "p50_s": 0.649,
+   "p95_s": 1.616,
+   "max_s": 1.616,
+   "errors": 0,
+   "error_texts": []
+  },
+  "verify_receipt": {
+   "calls": 3,
+   "p50_s": 0.066,
+   "p95_s": 2.496,
+   "max_s": 2.496,
+   "errors": 2,
+   "error_texts": [
+    "No incident with id 'rollback-approver'. Use ids from your own calls; ids that belong to another session are not visible to you."
+   ]
+  }
+ },
+ "calls": 111
+}
