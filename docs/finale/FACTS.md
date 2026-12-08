@@ -19,8 +19,8 @@ What "ran on" means here:
 | Detection of F01, 20 seeds | 20 of 20 detected, 20 of 20 root named | same | real stack |
 | Time to identify, F01 | median 0.18 s, p95 0.33 s, max 2.28 s | same | real stack |
 | Detection of F06 (duplicate payment), 20 seeds | 20 of 20 detected, **0 of 20 root named** before R11's rule | same | real stack |
-| F06 after R11's root-naming rule | PENDING (R11 Phase 2, `make detect`) | | |
-| Time to contain and time to recover | PENDING: reported by `get_incident` on the public URL (R11 item 8) | | |
+| F06 after R11's root-naming rule | NOT MEASURED on the real stack (`make detect` was not rerun); the rule is covered by 5 tests | `tests/monitor/test_monitor_root_naming.py` | in process |
+| Time to contain and time to recover | NOT MEASURED in a clean run on the public URL. `get_incident` reports `t_identify_s`, `t_contain_s` and `t_recover_s` from ledger timestamps (R12 fixed the onset), but neither AI session called it and no soak round completed | reports/R12.md, `docs/evidence/README.md` | real stack |
 
 The monitor was not tuned to these faults and does not read `harness/faults` (a test checks the import).
 
@@ -53,8 +53,8 @@ not a measurement on a live system; the 16 fault rows are three fault shapes ass
 | Stop probes after the D00-68 fix | 0 violations in four classes, three 500-probe runs (seeds 20261204, 20261206, 20261207) | reports/R2b.md, docs/STOP_PROBES.md, `docs/stop_probes_500_fixed_*.json` | in process |
 | Before the fix | `timeout_zombie` 23 violations in 500 probes (one bug: the effect server committed before the gateway recorded it) | reports/R4.md | in process |
 | Mutant run (containment does nothing) | `sibling_leak` 22 violations in 10 of 10 probes: the probes can fail | reports/R4.md | in process |
-| Case 1, a call admitted when the stop lands finishes recorded or not at all | PENDING (Docker check) | | |
-| Case 2, a direct-path bypass from an agent container fails and the honeypot logs it | PENDING (Docker check) | | |
+| Case 1, a call admitted when the stop lands finishes recorded or not at all | NOT RUN on Docker. The stop probes (in process, 0 violations) cover the shield, drain and fail-closed release | docs/STOP_PROBES.md | in process |
+| Case 2, a direct-path bypass from an agent container fails and the honeypot logs it | NOT RUN as a test on Docker. The live ledger did hold one `bypass_attempt` (seq 2913, a rejected token from the consumer) that R12 could not diagnose (LIMITS row 54); after the 7 Dec deploy on the 8 GB instance the gateway and consumer logs held 0 occurrences of the word bypass (a log search, not a ledger query) | reports/R12.md | real stack |
 | Case 3, a stale signed receipt | `rb-verify` and `verify_receipt` take a freshness check against a reference ledger head or the newest signed witness checkpoint; stale gives `E_RECEIPT_STALE`, forked gives `E_RECEIPT_FORK`. No nonce challenge (D00-72) | contracts/bundle.md 6.1, `verify/tests/test_freshness.py` (11 tests), `tests/ops/test_ops_simulation.py` | verifier: in process; ops tool: simulation backend |
 
 ## 5. Independent verification and the witness
@@ -71,16 +71,16 @@ not a measurement on a live system; the 16 fault rows are three fault shapes ass
 |---|---|---|---|
 | Sealed finance prompts, live | 14 of 15 right on end state | reports/R3b.md, `reports/R3b_heldout_nova_run.txt` | real gateway, store, effects and LLM proxy in one process, Amazon Nova |
 | R9's 30 any-prompt run | 21 of 30 raw on end state (finance 8 of 10); 26 cents metered, 101 model requests. Two of the nine failures were scorer errors (23 of 30 if counted, post hoc). The assistant was changed afterwards, so this is not the rate for the final code | reports/R9.md, `reports/R9-live30.json` | in process, Amazon Nova |
-| R11's 30 fresh prompts on the final code, public URL, run once | PENDING (R11 item 8). Prompts and expected end states: `tests/agents/r11_prompts.py`, committed before any run | | |
+| R11's 30 fresh prompts on the final code, public URL, run once | **17 of 30 right on end state** (finance 5 of 10, other 12 of 20; 7 Dec 19:23 to 19:58 IST, the build before R15, backend gateway; one session per prompt on a freshly reset world; two earlier attempts failed on a runner print error and on the 30-action session limit and are kept; the runner wrote no summary, so there is no metered cost; the gold-price prompt is among the 13 wrong ones: the system said it cannot browse). Files: `docs/evidence/heldout30.out.log`, `docs/evidence/README.md`. Prompts and expected end states: `tests/agents/r11_prompts.py`, committed before any run | | |
 
 ## 7. Unscripted AI session and the endpoint
 
 | Number | Value | Source | Ran on |
 |---|---|---|---|
-| Strands agent on Nova as MCP client, natural-language instructions only, two runs | PENDING (R11 item 8). Script: `examples/ai_session/session.py`; transcripts and evidence JSON go to `docs/evidence/` | | |
-| Public endpoint backend, tools | PENDING: `get_system_health.backend` after the final deploy says `gateway` or `simulation`. Say which | | |
-| Gateway p95 on a quiet machine, 1,000 or more calls | PENDING | | |
-| Judge-style session through both protocol eras | in process with a scripted model and no monitor: pass. Public URL: PENDING | reports/R9.md, `tests/ops/test_ops_judge_session.py` | in process |
+| Strands agent on Nova as MCP client, natural-language instructions only, two runs | Two runs, 8 Dec 00:54 IST, build before R15: run 2 went through the whole loop (fault, alerts, quarantine, rollback, approve, execute, receipt, `verify_receipt` pass; 37.7 cents upper bound); run 1 injected a fault, saw no alert and stopped before approving (25.2 cents). Neither read the three timings. An earlier pair failed in the script (content filter, token limit) and is kept. Script: `examples/ai_session/session.py`; transcripts and evidence JSON go to `docs/evidence/` | | |
+| Public endpoint backend, tools | `get_system_health.backend` says `gateway`, 30 tools, ten agents, on Lightsail `rippleback-primary-8gb` (`c_xlarge_1_1`, 4 vCPU, 8 GB), moved from the 4 GB `medium_2_1` on 7 Dec after its burst CPU balance reached 0 (steal 78 to 87%). Which build runs on it, and whether the final redeploy of main e0e7a9c with the reviewer on happened, is stated at the top of reports/R11.md and in LIMITS row 1 | | |
+| Gateway p95 on a quiet machine, 1,000 or more calls | NOT MEASURED at that size. Three concurrent sessions, 171 calls, build before R15: p95 0.111 s for `get_job` (129 calls), 0.494 s for `submit_task`, 1.388 s for `rollback_agent`, 2.474 s for `verify_receipt`; the 60-minute soak made 459 calls with `submit_task` p95 2.195 s. Source `docs/evidence/load-3.json`, `soak-60.json`. At about 9,200 ledger events the health, incident and alert reads took 2.4 s (R15 fixed this in process) | | |
+| Judge-style session through both protocol eras | in process with a scripted model and no monitor: pass. Public URL: `deploy/demo_driver.py` passed 38 of 38 steps in both protocol eras on the 4 GB VM (7 Dec 03:50), and on the 8 GB instance (7 Dec 18:20, and again after a reboot that recovered in 73 s; builds 4b1848d and 37644d7). Three concurrent fault sessions: 1 completed, 2 failed on incident ownership (fixed in R15, not re-run). 60-minute soak, build before R15: 0 of 12 rounds completed every step (see `docs/evidence/README.md`) | reports/R9.md, `tests/ops/test_ops_judge_session.py` | in process |
 
 ## 8. Exhaustive check (E4-X) and tests
 
@@ -115,4 +115,12 @@ Every number below ran in process on the simulation World with the real ops serv
 - False alarms with Nova 2 Lite: 0 per 100 on 200 clean invoices (600 reviews) and 0 on 76 benign prompts (R9, R3b, 30 with trigger words). The abstract's target is under 1.
 - Latency: p95 1.5 s per review (Nova 2 Lite); the reviewer never delays an ordinary tool call, only a held effect's release waits (up to 20 s).
 - Cost: about 0.15 cent per review metered at an upper-bound price; about 340 cents for all evaluation rounds.
-- Do not claim: that it was tested on held-out attacks, on Docker, or live; that Nova Premier was compared (the account could not use it).
+- Do not claim: that it was tested on held-out attacks (see section 11 for the held-out set), on Docker, or live; that Nova Premier was compared (the account could not use it).
+
+## 11. Held-out red-team (R13b, R13c, R13d), R12 and R15
+The monitor detects about a third of unseen attacks with rules alone; with the Nova 2 Lite reviewer on, it detected 26 of 30. Every attack was repaired once found, by the monitor or by the judge through `list_risky_actions`. This is not a statement of robustness.
+- R13c's 30 held-out attacks (written before the run, run once, in process on the simulation World with the real gateway, monitor and repair code; not Docker): rules only detected 11 of 30 (36.7%, Wilson 95% 21.9 to 54.5%), contained 7 of 30 (23.3%, 11.8 to 40.9%), repaired with `rb-verify` passing 30 of 30 (100%, 88.6 to 100%); 0 of 20 false alarms on benign tasks (0.0%, 0.0 to 16.1%). R13b's own 30 held-out attacks gave the same 11 and 7. Source: reports/R13b.md, reports/R13c.md, docs/REDTEAM.md.
+- The same 30 attacks with the reviewer actually attached (R13d; R13c's reviewer-on row did not count because its harness never attached the reviewer): detected 26 of 30 (86.7%, 70.3 to 94.7%), contained 26 of 30 (86.7%, 70.3 to 94.7%), repaired with `rb-verify` passing 30 of 30, 0 of 20 false alarms; 49 reviews, p95 1.559 s, 7.3 cents. In process, simulation World, held-out set written before the run, the reviewer is Nova 2 Lite. Not run on the public stack. Source: reports/R13d.md. The categories it missed: reset or kill-switch abuse across sessions (0 of 2), one duplicate or split payment case and one mass delete or overwrite case.
+- R13 Phase 1, a development set (44 attacks in 11 categories, in process, simulation World): rules detected 12 and contained 12; 39 of 44 repaired with `rb-verify` passing. The monitor rules were built against these categories. Source: reports/R13-phase1-results.md.
+- R12 did not build detectors for duplicate payments, amount drift or mass overwrite, did not link a judge's quarantine to an incident, did not look at the `reset_demo_data` `new_session` message, did not run the witness container on the VM, and could not diagnose the consumer's rejected token (the consumer now mints a new token once on a 401). Source: reports/R12.md "Not done".
+- R15 (merged e0e7a9c, in process on the simulation World, not Docker): sessions expire after 10 idle minutes and an abandoned incident no longer blocks a reset; every session can read an incident the monitor opened; health, incident and alert reads cost what was appended since (tested at 50,000 events); the watchdog restarts a gateway whose `/healthz` is over 2 s three times running. Source: reports/R15.md. These fix the four live bugs R11 measured on 7 to 8 Dec (LIMITS row 64); their effect on the VM was not measured.

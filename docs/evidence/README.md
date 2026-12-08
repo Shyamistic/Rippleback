@@ -81,6 +81,21 @@ stopped for the final redeploy.
 
 ## 6. After the final redeploy (main e0e7a9c, 8 Dec)
 
-See the section "Final redeploy" in `reports/R11.md` and `docs/finale/FACTS.md` for the demo driver result, the
-reviewer check, the clean `/health` and the burst capacity, with the commands and their output. No load test and
-no soak were run on that build (time).
+Deployed 8 Dec 14:41 to 14:43 IST on the 8 GB instance, code of main `e0e7a9c` (README commits on top), with
+`RB_LLM_MONITOR=on`, reviewer cap 300 cents, global cap 800 cents, 20 cents a task. A snapshot
+`rippleback-primary-8gb-snapshot-202612080802` was taken first. No load test and no soak were run on that
+build (time). What was run, at 14:46 to 14:55 IST:
+
+- `deploy/demo_driver.py` on the public URL, both protocol eras: **38 passed, 0 failed**.
+- One injected F05 fault with `get_alerts`: 4 alerts, detectors `monitor.bank_change`,
+  `monitor.bank_change_channel`, `monitor.invariant`, action `quarantine`. The gateway log shows `converse`
+  calls to Nova 2 Lite answering 200 at the time (the reviewer was running, its key length was 140 characters
+  and egress to Bedrock worked), but **no reviewer verdict showed in `get_alerts`**, so that part is not
+  confirmed. This fault is one the rules already catch.
+- `reset_demo_data` was refused twice: the demo driver's session still held an incident (it expires 10 minutes
+  after its last call, R15). The check therefore left one quarantined agent and one open incident until that
+  session expired; the final state is in `reports/R11.md`.
+- `scripts/verify_public.ps1` against the public URL: incident `rollback-vendor-master-16`, bundle of 256
+  events, `rb-verify` exit 0 (seven checks pass, the twin check skipped).
+- `BurstCapacityPercentage` for the 30 minutes up to 14:47 IST is in the run output (`CPUUtilization` 8 to
+  16%); the earlier values are in `burst-cpu.txt`.

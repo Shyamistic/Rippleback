@@ -13,7 +13,7 @@ separate program checks.
 | Endpoint | `https://rippleback-35-154-156-136.sslip.io/mcp`: Streamable HTTP, no key, no login |
 | MCP config file | [`mcp/mcp.json`](mcp/mcp.json). Also [Claude Desktop](mcp/claude_desktop/claude_desktop_config.json), [VS Code](mcp/vscode/mcp.json), [Cursor](mcp/cursor/mcp.json), and steps for Claude.ai and ChatGPT in [mcp/README.md](mcp/README.md) |
 | Pitch deck (8 slides) | [`docs/finale/pitch_deck.pptx`](docs/finale/pitch_deck.pptx), built from `docs/finale/deck.yaml` by `python docs/finale/build_deck.py`. The long deck for questions is [`docs/finale/deck_full.pptx`](docs/finale/deck_full.pptx) |
-| Demo video (optional, 3 minutes) | Script: [docs/finale/video_script.md](docs/finale/video_script.md). Link: **to be added by the team after recording** |
+| Demo video (optional, 3 minutes) | Script: [docs/finale/video_script.md](docs/finale/video_script.md). Link: <https://youtu.be/gRY_zQx-uoE> |
 | For judges and their AI agents | [docs/JUDGE_GUIDE.md](docs/JUDGE_GUIDE.md) |
 
 ## Evidence (open these first)
@@ -27,7 +27,9 @@ separate program checks.
 | A receipt and its `rb-verify` report | [docs/SAMPLE_RECEIPT.md](docs/SAMPLE_RECEIPT.md) | Simulation bundle, real `rb-verify` |
 | The witness against rewritten history | [docs/WITNESS.md](docs/WITNESS.md) | Real ledger and witness container, fixture events |
 | The damage-set rule, checked on every small log | `paper/e4x/SUMMARY.md` | Exhaustive enumeration |
-| A recorded session from a real assistant on the endpoint | `docs/evidence/` (not committed yet: it waits for the final integration run, R11) | Pending |
+| Recorded unscripted sessions (a Strands agent on Nova as MCP client), 30 held-out prompts, a 3-session load test, a 60-minute soak, every failed attempt | [docs/evidence/README.md](docs/evidence/README.md) indexes each file, when it ran and on what | The public endpoint, backend `gateway`, build before R15 (7 to 8 Dec). Results include failures: 17 of 30 prompts, 1 of 3 concurrent sessions, 0 of 12 soak rounds |
+| Held-out red-team (30 attacks, written before the run): rules only 11 detected, 7 contained; with the Nova 2 Lite reviewer 26 detected, 26 contained; 30 of 30 repaired with `rb-verify` passing; 0 of 20 false alarms | [docs/REDTEAM.md](docs/REDTEAM.md), `reports/R13d.md`; numbers and intervals in [docs/finale/FACTS.md](docs/finale/FACTS.md) section 11 | In process on the simulation World with the real gateway, monitor and repair code; not Docker, not the public stack |
+| Check a receipt on your own machine | `scripts/verify_public.ps1` or `scripts/verify_public.sh`: pulls the bundle the server checked (`verify_receipt` with `include_bundle`, OPS-26) and runs `rb-verify` locally. Steps in [docs/JUDGE_GUIDE.md](docs/JUDGE_GUIDE.md) | Run on the public endpoint on 8 Dec at about 14:55 IST after the final redeploy: incident `rollback-vendor-master-16`, a bundle of 256 events, `rb-verify` exit 0 with 7 checks passing and the twin check skipped |
 
 The config file holds exactly this:
 
@@ -62,11 +64,11 @@ quick exhaustive check of the damage-set rule.
 | 500 stop probes, run three times: 0 violations in all four classes after the `timeout_zombie` fix (23 before it) | Real gateway code in one process, not Docker |
 | Witness: an honest bundle passes `rb-verify --witness`, an edit after a checkpoint fails | Real PostgreSQL ledger and witness container, fixture events |
 | Exhaustive check of the damage-set rule: 0 soundness violations on every log of three and four events | Enumeration at revision 2.2; the five-event bound is not re-run |
-| The public endpoint today | The real stack (`get_system_health.backend` says `gateway`): 29 tools, ten agents in containers on Amazon Nova (approver, assistant, inbox, matcher, orchestrator, payments, reconciler, reconciler-reporter, reporter, vendor-master), PostgreSQL ledger, monitor and repair service, a mock bank and mock mail, on one 4 GB Lightsail VM. The demo driver passed 38 of 38 steps in both protocol eras on the public URL (`reports/R5b.md`). Judges may reset the shared world freely. |
+| The public endpoint today | The real stack (`get_system_health.backend` says `gateway`): 30 tools, ten agents in containers on Amazon Nova (approver, assistant, inbox, matcher, orchestrator, payments, reconciler, reconciler-reporter, reporter, vendor-master), PostgreSQL ledger, monitor and repair service, a mock bank and mock mail, on one 8 GB Lightsail instance (`c_xlarge_1_1`, 4 vCPU; the 4 GB instance ran out of burst CPU on 7 Dec). Final redeploy of main on 8 Dec 14:43 IST with the Nova 2 Lite reviewer on (300 cents), caps 800 cents in all and 20 cents a task; the demo driver passed 38 of 38 steps in both protocol eras on the public URL after it. Judges may reset the shared world freely; a reset is refused only while another live session has open work, and a session expires after 10 idle minutes. |
 | Red-team Phase 1 (R13): 12 of 44 dev attacks detected and contained, 39 of 44 repaired with rb-verify passing | A development set, in process on the simulation World with the real gateway, monitor and repair code, not Docker. Not a held-out result (`reports/R13-phase1-results.md`) |
 | An unmodified Strands app, the attacker (56 of 56 variants of one family flagged), console v1 | Simulation World |
 
-Not measured: containment time on the real stack. F06 (duplicate payment) is detected but its alert names no root. Not claimed: that we
+Not run on the build after R15: the 30 held-out prompts, the AI sessions, the load test and the soak (they ran on the build before it; `docs/evidence/README.md`). Not confirmed: that the reviewer's verdict shows in `get_alerts` on the public stack (the gateway called Nova 2 Lite during the check; the alerts listed only rule detectors). Not measured: containment time on the real stack. F06 (duplicate payment) is detected but its alert names no root. Not claimed: that we
 detect every fault, unsend an email or recall settled money. Details: [docs/LIMITS.md](docs/LIMITS.md).
 
 ## Checklist for the team (not done by the repository)
