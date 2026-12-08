@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120" role="img" aria-label="Rippleback logo">
+  <title>Rippleback</title>
+  <rect width="120" height="120" rx="26" fill="#0B1F3A"/>
+  <circle cx="60" cy="60" r="44" fill="none" stroke="#1E88E5" stroke-width="5" stroke-opacity="0.35"/>
+  <circle cx="60" cy="60" r="32" fill="none" stroke="#1E88E5" stroke-width="5" stroke-opacity="0.6"/>
+  <circle cx="60" cy="60" r="20" fill="none" stroke="#42A5F5" stroke-width="5"/>
+  <path d="M51 60 l7 7 l13 -15" fill="none" stroke="#2ECC71" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

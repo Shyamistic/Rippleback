@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="300" viewBox="0 0 860 300" font-family="Segoe UI, Helvetica, Arial, sans-serif" role="img" aria-label="Wrong records left after repair on the real stack: Rippleback 0, undo only the bad agent 7, restore a backup 50">
+  <title>Wrong records left after the same fault, real stack</title>
+  <rect width="860" height="300" fill="#FFFFFF"/>
+  <text x="30" y="38" font-size="20" font-weight="700" fill="#0B1F3A">Wrong records left after repairing the same fault</text>
+  <text x="30" y="62" font-size="14" fill="#4B5563">Forged vendor bank-account change (F05) on the real stack: PostgreSQL, real gateway, agents in containers. Fewer is better.</text>
+  <g font-size="15" fill="#111827">
+    <text x="30" y="118">Rippleback: repair only the damage</text>
+    <text x="30" y="178">Undo only the bad agent (B1)</text>
+    <text x="30" y="238">Restore a backup from before the fault (B2)</text>
+  </g>
+  <line x1="350" y1="90" x2="350" y2="260" stroke="#9CA3AF" stroke-width="1"/>
+  <rect x="350" y="100" width="6" height="28" rx="2" fill="#2ECC71"/>
+  <text x="366" y="120" font-size="17" font-weight="700" fill="#15803D">0</text>
+  <rect x="350" y="160" width="62" height="28" rx="3" fill="#F59E0B"/>
+  <text x="422" y="180" font-size="17" font-weight="700" fill="#B45309">7</text>
+  <rect x="350" y="220" width="440" height="28" rx="3" fill="#EF4444"/>
+  <text x="800" y="240" font-size="17" font-weight="700" fill="#B91C1C">50</text>
+  <text x="30" y="286" font-size="12" fill="#6B7280">Source: make cp3 on final main (reports/R2b.md, docs/finale/FACTS.md). B1 and B2 executed on forks of the same PostgreSQL state.</text>
+</svg>
